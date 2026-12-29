@@ -919,6 +919,13 @@ web-test-ui14f42-loop-route-review: web-js-check
 	$(PYTHON) scripts/web.py --capture-test-review --review-output "$(UI14F42_ROUTE_REVIEW_OUTPUT_DIR)/a-b-loop-390x844.png" --review-width 390 --review-height 844 --review-mobile true test-practice-loop-route
 	$(PYTHON) scripts/web.py --capture-test-review --review-output "$(UI14F42_ROUTE_REVIEW_OUTPUT_DIR)/a-b-loop-1280x900.png" --review-width 1280 --review-height 900 --review-mobile false test-practice-loop-route
 
+# Check full keyboard access to the horizontally scrolling A–B route at 320px.
+UI14F43_ROUTE_REVIEW_OUTPUT_DIR ?= /tmp/multifx-ui14f43-compact-loop-route-review
+.PHONY: web-test-ui14f43-compact-loop-route-review
+web-test-ui14f43-compact-loop-route-review: web-js-check
+	mkdir -p "$(UI14F43_ROUTE_REVIEW_OUTPUT_DIR)"
+	UI14F43_COMPACT_REVIEW=1 $(PYTHON) scripts/web.py --capture-test-review --review-output "$(UI14F43_ROUTE_REVIEW_OUTPUT_DIR)/a-b-loop-320x700.png" --review-width 320 --review-height 700 --review-mobile true test-practice-loop-route
+
 # Review phone-width scene save/load, overwrite confirmation, and slot feedback.
 SCENE_SAVE_LOAD_KEYBOARD_REVIEW_OUTPUT_DIR ?= /tmp/multifx-scene-save-load-keyboard-mobile-review
 .PHONY: web-test-scene-save-load-keyboard-mobile-review

@@ -56,7 +56,7 @@ button, input { font: inherit; }
 .topbar, .section-heading { justify-content: space-between; gap: 20px; }
 .topbar-actions { justify-content: flex-end; flex-wrap: wrap; gap: 10px; }
 .topbar { margin-bottom: 24px; }
-.workspace-nav { position: sticky; top: 0; z-index: 5; display: flex; gap: 7px; margin: 0 0 16px; padding: 9px 0; overflow-x: auto; border-bottom: 1px solid #293342; background: #10141b; scrollbar-width: thin; }
+.workspace-nav { position: sticky; top: 0; z-index: 5; display: flex; gap: 7px; margin: 0 0 16px; padding: 9px 4px; overflow-x: auto; scroll-padding-inline: 4px; border-bottom: 1px solid #293342; background: #10141b; scrollbar-width: thin; }
 .workspace-nav a { flex: 0 0 auto; min-height: 44px; padding: 12px 13px; border: 1px solid #344354; border-radius: 9px; color: #c7d1dd; background: #171e28; font-size: 0.78rem; font-weight: 680; text-decoration: none; }
 .workspace-nav a:hover { border-color: #6ad7bd; color: #f1f5f9; background: #1c2b2b; }
 .workspace-nav a:focus-visible { border-color: #6ad7bd; color: #f1f5f9; background: #1c2b2b; outline: 2px solid #6ad7bd; outline-offset: 2px; }

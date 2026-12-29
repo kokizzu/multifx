@@ -1359,6 +1359,11 @@ const browserPresetStatus = document.querySelector("#browser-preset-status");
 const workspaceNavigation = document.querySelector(".workspace-nav");
 let workspaceNavigationRevision = 0;
 if (workspaceNavigation) {
+  workspaceNavigation.addEventListener("focusin", (event) => {
+    const link = event.target.closest('a[href^="#"]');
+    if (!link || !workspaceNavigation.contains(link)) return;
+    link.scrollIntoView({ behavior: "instant", block: "nearest", inline: "nearest" });
+  });
   workspaceNavigation.addEventListener("click", (event) => {
     if (event.defaultPrevented || event.metaKey ||
         event.ctrlKey || event.shiftKey || event.altKey) return;
@@ -103164,6 +103169,8 @@ async function runWorkspaceRouteBrowserReview() {
 }
 
 async function runPracticeLoopRouteReview() {
+  const compactRouteReview = new URLSearchParams(location.search).get("compactRouteReview") === "1";
+  const reviewPrefix = compactRouteReview ? "ui14f43" : "ui14f42";
   testResult.hidden = false;
   testResult.dataset.status = "running";
   testResult.textContent = "Checking A–B loop navigation with local guitar playback…";
@@ -103219,10 +103226,11 @@ async function runPracticeLoopRouteReview() {
         !markA || !markB || !toggle || !status || loopLink.getAttribute("aria-label") !== "Practice loop") {
       throw new Error("The A–B route link or its practice controls are incomplete.");
     }
+    const navigationOverflows = nav.scrollWidth > nav.clientWidth + 1;
     if (links.some(link => link.offsetHeight < 44 || !document.querySelector(link.hash)) ||
-        (window.innerWidth <= 620 && nav.scrollWidth > nav.clientWidth + 1) ||
+        (compactRouteReview ? !navigationOverflows : window.innerWidth <= 620 && navigationOverflows) ||
         document.documentElement.scrollWidth > window.innerWidth + 1) {
-      throw new Error("Workspace navigation controls or page width failed before the A–B route.");
+      throw new Error("Workspace navigation reachability or page width failed before the A–B route.");
     }
 
     await processorReady;
@@ -103241,7 +103249,7 @@ async function runPracticeLoopRouteReview() {
     assert(!hasValidPracticeLoop() && !practiceLoopEnabled,
       "A–B route review should start without marked or enabled loop state.");
 
-    await press("ui14f42-play-enter", play, "Enter");
+    await press(`${reviewPrefix}-play-enter`, play, "Enter");
     await waitFor(() => activeSource && workletNode &&
       audioStatus.textContent.trim() === "Playing processed chain",
     "Enter on Play did not start local Guitar-TECHS playback.");
@@ -103268,7 +103276,44 @@ async function runPracticeLoopRouteReview() {
     };
     await verifyAudio("Source and Play");
 
-    await press("ui14f42-loop-nav-enter", loopLink, "Enter");
+    const navFocusChecks = [];
+    let navScrollBeforeTab = nav.scrollLeft;
+    if (compactRouteReview) {
+      nav.scrollLeft = 0;
+      sourceLink.focus({ preventScroll: true });
+      assert(document.activeElement === sourceLink && nav.scrollLeft === 0,
+        "Compact navigation did not start at the first visible workspace link.");
+      for (let index = 1; index < links.length; index += 1) {
+        const previous = links[index - 1];
+        const focused = links[index];
+        await press(`${reviewPrefix}-nav-tab-${index}`, previous, "Tab");
+        const navBounds = nav.getBoundingClientRect();
+        const linkBounds = focused.getBoundingClientRect();
+        const focusStyle = getComputedStyle(focused);
+        assert(document.activeElement === focused,
+          `Tab ${index} from ${previous.textContent.trim()} did not reach ${focused.textContent.trim()}.`);
+        assert(focused.matches(":focus-visible") && focusStyle.outlineStyle !== "none" &&
+          Number.parseFloat(focusStyle.outlineWidth) >= 2,
+        `${focused.textContent.trim()} has no visible keyboard focus outline.`);
+        assert(linkBounds.left >= navBounds.left + 3 && linkBounds.right <= navBounds.right - 3,
+          `${focused.textContent.trim()} or its focus outline is clipped by the horizontally scrolling bar: ` +
+          JSON.stringify({
+            navLeft: navBounds.left, navRight: navBounds.right,
+            linkLeft: linkBounds.left, linkRight: linkBounds.right,
+            scrollLeft: nav.scrollLeft, clientWidth: nav.clientWidth, scrollWidth: nav.scrollWidth,
+          }));
+        navFocusChecks.push({
+          label: focused.textContent.trim(),
+          scrollLeft: Math.round(nav.scrollLeft),
+          visible: true,
+          focusOutlinePx: Number.parseFloat(focusStyle.outlineWidth),
+        });
+      }
+      assert(nav.scrollLeft > navScrollBeforeTab + 1,
+        "Tab traversal did not horizontally reveal the A–B link in the compact workspace bar.");
+    }
+    navScrollBeforeTab = nav.scrollLeft;
+    await press(`${reviewPrefix}-loop-nav-enter`, loopLink, "Enter");
     const targetVisible = () => {
       const targetTop = title.getBoundingClientRect().top;
       const navBottom = nav.getBoundingClientRect().bottom;
@@ -103301,6 +103346,9 @@ async function runPracticeLoopRouteReview() {
       route: ["Source and Play", "A–B loop"],
       viewport: { width: window.innerWidth, height: window.innerHeight },
       navigationTargets: links.map(link => link.getAttribute("href")),
+      navigationOverflow: navigationOverflows,
+      navigationTabSequence: navFocusChecks,
+      navigationScrollLeftBeforeActivation: Math.round(navScrollBeforeTab),
       aBLink: { name: loopLink.getAttribute("aria-label"), focused: true, focusOutlinePx: 2 },
       target: { hash: location.hash, titleTop: Math.round(titleBounds.top), navBottom: Math.round(navBounds.bottom) },
       controlsVisible: [markA.id, markB.id, toggle.id],

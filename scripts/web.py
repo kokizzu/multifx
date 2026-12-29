@@ -1455,6 +1455,12 @@ def run_chrome_page(chrome: str, profile: Path, url: str,
                         "ui14f41-source-return-enter": ("Enter", "Enter", 13),
                         "ui14f42-play-enter": ("Enter", "Enter", 13),
                         "ui14f42-loop-nav-enter": ("Enter", "Enter", 13),
+                        "ui14f43-play-enter": ("Enter", "Enter", 13),
+                        "ui14f43-nav-tab-1": ("Tab", "Tab", 9),
+                        "ui14f43-nav-tab-2": ("Tab", "Tab", 9),
+                        "ui14f43-nav-tab-3": ("Tab", "Tab", 9),
+                        "ui14f43-nav-tab-4": ("Tab", "Tab", 9),
+                        "ui14f43-loop-nav-enter": ("Enter", "Enter", 13),
                         "waiting-for-tab": ("Tab", "Tab", 9),
                         "waiting-for-escape": ("Escape", "Escape", 27),
                         "rig-home": ("Home", "Home", 36),
@@ -3850,6 +3856,8 @@ def switch_browser_test(mode: str, review_output: Path | None = None,
         with tempfile.TemporaryDirectory(prefix=f"multifx-{mode}-test-") as temp_name:
             temp_dir = Path(temp_name)
             url = f"http://127.0.0.1:{server.server_port}/web/index.html?selftest={mode}&review=1"
+            if mode == "practice-loop-route" and os.environ.get("UI14F43_COMPACT_REVIEW") == "1":
+                url += "&compactRouteReview=1"
             if mode == "rig-phrase":
                 url += "&slotReview=1"
             if mode == "rig-replace" and os.environ.get("RIG_CHANGE_KEYBOARD_REVIEW") == "1":
