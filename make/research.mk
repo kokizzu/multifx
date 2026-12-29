@@ -163,6 +163,20 @@ apply-ui14f42-loop-route-checkpoint:
 verify-ui14f42-loop-route-checkpoint:
 	$(PYTHON) scripts/record_ui14f42_loop_route_checkpoint.py verify
 
+# Compact browser A–B route research and crosswalk checkpoint.
+.PHONY: plan-ui14f43-compact-loop-route-checkpoint test-ui14f43-compact-loop-route-checkpoint apply-ui14f43-compact-loop-route-checkpoint verify-ui14f43-compact-loop-route-checkpoint
+plan-ui14f43-compact-loop-route-checkpoint:
+	$(PYTHON) scripts/record_ui14f43_compact_loop_route_checkpoint.py plan
+
+test-ui14f43-compact-loop-route-checkpoint:
+	$(PYTHON) scripts/record_ui14f43_compact_loop_route_checkpoint.py test
+
+apply-ui14f43-compact-loop-route-checkpoint:
+	$(PYTHON) scripts/record_ui14f43_compact_loop_route_checkpoint.py apply
+
+verify-ui14f43-compact-loop-route-checkpoint:
+	$(PYTHON) scripts/record_ui14f43_compact_loop_route_checkpoint.py verify
+
 .PHONY: plan-prime-drum-mute-checkpoint apply-prime-drum-mute-checkpoint verify-prime-drum-mute-checkpoint test-prime-drum-mute-checkpoint
 plan-prime-drum-mute-checkpoint:
 	$(PYTHON) scripts/record_prime_drum_mute_checkpoint.py plan
