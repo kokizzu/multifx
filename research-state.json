@@ -4,42 +4,70 @@
   "repository": "https://github.com/kokizzu/multifx",
   "primary_branch": "main",
   "workflow": "flagship-effects-categorized",
-  "previous_checkpoint_commit": "6a6ff1450ed37c2d871faeacb9f772a6bb4f9a14",
+  "previous_checkpoint_commit": "edd1c0f05a18cb66f86addab0c6235156e6d8224",
   "latest_audit": {
-    "name": "Flagship browser phone-width keyboard scene library — UI-14f28",
+    "name": "Flagship browser phone-width keyboard preset save/open and Apply — UI-14f29",
     "date": "2026-12-29",
-    "category": "Browser phone-width keyboard scene library review",
+    "category": "Browser phone-width keyboard preset save/open and Apply review",
     "source_revision": {
-      "implementation_commit": "edd1c0f05a18cb66f86addab0c6235156e6d8224",
-      "ui": "Production eight-slot scene export/import buttons and destructive restore comparison dialog.",
-      "runtime": "HeadlessChrome 151 at 390x844 with local prerecorded stereo Guitar-TECHS DI; browser output muted."
+      "implementation_commit": "d9fc47284d4d57d2c77c1c7125f562cf392e76e8",
+      "ui": "Local preset save-as-copy, async dirty-copy confirmation, review-only open, explicit Apply, and keyboard focus behavior.",
+      "runtime": "HeadlessChrome 151 at 390x844 with prerecorded stereo Guitar-TECHS DI; browser output muted."
     },
-    "feature": "Review keyboard export, import, restore preview, cancel, and confirmed restore against the flagship scene workflow while local processed guitar playback remains active.",
+    "feature": "Review the local preset keyboard flow against the flagship preset-library crosswalk while guitar playback continues; keep Open separate from the explicit audio Apply action.",
     "verification": {
-      "automated": "`make -s web-test-scene-library-keyboard-mobile-review` passes with `web-js-check` as a prerequisite. Real Enter/Tab events export `tabletfx-effect-scenes-v26.json` as a local Blob, reach Import, request the file-selection entry point, and stage an eight-slot backup without changing storage. The preview shows a changed name and one populated slot marked for clearing. Enter on Cancel preserves the prior JSON and returns focus to Import; a second selection plus Tab/Enter on Restore all writes the reviewed canonical schema and updates switch labels. The same Guitar-TECHS source and Worklet retain 16 adjacent finite, non-silent 128-frame blocks after export, cancel, and restore.",
-      "visual_review": "Inspected the fresh production restore dialog at 390x844. All eight saved/backup rows fit; the destructive Clear slot warning is visible in orange; Cancel and Restore all are fully visible, at least 44 px high, and the focused Cancel control has a 3 px outline. No horizontal overflow. The capture was 59,936 bytes, marked `-revied`, and removed through exact reviewed-scratch plan/apply; its empty output directory was removed separately. No screenshot or video is tracked.",
-      "regressions": "`make -s web-test-scene-share test-localization test-ui-review-artifact` passes: local scene-sharing privacy/import checks, localization 18/18, and artifact-helper tests 3/3. The focused scene-library review passes with the production Import request, Cancel focus return, confirmed restore, and live audio.",
-      "resources": "Only browser review coverage and Make/script wiring changed; production scene behavior is unchanged. No DSP callback work, effect state, buffers, conversion boundary, or fixed latency changed, so added DSP usage is 0%. HeadlessChrome callback CPU is not inferred.",
-      "repository_checks": "The focused review and adjacent scene/share tests pass; `git diff --check` passes. `test-docs`, `research-verify`, JSON validation, and the format-preserving checkpoint verifier run after ledger apply.",
-      "publication": "The focused browser-test checkpoint is pushed as `edd1c0f05a18cb66f86addab0c6235156e6d8224` and verified on upstream main; this ledger records the review."
+      "automated": "`make -s web-test-preset-save-open-keyboard-mobile-review` passes with `web-js-check` as a prerequisite. Real Tab/Enter actions navigate to Presets, save `Practice Lead`, open and cancel a dirty-copy replacement, open it again and confirm, then explicitly Apply. Test-only input/change events set Clean Boost to 8 dB before saving and 10 dB in the live copy. The browser driver accepts the real asynchronous native confirmation while the local file import resolves. Open leaves live gain at 10 dB until Apply; afterward live gain is 8 dB. Source and Worklet identities stay fixed. Sixty-four finite, non-silent 128-frame blocks are checked around edit/cancel/open and sixteen after Apply.",
+      "visual_review": "Inspected the fresh production 390x844 capture after Apply. Sticky navigation remains visible, Apply sits below it, the page has no horizontal overflow, and the preset-library input, select, and action controls meet the 44 px minimum. The image was marked with the exact `-revied` suffix and removed using the reviewed-scratch plan/apply target; the exact empty task directory was also planned and removed. No image or video is tracked.",
+      "regressions": "`make -s web-test-preset-library web-test-preset-share test-localization test-ui-review-artifact test-docs` passes: 12 preset-library cases, 26 copy/order cases, 57 portable-preset cases, localization 18/18, artifact-helper 3/3, and documentation 325 source requirements / 358 tracked rows. The focused keyboard/audio test also passes after the final driver change.",
+      "resources": "Only browser test orchestration, preset save/open focus recovery, and responsive focus/target-size styling changed. No DSP algorithm, callback work, processor state, audio buffer, endpoint conversion, or fixed latency changed; added DSP CPU is 0% and processor state is +0 B. Browser UI-control CPU and JavaScript heap usage were not measured.",
+      "repository_checks": "Focused browser/WASM Play, preset-library, preset-share, localization, artifact, documentation, and `git diff --check` checks pass. Human listening, native handset file-picker, screen-reader, physical output, and target-device timing remain unverified.",
+      "publication": "Implementation is published on upstream main as `d9fc47284d4d57d2c77c1c7125f562cf392e76e8`; this checkpoint records its visual and flow review."
     },
     "remaining": [
-      "UI-14f29: review phone-width keyboard preset save/open, dirty-state recovery, and safe Apply against the flagship preset workflow while local guitar playback continues; native file-picker and screen-reader behavior remain device-gated.",
-      "UI-14f30: investigate and fix the already-observed 780 px Mono Guitar Synth preset-review horizontal overflow; the existing run failed its page-fit assertion and was not rerun.",
-      "Native handset file-picker, screen-reader announcements, physical switch feedback, human listening, and sustained target-device timing remain manual.",
+      "UI-14f30: reproduce and fix the previously observed 780 px Mono Guitar Synth preset-review horizontal overflow; the existing run failed with document scroll width 855 and remains unrerun.",
+      "Native handset file-picker and screen-reader announcement behavior remain device/assistive-technology gated.",
+      "Human listening, physical output, sustained target-device timing, and physical switch feedback remain manual.",
       "Other browser flows and full flagship interaction coverage remain open; this one flow does not establish complete UI/UX parity."
     ],
-    "qualification": "The import button's keyboard event and request to open the native picker are checked, then a local in-page fixture supplies the selected file. Native OS picker behavior is not tested. HeadlessChrome output is muted; finite non-silent captured blocks verify state and continuity, not human listening or physical endpoint behavior.",
-    "implementation_commit": "edd1c0f05a18cb66f86addab0c6235156e6d8224",
-    "status": "At 390x844, keyboard navigation exports the full eight-slot schema-v26 scene library to a local JSON Blob, requests Import, and opens a comparison preview before replacement. The preview identifies changed names and warns in orange when a populated saved slot will be cleared. Keyboard Cancel leaves stored scenes unchanged and returns focus to Import; a second import plus Tab/Enter restores all eight reviewed slots and updates scene-switch labels. Export, cancel, and restore preserve the same local Guitar-TECHS source and Worklet, with 16 adjacent finite, non-silent 128-frame blocks after each action."
+    "qualification": "The local library path uses IndexedDB and a synthetic in-page File/DataTransfer to exercise the existing app importer; it does not exercise a native OS file picker. HeadlessChrome output is muted. Captured finite, non-silent blocks verify state and continuity, not human listening. The parameter edit itself uses test-only input/change events; save, open, cancel, confirm, and Apply are driven with keyboard Tab/Enter events.",
+    "implementation_commit": "d9fc47284d4d57d2c77c1c7125f562cf392e76e8",
+    "status": "At 390x844, real Tab/Enter actions navigate to Presets, save a named local copy, cancel and confirm replacement of a dirty copy, then explicitly Apply the reviewed preset. The saved Clean Boost value is 8 dB while the edited live copy is 10 dB; Cancel preserves 10 dB and playback, confirmed Open stages 8 dB without applying it, and Apply returns live gain to 8 dB on the same source and Worklet. Sixty-four finite, non-silent 128-frame blocks cover edit/cancel/open and sixteen more cover Apply. The phone layout has no horizontal overflow, all checked controls are at least 44 px, and focus moves to Open after cancel and Apply after successful Open."
   },
   "continuation_cursor": {
     "task": "Flagship UI and flow fidelity",
     "next_device": "Browser/WASM flow review first; graphical Linux/Windows only after browser acceptance, then Android app UI",
-    "next_feature": "UI-14f29: review phone-width keyboard preset save/open, dirty-state recovery, and safe Apply against the flagship preset workflow while local guitar playback continues; native file-picker and screen-reader behavior remain device-gated.",
+    "next_feature": "UI-14f30: reproduce and fix the previously observed 780 px Mono Guitar Synth preset-review horizontal overflow; the existing run failed with document scroll width 855 and remains unrerun.",
     "qualification": "The crosswalk records manufacturer interaction patterns and source/version limits; it does not claim TabletFX already matches any flagship UI or prove installed hardware firmware. UI-14a, UI-14b1–b3, and UI-14c1–c5 have desktop evidence only; UI-14f1/f2 add one selected-effect tablet-width sample at 800x900 and one mobile-emulated sample at 390x844, and UI-14f3 adds focused accessible-name and Enter-commit evidence for that selected block. Other phone-width flows, complete keyboard-only use/focus, contrast, touch-size, screen-reader, and remaining browser-flow checks remain open. The broad `web-test-ui-workspace` attempt timed out before assertions while host load was 30.77/20.63/17.67 with active FFmpeg/gopls work; it was not retried. UI-14c1 selects and edits an existing fixed audio block. UI-14c2 changes only a loaded preset copy, cannot cross processing-pass boundaries, and does not reorder active-rig blocks. UI-14c3a resets only the staged loaded copy; UI-14c3b adds bounded undo/redo for that copy, with at most 12 entries and 4 MiB serialized UTF-8 payload; JavaScript heap overhead and browser control-path CPU are unmeasured. UI-14c4 is limited to visible descriptor-backed continuous/range parameters on the selected active-rig block; native choice controls and legacy/non-descriptor controls do not gain numeric fields. UI-14c5 adds a browser-only Bypass control through the existing effect enable message; the focused local-guitar test sees no silent 128-frame block, while browser control-path CPU and UI memory remain unmeasured. Apply remains separate, and no DSP, callback work, or fixed latency changed. Browser callback percentages and state bytes are project measurements on this browser/host, not vendor DSP percentages or target-device guarantees. SYN-05/PitchEngine gates remain unrun, and no failed request was retried. Android callback capture commit a3c045dec27cbd06455b24c5647240d527a6886c and Linux/JACK capture commit 9880afd84d74311b3ffd3ba28e372b73e6759921 remain published; Android app/device integration, physical JACK/PipeWire and Windows endpoints, full tone-graph restore, human listening, hardware comparison, exact FM9 Mark II Turbo applicability, installed firmware, and sustained target-device timing remain open."
   },
   "completed_checkpoints": [
+    {
+      "name": "Flagship browser phone-width keyboard preset save/open and Apply — UI-14f29",
+      "date": "2026-12-29",
+      "category": "Browser phone-width keyboard preset save/open and Apply review",
+      "source_revision": {
+        "implementation_commit": "d9fc47284d4d57d2c77c1c7125f562cf392e76e8",
+        "ui": "Local preset save-as-copy, async dirty-copy confirmation, review-only open, explicit Apply, and keyboard focus behavior.",
+        "runtime": "HeadlessChrome 151 at 390x844 with prerecorded stereo Guitar-TECHS DI; browser output muted."
+      },
+      "feature": "Review the local preset keyboard flow against the flagship preset-library crosswalk while guitar playback continues; keep Open separate from the explicit audio Apply action.",
+      "verification": {
+        "automated": "`make -s web-test-preset-save-open-keyboard-mobile-review` passes with `web-js-check` as a prerequisite. Real Tab/Enter actions navigate to Presets, save `Practice Lead`, open and cancel a dirty-copy replacement, open it again and confirm, then explicitly Apply. Test-only input/change events set Clean Boost to 8 dB before saving and 10 dB in the live copy. The browser driver accepts the real asynchronous native confirmation while the local file import resolves. Open leaves live gain at 10 dB until Apply; afterward live gain is 8 dB. Source and Worklet identities stay fixed. Sixty-four finite, non-silent 128-frame blocks are checked around edit/cancel/open and sixteen after Apply.",
+        "visual_review": "Inspected the fresh production 390x844 capture after Apply. Sticky navigation remains visible, Apply sits below it, the page has no horizontal overflow, and the preset-library input, select, and action controls meet the 44 px minimum. The image was marked with the exact `-revied` suffix and removed using the reviewed-scratch plan/apply target; the exact empty task directory was also planned and removed. No image or video is tracked.",
+        "regressions": "`make -s web-test-preset-library web-test-preset-share test-localization test-ui-review-artifact test-docs` passes: 12 preset-library cases, 26 copy/order cases, 57 portable-preset cases, localization 18/18, artifact-helper 3/3, and documentation 325 source requirements / 358 tracked rows. The focused keyboard/audio test also passes after the final driver change.",
+        "resources": "Only browser test orchestration, preset save/open focus recovery, and responsive focus/target-size styling changed. No DSP algorithm, callback work, processor state, audio buffer, endpoint conversion, or fixed latency changed; added DSP CPU is 0% and processor state is +0 B. Browser UI-control CPU and JavaScript heap usage were not measured.",
+        "repository_checks": "Focused browser/WASM Play, preset-library, preset-share, localization, artifact, documentation, and `git diff --check` checks pass. Human listening, native handset file-picker, screen-reader, physical output, and target-device timing remain unverified.",
+        "publication": "Implementation is published on upstream main as `d9fc47284d4d57d2c77c1c7125f562cf392e76e8`; this checkpoint records its visual and flow review."
+      },
+      "remaining": [
+        "UI-14f30: reproduce and fix the previously observed 780 px Mono Guitar Synth preset-review horizontal overflow; the existing run failed with document scroll width 855 and remains unrerun.",
+        "Native handset file-picker and screen-reader announcement behavior remain device/assistive-technology gated.",
+        "Human listening, physical output, sustained target-device timing, and physical switch feedback remain manual.",
+        "Other browser flows and full flagship interaction coverage remain open; this one flow does not establish complete UI/UX parity."
+      ],
+      "qualification": "The local library path uses IndexedDB and a synthetic in-page File/DataTransfer to exercise the existing app importer; it does not exercise a native OS file picker. HeadlessChrome output is muted. Captured finite, non-silent blocks verify state and continuity, not human listening. The parameter edit itself uses test-only input/change events; save, open, cancel, confirm, and Apply are driven with keyboard Tab/Enter events.",
+      "implementation_commit": "d9fc47284d4d57d2c77c1c7125f562cf392e76e8",
+      "status": "At 390x844, real Tab/Enter actions navigate to Presets, save a named local copy, cancel and confirm replacement of a dirty copy, then explicitly Apply the reviewed preset. The saved Clean Boost value is 8 dB while the edited live copy is 10 dB; Cancel preserves 10 dB and playback, confirmed Open stages 8 dB without applying it, and Apply returns live gain to 8 dB on the same source and Worklet. Sixty-four finite, non-silent 128-frame blocks cover edit/cancel/open and sixteen more cover Apply. The phone layout has no horizontal overflow, all checked controls are at least 44 px, and focus moves to Open after cancel and Apply after successful Open."
+    },
     {
       "name": "Flagship browser phone-width keyboard scene library — UI-14f28",
       "date": "2026-12-29",
@@ -20100,16 +20128,16 @@
     }
   ],
   "previous_checkpoint": {
-    "name": "Flagship browser phone-width keyboard scene save/load — UI-14f27",
-    "date": "2026-12-29",
-    "category": "Browser phone-width keyboard scene save/load review",
-    "status": "At 390x844, keyboard Save creates Practice in empty slot 3 with persistent slot feedback; Load restores it without replacing the same Guitar-TECHS source or Worklet. Recalling Clean, then saving over Lead, opens Chromium's real native confirmation twice: dismiss preserves Lead and its stored JSON, accept saves Replacement and updates the visible switch label. Sixteen adjacent finite, non-silent 128-frame blocks remain after save, load, both confirmation decisions, and overwrite. Scene controls meet 44 px and visible keyboard-focus requirements."
-  },
-  "current_checkpoint": {
     "name": "Flagship browser phone-width keyboard scene library — UI-14f28",
     "date": "2026-12-29",
     "category": "Browser phone-width keyboard scene library review",
     "status": "At 390x844, keyboard navigation exports the full eight-slot schema-v26 scene library to a local JSON Blob, requests Import, and opens a comparison preview before replacement. The preview identifies changed names and warns in orange when a populated saved slot will be cleared. Keyboard Cancel leaves stored scenes unchanged and returns focus to Import; a second import plus Tab/Enter restores all eight reviewed slots and updates scene-switch labels. Export, cancel, and restore preserve the same local Guitar-TECHS source and Worklet, with 16 adjacent finite, non-silent 128-frame blocks after each action."
+  },
+  "current_checkpoint": {
+    "name": "Flagship browser phone-width keyboard preset save/open and Apply — UI-14f29",
+    "date": "2026-12-29",
+    "category": "Browser phone-width keyboard preset save/open and Apply review",
+    "status": "At 390x844, real Tab/Enter actions navigate to Presets, save a named local copy, cancel and confirm replacement of a dirty copy, then explicitly Apply the reviewed preset. The saved Clean Boost value is 8 dB while the edited live copy is 10 dB; Cancel preserves 10 dB and playback, confirmed Open stages 8 dB without applying it, and Apply returns live gain to 8 dB on the same source and Worklet. Sixty-four finite, non-silent 128-frame blocks cover edit/cancel/open and sixteen more cover Apply. The phone layout has no horizontal overflow, all checked controls are at least 44 px, and focus moves to Open after cancel and Apply after successful Open."
   },
   "next_research": [
     {
@@ -20414,6 +20442,13 @@
     }
   ],
   "active_goal_checkpoints": [
+    {
+      "name": "Flagship browser phone-width keyboard preset save/open and Apply — UI-14f29",
+      "date": "2026-12-29",
+      "category": "Browser phone-width keyboard preset save/open and Apply review",
+      "implementation_commit": "d9fc47284d4d57d2c77c1c7125f562cf392e76e8",
+      "status": "At 390x844, real Tab/Enter actions navigate to Presets, save a named local copy, cancel and confirm replacement of a dirty copy, then explicitly Apply the reviewed preset. The saved Clean Boost value is 8 dB while the edited live copy is 10 dB; Cancel preserves 10 dB and playback, confirmed Open stages 8 dB without applying it, and Apply returns live gain to 8 dB on the same source and Worklet. Sixty-four finite, non-silent 128-frame blocks cover edit/cancel/open and sixteen more cover Apply. The phone layout has no horizontal overflow, all checked controls are at least 44 px, and focus moves to Open after cancel and Apply after successful Open."
+    },
     {
       "name": "Flagship browser phone-width keyboard scene library — UI-14f28",
       "date": "2026-12-29",

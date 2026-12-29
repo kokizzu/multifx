@@ -2090,6 +2090,20 @@ verify-scene-library-keyboard-mobile-ui-checkpoint:
 test-scene-library-keyboard-mobile-ui-checkpoint:
 	$(PYTHON) scripts/record_scene_library_keyboard_mobile_ui_checkpoint.py test
 
+# Phone-width keyboard saved-preset dirty-copy, Open, and explicit-Apply review.
+.PHONY: plan-preset-save-open-keyboard-mobile-ui-checkpoint apply-preset-save-open-keyboard-mobile-ui-checkpoint verify-preset-save-open-keyboard-mobile-ui-checkpoint test-preset-save-open-keyboard-mobile-ui-checkpoint
+plan-preset-save-open-keyboard-mobile-ui-checkpoint:
+	$(PYTHON) scripts/record_preset_save_open_keyboard_mobile_ui_checkpoint.py plan
+
+apply-preset-save-open-keyboard-mobile-ui-checkpoint:
+	$(PYTHON) scripts/record_preset_save_open_keyboard_mobile_ui_checkpoint.py apply
+
+verify-preset-save-open-keyboard-mobile-ui-checkpoint:
+	$(PYTHON) scripts/record_preset_save_open_keyboard_mobile_ui_checkpoint.py verify
+
+test-preset-save-open-keyboard-mobile-ui-checkpoint:
+	$(PYTHON) scripts/record_preset_save_open_keyboard_mobile_ui_checkpoint.py test
+
 # Phone-width browser catalog-to-live-rig handoff review checkpoint.
 .PHONY: plan-catalog-rig-handoff-mobile-ui-checkpoint apply-catalog-rig-handoff-mobile-ui-checkpoint verify-catalog-rig-handoff-mobile-ui-checkpoint test-catalog-rig-handoff-mobile-ui-checkpoint
 plan-catalog-rig-handoff-mobile-ui-checkpoint:

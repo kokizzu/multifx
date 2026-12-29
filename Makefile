@@ -41,7 +41,8 @@ PYTHON ?= python3
 	plan-scene-keyboard-mobile-ui-checkpoint apply-scene-keyboard-mobile-ui-checkpoint verify-scene-keyboard-mobile-ui-checkpoint test-scene-keyboard-mobile-ui-checkpoint \
 	plan-scene-assignment-keyboard-mobile-ui-checkpoint apply-scene-assignment-keyboard-mobile-ui-checkpoint verify-scene-assignment-keyboard-mobile-ui-checkpoint test-scene-assignment-keyboard-mobile-ui-checkpoint \
 	plan-scene-save-load-keyboard-mobile-ui-checkpoint apply-scene-save-load-keyboard-mobile-ui-checkpoint verify-scene-save-load-keyboard-mobile-ui-checkpoint test-scene-save-load-keyboard-mobile-ui-checkpoint \
-	plan-scene-library-keyboard-mobile-ui-checkpoint apply-scene-library-keyboard-mobile-ui-checkpoint verify-scene-library-keyboard-mobile-ui-checkpoint test-scene-library-keyboard-mobile-ui-checkpoint
+	plan-scene-library-keyboard-mobile-ui-checkpoint apply-scene-library-keyboard-mobile-ui-checkpoint verify-scene-library-keyboard-mobile-ui-checkpoint test-scene-library-keyboard-mobile-ui-checkpoint \
+	plan-preset-save-open-keyboard-mobile-ui-checkpoint apply-preset-save-open-keyboard-mobile-ui-checkpoint verify-preset-save-open-keyboard-mobile-ui-checkpoint test-preset-save-open-keyboard-mobile-ui-checkpoint
 
 DATA_DIR ?= auto
 FIXTURE_LINK ?= testdata/reference_audio
