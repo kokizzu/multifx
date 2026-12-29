@@ -840,6 +840,13 @@ web-test-preset-mobile-review: web-js-check
 	$(PYTHON) scripts/web.py test-rig-saved --capture-test-review --review-output "$(PRESET_REVIEW_OUTPUT_DIR)/saved-library-390x844.png" --review-width 390 --review-height 844 --review-mobile true --review-selector "#preset-library-title"
 	$(PYTHON) scripts/web.py test-rig-recovery --capture-test-review --review-output "$(PRESET_REVIEW_OUTPUT_DIR)/recovery-prompt-390x844.png" --review-width 390 --review-height 844 --review-mobile true --review-selector "#preset-recovery"
 
+# Exercise local preset save/open, dirty-copy protection and explicit Apply by keyboard while local guitar audio runs.
+PRESET_LIBRARY_KEYBOARD_REVIEW_OUTPUT_DIR ?= /tmp/multifx-preset-save-open-keyboard-mobile-review
+.PHONY: web-test-preset-save-open-keyboard-mobile-review
+web-test-preset-save-open-keyboard-mobile-review: web-js-check
+	mkdir -p "$(PRESET_LIBRARY_KEYBOARD_REVIEW_OUTPUT_DIR)"
+	PRESET_LIBRARY_KEYBOARD_REVIEW=1 $(PYTHON) scripts/web.py --capture-test-review --review-output "$(PRESET_LIBRARY_KEYBOARD_REVIEW_OUTPUT_DIR)/preset-save-open-apply-390x844.png" --review-width 390 --review-height 844 --review-mobile true --review-selector "#browser-preset-apply" test-rig-saved
+
 # Capture the actual preset-share review/download state after the production flow test.
 PRESET_SHARE_REVIEW_OUTPUT_DIR ?= /tmp/multifx-preset-share-mobile-review
 .PHONY: web-test-preset-share-mobile-review

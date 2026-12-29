@@ -1875,6 +1875,7 @@ export async function initializePresetLibrary() {
       saveError("Use a local preset name of 1 to 80 characters without control characters.");
       return;
     }
+    const restoreKeyboardFocus = document.activeElement === saveButton;
     saveButton.disabled = true;
     try {
       const capture = {
@@ -1938,6 +1939,9 @@ export async function initializePresetLibrary() {
         : "Could not save this preset in the browser.");
     } finally {
       saveButton.disabled = !loadedPreset || !storageReady;
+      if (restoreKeyboardFocus && document.activeElement !== saveButton) {
+        saveButton.focus({ preventScroll: true });
+      }
     }
   });
 
@@ -1947,6 +1951,8 @@ export async function initializePresetLibrary() {
       status.textContent = "Choose a saved preset first.";
       return;
     }
+    const restoreKeyboardFocus = document.activeElement === openButton;
+    let openedForReview = false;
     openButton.disabled = true;
     status.textContent = "Sending the local preset to the app for validation and review.";
     try {
@@ -1960,6 +1966,8 @@ export async function initializePresetLibrary() {
         throw new Error("The selected library entry is incomplete.");
       }
       await awaitPresetImporter(record.preset, fileInput, importStatus);
+      openedForReview = true;
+      document.querySelector("#browser-preset-apply")?.focus();
       status.textContent = namAssets.length > 0
         ? "Preset opened for review. Its NAM file is separate; verify and restore it explicitly, with playback stopped."
         : "Preset opened for review. Choose a scene and explicitly apply it to audio.";
@@ -1969,6 +1977,9 @@ export async function initializePresetLibrary() {
         : "Could not open the saved preset.";
     } finally {
       openButton.disabled = !records.some((item) => item.id === presetSelect.value);
+      if (restoreKeyboardFocus && !openedForReview && document.activeElement !== openButton) {
+        openButton.focus();
+      }
     }
   });
 

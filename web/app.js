@@ -91973,6 +91973,245 @@ async function runSavedRigReview() {
   }
 }
 
+async function runSavedRigKeyboardReview() {
+  testResult.hidden = false;
+  testResult.dataset.status = "running";
+  const params = new URLSearchParams(location.search);
+  if (!params.has("keyboard")) return;
+  let review = null;
+  try {
+    await processorReady;
+    initializePresetRecovery();
+    await (await import("./preset_library.js")).presetLibraryReady;
+    const initialPreset = rigOrderReviewPreset();
+    stageBrowserPresetDocument(initialPreset, "", true);
+    const initialApply = await applyBrowserPresetSelection();
+    if (!initialApply?.accepted || DEFAULT_PARAMETERS.cleanBoostDb !== 12) {
+      throw new Error("Could not establish the saved-preset audio baseline.");
+    }
+    review = await startRigAudioReview();
+    if (!review.live || !review.source || !review.node ||
+        activeSource !== review.source || workletNode !== review.node) {
+      throw new Error("The local Guitar-TECHS source and Worklet did not start.");
+    }
+
+    const nameInput = document.getElementById("preset-library-name");
+    const saveButton = document.getElementById("preset-library-save");
+    const records = document.getElementById("preset-library-select");
+    const openButton = document.getElementById("preset-library-open");
+    const libraryStatus = document.getElementById("preset-library-status");
+    if (!nameInput || !saveButton || !records || !openButton || !libraryStatus ||
+        saveButton.disabled || records.options.length !== 1) {
+      throw new Error("The empty local preset library did not become ready.");
+    }
+    const waitForKeyboard = async (status, predicate, failure) => {
+      testResult.dataset.status = status;
+      const deadline = performance.now() + 5000;
+      while (!predicate() && performance.now() < deadline) {
+        await new Promise(resolve => setTimeout(resolve, 10));
+      }
+      if (!predicate()) {
+        const active = document.activeElement;
+        throw new Error(failure + " (focused " +
+          (active?.tagName?.toLowerCase() || "none") + "#" + (active?.id || "") +
+          "; Clean Boost input=" + cleanBoost.value +
+          " disabled=" + cleanBoost.disabled +
+          "; DSP=" + DEFAULT_PARAMETERS.cleanBoostDb + ").");
+      }
+    };
+    const assertKeyboardFocus = (element, label) => {
+      if (document.activeElement !== element || !element.matches(":focus-visible")) {
+        throw new Error(label + " did not receive keyboard-visible focus.");
+      }
+      const outline = getComputedStyle(element);
+      if (outline.outlineStyle === "none" || Number.parseFloat(outline.outlineWidth) < 2) {
+        throw new Error(label + " has no visible 2 px keyboard outline.");
+      }
+    };
+    const presetWorkspaceLink = document.querySelector(
+      '.workspace-nav a[href="#browser-preset-title"]',
+    );
+    const presetToolsDisclosure = document.getElementById("rig-advanced-settings");
+    if (!presetWorkspaceLink || !presetToolsDisclosure) {
+      throw new Error("The Presets workspace navigation is missing.");
+    }
+    presetToolsDisclosure.open = false;
+    presetWorkspaceLink.focus();
+    await waitForKeyboard("preset-nav-enter", () =>
+      presetToolsDisclosure.open && location.hash === "#browser-preset-title",
+    "Enter did not open and reveal the Presets workspace.");
+    assertKeyboardFocus(presetWorkspaceLink, "Presets workspace navigation");
+    const verifyLiveAudio = async label => {
+      if (activeSource !== review.source || workletNode !== review.node ||
+          audioStatus.textContent.trim() !== "Playing processed chain") {
+        throw new Error(label + " restarted or stopped Guitar-TECHS playback.");
+      }
+      const start = Atomics.load(review.counts, 0);
+      await waitForCapture(review.counts, start + 4096);
+      for (let offset = start; offset < start + 4096; offset += 256) {
+        let energy = 0;
+        for (let index = offset; index < offset + 256; index += 1) {
+          const sample = review.samples[index];
+          if (!Number.isFinite(sample)) throw new Error(label + " produced a non-finite sample.");
+          energy += sample * sample;
+        }
+        if (!(energy > 0)) throw new Error(label + " produced a silent 128-frame block.");
+      }
+    };
+    const setGain = async value => {
+      cleanBoost.value = String(value);
+      cleanBoost.dispatchEvent(new Event("input", { bubbles: true }));
+      cleanBoost.dispatchEvent(new Event("change", { bubbles: true }));
+      const deadline = performance.now() + 3000;
+      while (DEFAULT_PARAMETERS.cleanBoostDb !== value && performance.now() < deadline) {
+        await new Promise(resolve => setTimeout(resolve, 10));
+      }
+      if (Number(cleanBoost.value) !== value || DEFAULT_PARAMETERS.cleanBoostDb !== value ||
+          browserPresetEditState.dataset.dirty !== "true") {
+        throw new Error("The preset edit did not update the requested gain and dirty-state feedback.");
+      }
+      await verifyLiveAudio("Editing Clean Boost gain");
+    };
+
+    await setGain(8);
+    nameInput.focus();
+    nameInput.select();
+    assertKeyboardFocus(nameInput, "New local preset name");
+    await waitForKeyboard("preset-save-name-type", () => nameInput.value === "Practice Lead",
+      "Keyboard text entry did not name the new local preset.");
+    await waitForKeyboard("preset-save-button-tab", () => document.activeElement === saveButton,
+      "Tab did not reach Save as new local copy.");
+    assertKeyboardFocus(saveButton, "Save as new local copy");
+    const beforeSave = records.options.length;
+    await waitForKeyboard("preset-save-enter", () =>
+      records.options.length === beforeSave + 1 &&
+      records.value !== "" &&
+      browserPresetEditState.dataset.dirty === "false" &&
+      libraryStatus.textContent.includes("saved in this browser"),
+    "Enter did not save the local preset with clean saved-state feedback.");
+    const savedId = records.value;
+    const read = request => new Promise((resolve, reject) => {
+      request.onsuccess = () => resolve(request.result);
+      request.onerror = () => reject(request.error);
+    });
+    const database = await read(indexedDB.open("multifx-browser-preset-library"));
+    let savedPreset;
+    try {
+      savedPreset = (await read(database.transaction("presets")
+        .objectStore("presets").get(savedId)))?.preset;
+    } finally {
+      database.close();
+    }
+    const savedGain = savedPreset?.stages
+      .find(stage => stage.effect_id === "clean-boost")?.parameters
+      .find(parameter => parameter.id === "gain_db")?.value;
+    if (savedGain !== 8 || document.activeElement !== saveButton) {
+      throw new Error("Saved preset value or keyboard focus did not persist: " +
+        JSON.stringify({
+          savedGain,
+          selectedId: records.value,
+          focused: document.activeElement?.id || document.activeElement?.tagName || "none",
+          expectedFocus: saveButton.id,
+        }));
+    }
+    await setGain(10);
+    if (browserPresetEditState.dataset.dirty !== "true") {
+      throw new Error("A new live edit did not become an unsaved preset copy.");
+    }
+
+    let openClicks = 0;
+    openButton.addEventListener("click", () => { openClicks += 1; });
+    records.focus();
+    await waitForKeyboard("preset-open-button-tab", () => document.activeElement === openButton,
+      "Tab did not move from the selected saved preset to Open for review.");
+    assertKeyboardFocus(openButton, "Open for review");
+    await waitForKeyboard("preset-open-cancel-enter", () =>
+      openClicks === 1 &&
+      libraryStatus.textContent === appLocaleCatalog.get("preset.replace.cancelled"),
+    "Enter did not let the user cancel replacement of the dirty copy.");
+    if (browserPresetDocument.id !== initialPreset.id ||
+        !browserPresetCopyHasChanges() || DEFAULT_PARAMETERS.cleanBoostDb !== 10 ||
+        activeSource !== review.source || workletNode !== review.node) {
+      throw new Error("Cancelling saved-preset Open lost the dirty copy or changed live audio.");
+    }
+    assertKeyboardFocus(openButton, "Open for review after cancelling replacement");
+    await verifyLiveAudio("Cancelling saved-preset Open");
+
+    await waitForKeyboard("preset-open-accept-enter", () =>
+      openClicks === 2 && browserPresetDocument?.id === savedId &&
+      browserPresetDocument.name === initialPreset.name &&
+      records.selectedOptions[0]?.textContent.includes("Practice Lead") &&
+      !browserPresetApplyButton.disabled,
+    "Confirmed Open did not prepare the saved preset for review.");
+    if (browserPresetDocument.stages.find(stage => stage.effect_id === "clean-boost")
+        ?.parameters.find(parameter => parameter.id === "gain_db")?.value !== 8 ||
+        DEFAULT_PARAMETERS.cleanBoostDb !== 10 || Number(cleanBoost.value) !== 10 ||
+        activeSource !== review.source || workletNode !== review.node) {
+      throw new Error("Open applied the saved preset before explicit Apply or changed playback.");
+    }
+    assertKeyboardFocus(browserPresetApplyButton, "Apply preset after saved-preset Open");
+    await verifyLiveAudio("Opening the saved preset for review");
+
+    const requestId = nextBrowserPresetRequestId;
+    const applied = waitForBrowserPresetApplied(review.node, requestId);
+    await waitForKeyboard("preset-apply-enter", () =>
+      DEFAULT_PARAMETERS.cleanBoostDb === 8 &&
+      !browserPresetApplyButton.disabled &&
+      browserPresetStatus.value.includes("Loaded " + initialPreset.name),
+    "Enter did not explicitly apply the reviewed saved preset.");
+    const acknowledgement = await applied;
+    if (!acknowledgement.accepted || DEFAULT_PARAMETERS.cleanBoostDb !== 8 ||
+        activeSource !== review.source || workletNode !== review.node) {
+      throw new Error("Explicit Apply did not commit the saved value on the current Worklet.");
+    }
+    await waitForCapture(review.counts, acknowledgement.offset + 4096);
+    for (let offset = acknowledgement.offset; offset < acknowledgement.offset + 4096; offset += 256) {
+      let energy = 0;
+      for (let index = offset; index < offset + 256; index += 1) {
+        const sample = review.samples[index];
+        if (!Number.isFinite(sample)) throw new Error("Apply produced a non-finite sample.");
+        energy += sample * sample;
+      }
+      if (!(energy > 0)) throw new Error("Apply produced a silent 128-frame block.");
+    }
+    const presetControls = [
+      presetWorkspaceLink, nameInput, saveButton, records, openButton, browserPresetApplyButton,
+    ];
+    const presetLayout = {
+      viewport: window.innerWidth,
+      documentWidth: document.documentElement.scrollWidth,
+      navBottom: document.querySelector(".workspace-nav").getBoundingClientRect().bottom,
+      applyTop: browserPresetApplyButton.getBoundingClientRect().top,
+      controls: presetControls.map(control => ({
+        id: control.id || control.textContent.trim(),
+        width: control.getBoundingClientRect().width,
+        height: control.getBoundingClientRect().height,
+      })),
+    };
+    if (presetLayout.documentWidth > presetLayout.viewport + 1 ||
+        presetLayout.applyTop < presetLayout.navBottom - 1 ||
+        presetLayout.controls.some(control => control.height < 44)) {
+      throw new Error("The preset keyboard flow overflowed, hid Apply, or has a control below 44 px: " +
+        JSON.stringify(presetLayout));
+    }
+    testResult.textContent = JSON.stringify({
+      keyboard: "edit gain → save Practice Lead → edit unsaved copy → Open → cancel replacement → Open and confirm → explicit Apply",
+      savedGainDb: savedGain,
+      liveGainBeforeApplyDb: 10,
+      appliedGainDb: DEFAULT_PARAMETERS.cleanBoostDb,
+      confirmedDirtyReplacement: true,
+      sameSource: activeSource === review.source,
+      sameWorklet: workletNode === review.node,
+      checkedBlocksAfterActions: 64,
+      viewport: window.innerWidth + "x" + window.innerHeight,
+    });
+    testResult.dataset.status = "passed";
+  } catch (error) {
+    testResult.textContent = error instanceof Error ? error.stack || error.message : String(error);
+    testResult.dataset.status = "failed";
+  }
+}
+
 async function runDrivePresetReview() {
   testResult.hidden = false;
   try {
@@ -101988,7 +102227,8 @@ if (selftestMode === "practice-position") {
 } else if (selftestMode === "rig-capture") {
   void runCaptureRigReview();
 } else if (selftestMode === "rig-saved") {
-  void runSavedRigReview();
+  void (new URLSearchParams(location.search).has("keyboard")
+    ? runSavedRigKeyboardReview() : runSavedRigReview());
 } else if (selftestMode === "rig-recovery") {
   void runRecoveryRigReview();
 } else if (selftestMode === "rig-export") {

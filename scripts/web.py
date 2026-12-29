@@ -1260,12 +1260,43 @@ def run_chrome_page(chrome: str, profile: Path, url: str,
             deadline = time.monotonic() + timeout_seconds
             result: dict = {}
             sent_keyboard_statuses: set[str] = set()
+            pending_preset_dialog_status: str | None = None
+
+            def respond_to_pending_preset_confirm(event):
+                nonlocal command_id, pending_preset_dialog_status
+                if event.get("method") != "Page.javascriptDialogOpening":
+                    return
+                status = pending_preset_dialog_status
+                event_parameters = event.get("params", {})
+                expected_message = (
+                    "Discard edits to this preset copy and open the incoming preset for review? "
+                    "Audio stays unchanged until you choose Apply."
+                )
+                if (status not in {
+                        "preset-open-cancel-enter", "preset-open-accept-enter",
+                    } or event_parameters.get("type") != "confirm" or
+                        event_parameters.get("message") != expected_message):
+                    raise RuntimeError(
+                        "Unexpected native JavaScript dialog opened during the preset test."
+                    )
+                reply_id = command_id + 1
+                websocket_send(sock, 1, json.dumps({
+                    "id": reply_id,
+                    "method": "Page.handleJavaScriptDialog",
+                    "params": {"accept": status == "preset-open-accept-enter"},
+                }).encode("utf-8"))
+                command_id = reply_id
+                pending_preset_dialog_status = None
+
             while time.monotonic() < deadline:
                 response = cdp_call(sock, stream, command_id, "Runtime.evaluate", {
                     "expression": expression,
                     "returnByValue": True,
                     "awaitPromise": True,
-                })
+                }, on_event=(
+                    respond_to_pending_preset_confirm
+                    if pending_preset_dialog_status else None
+                ))
                 command_id += 1
                 remote = response.get("result", {}).get("result", {})
                 value = remote.get("value")
@@ -1299,6 +1330,14 @@ def run_chrome_page(chrome: str, profile: Path, url: str,
                         "waiting-share-import-enter": ("Enter", "Enter", 13),
                         "waiting-share-apply-tab": ("Tab", "Tab", 9),
                         "waiting-share-apply-enter": ("Enter", "Enter", 13),
+                        "preset-nav-enter": ("Enter", "Enter", 13),
+                        "preset-save-name-select-all": ("a", "KeyA", 65),
+                        "preset-save-button-tab": ("Tab", "Tab", 9),
+                        "preset-save-enter": ("Enter", "Enter", 13),
+                        "preset-open-button-tab": ("Tab", "Tab", 9),
+                        "preset-open-cancel-enter": ("Enter", "Enter", 13),
+                        "preset-open-accept-enter": ("Enter", "Enter", 13),
+                        "preset-apply-enter": ("Enter", "Enter", 13),
                         "rig-keyboard-browse-enter": ("Enter", "Enter", 13),
                         "rig-keyboard-back-tab": ("Tab", "Tab", 9),
                         "rig-keyboard-category-tab": ("Tab", "Tab", 9),
@@ -1407,9 +1446,14 @@ def run_chrome_page(chrome: str, profile: Path, url: str,
                         sent_keyboard_statuses.add(status)
                     if (drive_keyboard_waits and status in {
                             "scene-save-name-type", "scene-overwrite-name-type",
+                            "preset-save-name-type",
                     } and status not in sent_keyboard_statuses):
                         cdp_call(sock, stream, command_id, "Input.insertText", {
-                            "text": "Practice" if status == "scene-save-name-type" else "Replacement",
+                            "text": (
+                                "Practice" if status == "scene-save-name-type" else
+                                "Replacement" if status == "scene-overwrite-name-type" else
+                                "Practice Lead"
+                            ),
                         })
                         command_id += 1
                         sent_keyboard_statuses.add(status)
@@ -1448,6 +1492,7 @@ def run_chrome_page(chrome: str, profile: Path, url: str,
                         control = status in {
                             "scene-save-name-select-all",
                             "scene-overwrite-name-select-all",
+                            "preset-save-name-select-all",
                         }
                         for _ in range(keyboard_steps):
                             for event_type in ("keyDown", "keyUp"):
@@ -1463,10 +1508,16 @@ def run_chrome_page(chrome: str, profile: Path, url: str,
                                     parameters["modifiers"] = 8
                                 elif control:
                                     parameters["modifiers"] = 2
-                                dialog_status = status in {
+                                scene_dialog_status = status in {
                                     "scene-overwrite-confirm-cancel-enter",
                                     "scene-overwrite-confirm-accept-enter",
                                 }
+                                preset_dialog_status = status in {
+                                    "preset-open-cancel-enter",
+                                    "preset-open-accept-enter",
+                                }
+                                if preset_dialog_status and event_type == "keyDown":
+                                    pending_preset_dialog_status = status
                                 dialog_opened = {"value": False}
 
                                 def respond_to_scene_confirm(event):
@@ -1477,7 +1528,7 @@ def run_chrome_page(chrome: str, profile: Path, url: str,
                                     expected_message = (
                                         "Replace the saved scene in this slot with the current rig?\n2 · Lead"
                                     )
-                                    if (not dialog_status or
+                                    if (not scene_dialog_status or
                                             event_parameters.get("type") != "confirm" or
                                             event_parameters.get("message") != expected_message):
                                         raise RuntimeError(
@@ -1494,14 +1545,21 @@ def run_chrome_page(chrome: str, profile: Path, url: str,
                                     }).encode("utf-8"))
                                     command_id = reply_id
 
+                                if preset_dialog_status:
+                                    event_handler = respond_to_pending_preset_confirm
+                                elif scene_dialog_status:
+                                    event_handler = respond_to_scene_confirm
+                                else:
+                                    event_handler = None
                                 cdp_call(
                                     sock, stream, command_id, "Input.dispatchKeyEvent", parameters,
-                                    on_event=respond_to_scene_confirm if dialog_status else None,
+                                    on_event=event_handler,
                                 )
                                 command_id += 1
-                                if dialog_status and event_type == "keyDown" and not dialog_opened["value"]:
+                                if (scene_dialog_status and
+                                        event_type == "keyDown" and not dialog_opened["value"]):
                                     raise RuntimeError(
-                                        "The browser did not open its native overwrite confirmation dialog."
+                                        "The browser did not open its native scene overwrite confirmation dialog."
                                     )
                         sent_keyboard_statuses.add(status)
                     if result.get("status") in ("passed", "failed"):
@@ -3585,6 +3643,8 @@ def switch_browser_test(mode: str, review_output: Path | None = None,
             url = f"http://127.0.0.1:{server.server_port}/web/index.html?selftest={mode}&review=1"
             if mode == "rig-phrase":
                 url += "&slotReview=1"
+            if mode == "rig-saved" and os.environ.get("PRESET_LIBRARY_KEYBOARD_REVIEW") == "1":
+                url += "&keyboard=1"
             if mode == "rig-export" and os.environ.get("PRESET_SHARE_IMPORT_REVIEW") == "1":
                 phase = os.environ.get("PRESET_SHARE_IMPORT_PHASE", "applied")
                 if phase not in {"loaded", "applied", "keyboard"}:
