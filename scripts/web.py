@@ -3866,6 +3866,8 @@ def switch_browser_test(mode: str, review_output: Path | None = None,
                 url += "&keyboardMove=1"
             if mode == "rig-saved" and os.environ.get("PRESET_LIBRARY_KEYBOARD_REVIEW") == "1":
                 url += "&keyboard=1"
+            if mode == "rig-saved" and os.environ.get("PRESET_LIBRARY_COMPACT_REVIEW") == "1":
+                url += "&compactReview=1"
             if mode == "rig-saved" and os.environ.get("PRESET_UNSUPPORTED_ORDER_REVIEW") == "1":
                 url += "&unsupportedOrderReview=1"
             if keyboard_review and mode in {"rig-studio-delay", "rig-diatonic"}:

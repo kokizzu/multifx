@@ -948,6 +948,13 @@ web-test-preset-save-open-keyboard-mobile-review: web-js-check
 	mkdir -p "$(PRESET_LIBRARY_KEYBOARD_REVIEW_OUTPUT_DIR)"
 	PRESET_LIBRARY_KEYBOARD_REVIEW=1 $(PYTHON) scripts/web.py --capture-test-review --review-output "$(PRESET_LIBRARY_KEYBOARD_REVIEW_OUTPUT_DIR)/preset-save-open-apply-390x844.png" --review-width 390 --review-height 844 --review-mobile true --review-selector "#browser-preset-apply" test-rig-saved
 
+# Recheck the same save/Open/confirm/Apply keyboard flow at the shortest compact phone viewport.
+UI14F44_PRESET_REVIEW_OUTPUT_DIR ?= /tmp/multifx-ui14f44-compact-preset-review
+.PHONY: web-test-ui14f44-compact-preset-review
+web-test-ui14f44-compact-preset-review: web-js-check
+	mkdir -p "$(UI14F44_PRESET_REVIEW_OUTPUT_DIR)"
+	PRESET_LIBRARY_KEYBOARD_REVIEW=1 PRESET_LIBRARY_COMPACT_REVIEW=1 $(PYTHON) scripts/web.py --capture-test-review --review-output "$(UI14F44_PRESET_REVIEW_OUTPUT_DIR)/preset-save-open-apply-320x700.png" --review-width 320 --review-height 700 --review-mobile true --review-selector "#browser-preset-apply" test-rig-saved
+
 # Review unsupported-stage feedback and supported stage order through the saved preset flow.
 PRESET_UNSUPPORTED_ORDER_REVIEW_OUTPUT_DIR ?= /tmp/multifx-preset-unsupported-order-review
 .PHONY: web-test-preset-unsupported-order-review

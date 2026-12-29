@@ -92592,6 +92592,7 @@ async function runSavedRigKeyboardReview() {
   testResult.dataset.status = "running";
   const params = new URLSearchParams(location.search);
   if (!params.has("keyboard")) return;
+  const compactPresetReview = params.has("compactReview");
   let review = null;
   try {
     await processorReady;
@@ -92642,6 +92643,25 @@ async function runSavedRigKeyboardReview() {
         throw new Error(label + " has no visible 2 px keyboard outline.");
       }
     };
+    const assertCompactFocusVisible = (element, label, isWorkspaceNavigation = false) => {
+      if (!compactPresetReview) return;
+      const rect = element.getBoundingClientRect();
+      const navigationBottom = document.querySelector(".workspace-nav")
+        .getBoundingClientRect().bottom;
+      const minimumTop = isWorkspaceNavigation ? 2 : navigationBottom + 2;
+      if (rect.left < 3 || rect.right > window.innerWidth - 3 ||
+          rect.top < minimumTop || rect.bottom > window.innerHeight - 3) {
+        throw new Error(label + " focus target is clipped or hidden at the compact viewport: " +
+          JSON.stringify({
+            left: rect.left,
+            right: rect.right,
+            top: rect.top,
+            bottom: rect.bottom,
+            viewport: window.innerWidth + "x" + window.innerHeight,
+            navigationBottom,
+          }));
+      }
+    };
     const presetWorkspaceLink = document.querySelector(
       '.workspace-nav a[href="#browser-preset-title"]',
     );
@@ -92655,6 +92675,7 @@ async function runSavedRigKeyboardReview() {
       presetToolsDisclosure.open && location.hash === "#browser-preset-title",
     "Enter did not open and reveal the Presets workspace.");
     assertKeyboardFocus(presetWorkspaceLink, "Presets workspace navigation");
+    assertCompactFocusVisible(presetWorkspaceLink, "Presets workspace navigation", true);
     const verifyLiveAudio = async label => {
       if (activeSource !== review.source || workletNode !== review.node ||
           audioStatus.textContent.trim() !== "Playing processed chain") {
@@ -92691,11 +92712,13 @@ async function runSavedRigKeyboardReview() {
     nameInput.focus();
     nameInput.select();
     assertKeyboardFocus(nameInput, "New local preset name");
+    assertCompactFocusVisible(nameInput, "New local preset name");
     await waitForKeyboard("preset-save-name-type", () => nameInput.value === "Practice Lead",
       "Keyboard text entry did not name the new local preset.");
     await waitForKeyboard("preset-save-button-tab", () => document.activeElement === saveButton,
       "Tab did not reach Save as new local copy.");
     assertKeyboardFocus(saveButton, "Save as new local copy");
+    assertCompactFocusVisible(saveButton, "Save as new local copy");
     const beforeSave = records.options.length;
     await waitForKeyboard("preset-save-enter", () =>
       records.options.length === beforeSave + 1 &&
@@ -92703,6 +92726,7 @@ async function runSavedRigKeyboardReview() {
       browserPresetEditState.dataset.dirty === "false" &&
       libraryStatus.textContent.includes("saved in this browser"),
     "Enter did not save the local preset with clean saved-state feedback.");
+    assertCompactFocusVisible(saveButton, "Save as new local copy after saving");
     const savedId = records.value;
     const read = request => new Promise((resolve, reject) => {
       request.onsuccess = () => resolve(request.result);
@@ -92741,9 +92765,11 @@ async function runSavedRigKeyboardReview() {
     let openClicks = 0;
     openButton.addEventListener("click", () => { openClicks += 1; });
     records.focus();
+    assertCompactFocusVisible(records, "Saved preset selection");
     await waitForKeyboard("preset-open-button-tab", () => document.activeElement === openButton,
       "Tab did not move from the selected saved preset to Open for review.");
     assertKeyboardFocus(openButton, "Open for review");
+    assertCompactFocusVisible(openButton, "Open for review");
     await waitForKeyboard("preset-open-cancel-enter", () =>
       openClicks === 1 &&
       libraryStatus.textContent === appLocaleCatalog.get("preset.replace.cancelled"),
@@ -92754,6 +92780,7 @@ async function runSavedRigKeyboardReview() {
       throw new Error("Cancelling saved-preset Open lost the dirty copy or changed live audio.");
     }
     assertKeyboardFocus(openButton, "Open for review after cancelling replacement");
+    assertCompactFocusVisible(openButton, "Open for review after cancelling replacement");
     await verifyLiveAudio("Cancelling saved-preset Open");
 
     await waitForKeyboard("preset-open-accept-enter", () =>
@@ -92775,6 +92802,7 @@ async function runSavedRigKeyboardReview() {
         openedStageIds.join(","));
     }
     assertKeyboardFocus(browserPresetApplyButton, "Apply preset after saved-preset Open");
+    assertCompactFocusVisible(browserPresetApplyButton, "Apply preset after saved-preset Open");
     await verifyLiveAudio("Opening the saved preset for review");
 
     const requestId = nextBrowserPresetRequestId;
@@ -92785,6 +92813,7 @@ async function runSavedRigKeyboardReview() {
       browserPresetStatus.value.includes("Loaded " + initialPreset.name),
     "Enter did not explicitly apply the reviewed saved preset.");
     const acknowledgement = await applied;
+    assertCompactFocusVisible(browserPresetApplyButton, "Apply preset after applying the saved preset");
     if (!acknowledgement.accepted || DEFAULT_PARAMETERS.cleanBoostDb !== 8 ||
         activeSource !== review.source || workletNode !== review.node) {
       throw new Error("Explicit Apply did not commit the saved value on the current Worklet.");
