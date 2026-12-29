@@ -30,7 +30,7 @@ PYTHON ?= python3
 	plan-catalog-rig-handoff-mobile-ui-checkpoint apply-catalog-rig-handoff-mobile-ui-checkpoint verify-catalog-rig-handoff-mobile-ui-checkpoint test-catalog-rig-handoff-mobile-ui-checkpoint \
 	plan-scene-mobile-ui-checkpoint apply-scene-mobile-ui-checkpoint verify-scene-mobile-ui-checkpoint test-scene-mobile-ui-checkpoint \
 	plan-preset-mobile-ui-checkpoint apply-preset-mobile-ui-checkpoint verify-preset-mobile-ui-checkpoint test-preset-mobile-ui-checkpoint \
-	plan-preset-share-mobile-ui-checkpoint apply-preset-share-mobile-ui-checkpoint verify-preset-share-mobile-ui-checkpoint test-preset-share-mobile-ui-checkpoint \
+	plan-preset-share-mobile-ui-checkpoint apply-preset-share-mobile-ui-checkpoint verify-preset-share-mobile-ui-checkpoint test-preset-share-mobile-ui-checkpoint plan-preset-share-import-mobile-ui-checkpoint apply-preset-share-import-mobile-ui-checkpoint verify-preset-share-import-mobile-ui-checkpoint test-preset-share-import-mobile-ui-checkpoint \
 	web-test-multi-delay-echo-drive web-test-multi-delay-kill-dry web-test-pre-pedal-pitch-engine test-pre-pedal-pitch-engine bench-pre-pedal-pitch-engine web-capture-ui-review web-mark-ui-artifact-reviewed test-ui-review-artifact web-test-ui-workspace web-test-preset-navigation web-test-rig-monosynth-review web-test-rig-note-review web-test-rig-celestial-review web-test-rig-discovery-review web-test-rig-handoff web-test-rig-handoff-review web-test-scene-mobile-review web-test-preset-mobile-review web-test-preset-share-mobile-review web-test-preset-share-import-mobile-review \
 	web-test-prime-block-mix-cached \
 	web-test-mercator-distortion web-serve diff-check bench-pitch-ring-mod \
