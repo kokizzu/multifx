@@ -882,6 +882,18 @@ web-test-scene-assignment-keyboard-mobile-review: web-js-check
 	mkdir -p "$(SCENE_ASSIGNMENT_KEYBOARD_REVIEW_OUTPUT_DIR)"
 	$(PYTHON) scripts/web.py test-scene-assignment-keyboard --capture-test-review --review-output "$(SCENE_ASSIGNMENT_KEYBOARD_REVIEW_OUTPUT_DIR)/switch-assignment-keyboard-390x844.png" --review-width 390 --review-height 844 --review-mobile true --review-selector "#switch-editor"
 
+# Review tablet and desktop assignment and Perform flows with local Guitar-TECHS audio.
+SCENE_WIDE_REVIEW_OUTPUT_DIR ?= /tmp/multifx-scene-wide-review
+.PHONY: web-test-scene-tablet-desktop-review
+web-test-scene-tablet-desktop-review: web-js-check
+	mkdir -p "$(SCENE_WIDE_REVIEW_OUTPUT_DIR)"
+	$(PYTHON) scripts/web.py test-scene-switches --capture-test-review --review-output "$(SCENE_WIDE_REVIEW_OUTPUT_DIR)/scene-bank-800x900.png" --review-width 800 --review-height 900 --review-mobile false --review-selector "#effect-scene-title"
+	$(PYTHON) scripts/web.py test-scene-switches --capture-test-review --review-output "$(SCENE_WIDE_REVIEW_OUTPUT_DIR)/scene-bank-1280x900.png" --review-width 1280 --review-height 900 --review-mobile false --review-selector "#effect-scene-title"
+	$(PYTHON) scripts/web.py test-scene-assignment-keyboard --capture-test-review --review-output "$(SCENE_WIDE_REVIEW_OUTPUT_DIR)/switch-assignment-800x900.png" --review-width 800 --review-height 900 --review-mobile false --review-selector "#switch-editor"
+	$(PYTHON) scripts/web.py test-scene-assignment-keyboard --capture-test-review --review-output "$(SCENE_WIDE_REVIEW_OUTPUT_DIR)/switch-assignment-1280x900.png" --review-width 1280 --review-height 900 --review-mobile false --review-selector "#switch-editor"
+	$(PYTHON) scripts/web.py test-scene-keyboard --capture-test-review --review-output "$(SCENE_WIDE_REVIEW_OUTPUT_DIR)/perform-800x900.png" --review-width 800 --review-height 900 --review-mobile false --review-selector "#perform-dialog"
+	$(PYTHON) scripts/web.py test-scene-keyboard --capture-test-review --review-output "$(SCENE_WIDE_REVIEW_OUTPUT_DIR)/perform-1280x900.png" --review-width 1280 --review-height 900 --review-mobile false --review-selector "#perform-dialog"
+
 # Review phone-width scene save/load, overwrite confirmation, and slot feedback.
 SCENE_SAVE_LOAD_KEYBOARD_REVIEW_OUTPUT_DIR ?= /tmp/multifx-scene-save-load-keyboard-mobile-review
 .PHONY: web-test-scene-save-load-keyboard-mobile-review

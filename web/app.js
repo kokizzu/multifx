@@ -101728,6 +101728,13 @@ async function runSceneSwitchReview() {
     effectSceneStorage = { slots, error: "" };
     renderEffectSceneOptions();
     const buttons = document.querySelectorAll("#scene-switches button");
+    const workspaceNav = document.querySelector(".workspace-nav");
+    const navColor = workspaceNav ? getComputedStyle(workspaceNav).backgroundColor : "";
+    const navAlpha = navColor.startsWith("rgba(")
+      ? Number(navColor.slice(navColor.lastIndexOf(",") + 1, -1)) : 1;
+    if (!workspaceNav || !Number.isFinite(navAlpha) || navAlpha < 1) {
+      throw new Error(`Sticky workspace navigation must cover scrolled content opaquely: ${navColor}`);
+    }
     if (buttons.length !== 8 || !buttons[7].disabled || buttons[3].disabled) {
       throw new Error("Expected eight scene switches with empty slots disabled.");
     }
@@ -101741,13 +101748,16 @@ async function runSceneSwitchReview() {
       synthEnabled: enabledEffects()[9],
       current: buttons[3].getAttribute("aria-current"),
       status: effectSceneStatus.value,
+      pendingPlaybackFeedback: effectSceneStatus.dataset.localeMessageKey,
       focusRetained: document.activeElement === buttons[3],
       draft: effectSceneName.value,
       selectedSlot: effectSceneSlot.value,
       busy: sceneRecallBusy,
     };
     if (!enabledEffects()[9] || buttons[3].getAttribute("aria-current") !== "true" ||
-        !effectSceneStatus.value.includes("Lead") || document.activeElement !== buttons[3] ||
+        !effectSceneStatus.value.includes("Lead") ||
+        effectSceneStatus.dataset.localeMessageKey !== "scene.status.loadedPending" ||
+        document.activeElement !== buttons[3] ||
         effectSceneName.value !== "Draft" || effectSceneSlot.value !== "0") {
       throw new Error("Recall must switch the mask, retain focus and preserve the draft: " +
         JSON.stringify(recallState));
@@ -101778,7 +101788,13 @@ async function runSceneSwitchReview() {
     editor.open = new URLSearchParams(location.search).has("editor");
     const live = new URLSearchParams(location.search).has("review")
       ? await checkLiveSceneSwitch(buttons[0]) : null;
-    testResult.textContent = JSON.stringify({ sceneSwitches: true, live });
+    testResult.textContent = JSON.stringify({
+      sceneSwitches: true,
+      pendingPlaybackFeedback: recallState.status,
+      pendingPlaybackMessageKey: recallState.pendingPlaybackFeedback,
+      stickyNavigationBackgroundAlpha: navAlpha,
+      live,
+    });
     testResult.dataset.status = "passed";
   } catch (error) {
     testResult.dataset.status = "failed";
