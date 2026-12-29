@@ -3931,6 +3931,9 @@ def switch_browser_test(mode: str, review_output: Path | None = None,
             if mode in {"scene-keyboard", "scene-assignment-keyboard"} and \
                     os.environ.get("UI14F45_COMPACT_REVIEW") == "1":
                 url += "&compactSceneReview=1"
+            if mode == "scene-library-keyboard" and \
+                    os.environ.get("UI14F46_COMPACT_REVIEW") == "1":
+                url += "&compactSceneLibraryReview=1"
             result, chrome_log = run_chrome_page(
                 chrome,
                 temp_dir / "chrome-profile",

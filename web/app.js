@@ -102065,6 +102065,7 @@ async function runSceneAssignmentKeyboardReview() {
 async function runSceneLibraryKeyboardReview() {
   testResult.hidden = false;
   testResult.dataset.status = "running";
+  const compactSceneLibraryReview = new URLSearchParams(location.search).has("compactSceneLibraryReview");
   let playbackStarted = false;
   const originalAnchorClick = HTMLAnchorElement.prototype.click;
   const originalCreateObjectURL = URL.createObjectURL;
@@ -102144,6 +102145,22 @@ async function runSceneLibraryKeyboardReview() {
         throw new Error(`${label} has no visible 2 px keyboard outline.`);
       }
     };
+    const assertCompactFocusVisible = (element, label) => {
+      if (!compactSceneLibraryReview) return;
+      const rect = element.getBoundingClientRect();
+      const navigationBottom = document.querySelector(".workspace-nav").getBoundingClientRect().bottom;
+      if (rect.left < 3 || rect.top < navigationBottom + 2 ||
+          rect.right > window.innerWidth - 3 || rect.bottom > window.innerHeight - 3) {
+        throw new Error(`${label} focus target is clipped at 320x700: ` +
+          JSON.stringify({
+            left: rect.left,
+            top: rect.top,
+            right: rect.right,
+            bottom: rect.bottom,
+            navigationBottom,
+          }));
+      }
+    };
     const verifyLiveAudio = async label => {
       if (activeSource !== review.source || workletNode !== review.node ||
           audioStatus.textContent.trim() !== "Playing processed chain") {
@@ -102189,26 +102206,36 @@ async function runSceneLibraryKeyboardReview() {
         throw new Error(`${label} did not show a safe, complete phone-width restore preview.`);
       }
       assertFocus(document.querySelector("#scene-restore-cancel"), "Restore preview Cancel");
+      assertCompactFocusVisible(document.querySelector("#scene-restore-cancel"), "Restore preview Cancel");
+      assertCompactFocusVisible(document.querySelector("#scene-restore-confirm"), "Restore all");
     };
 
     editor.open = false;
-    summary.focus({ preventScroll: true });
+    summary.focus();
     await waitForKeyboard("scene-library-open-enter", () => editor.open && document.activeElement === summary,
       "Enter did not open Manage scenes.");
     assertFocus(summary, "Manage scenes summary");
+    assertCompactFocusVisible(summary, "Manage scenes summary");
     await waitForKeyboard("scene-library-slot-tab", () => document.activeElement === effectSceneSlot,
       "Tab did not reach the scene slot selector.");
     assertFocus(effectSceneSlot, "Scene slot selector");
+    assertCompactFocusVisible(effectSceneSlot, "Scene slot selector");
     await waitForKeyboard("scene-library-name-tab", () => document.activeElement === effectSceneName,
       "Tab did not reach the scene name.");
     assertFocus(effectSceneName, "Scene name");
+    assertCompactFocusVisible(effectSceneName, "Scene name");
     await waitForKeyboard("scene-library-save-tab", () => document.activeElement === effectSceneSaveButton,
       "Tab did not reach Save scene.");
+    assertFocus(effectSceneSaveButton, "Save scene");
+    assertCompactFocusVisible(effectSceneSaveButton, "Save scene");
     await waitForKeyboard("scene-library-load-tab", () => document.activeElement === effectSceneLoadButton,
       "Tab did not reach Load scene.");
+    assertFocus(effectSceneLoadButton, "Load scene");
+    assertCompactFocusVisible(effectSceneLoadButton, "Load scene");
     await waitForKeyboard("scene-library-export-tab", () => document.activeElement === effectSceneExportButton,
       "Tab did not reach Export scenes.");
     assertFocus(effectSceneExportButton, "Export scenes");
+    assertCompactFocusVisible(effectSceneExportButton, "Export scenes");
     await waitForKeyboard("scene-library-export-enter", () => exportBlob !== null &&
       exportName === `tabletfx-effect-scenes-v${EFFECT_SCENE_SCHEMA_VERSION}.json` &&
       effectSceneStatus.dataset.localeMessageKey === "scene.status.exported",
@@ -102223,6 +102250,7 @@ async function runSceneLibraryKeyboardReview() {
     await waitForKeyboard("scene-library-import-tab", () => document.activeElement === effectSceneImportButton,
       "Tab did not reach Import scenes.");
     assertFocus(effectSceneImportButton, "Import scenes");
+    assertCompactFocusVisible(effectSceneImportButton, "Import scenes");
     await waitForKeyboard("scene-library-import-enter", () => pickerRequests === 1,
       "Enter did not request the scene file picker.");
     selectBackupFile();
@@ -102235,6 +102263,7 @@ async function runSceneLibraryKeyboardReview() {
       localStorage.getItem(EFFECT_SCENE_STORAGE_KEY) === storedBeforeCancel,
     "Keyboard Cancel changed saved scenes or failed to return focus to Import.");
     assertFocus(effectSceneImportButton, "Import scenes after cancel");
+    assertCompactFocusVisible(effectSceneImportButton, "Import scenes after cancel");
     await verifyLiveAudio("Cancelling scene restore");
 
     await waitForKeyboard("scene-library-restore-reopen-enter", () => pickerRequests === 2,
@@ -102247,13 +102276,17 @@ async function runSceneLibraryKeyboardReview() {
       document.activeElement === document.querySelector("#scene-restore-confirm"),
     "Tab did not reach Restore all.");
     assertFocus(document.querySelector("#scene-restore-confirm"), "Restore all");
+    assertCompactFocusVisible(document.querySelector("#scene-restore-confirm"), "Restore all");
     await waitForKeyboard("scene-library-restore-enter", () => !restoreDialog.open &&
+      document.activeElement === effectSceneImportButton &&
       JSON.stringify(effectSceneStorage.slots) === JSON.stringify(canonicalBackupSlots) &&
       JSON.stringify(JSON.parse(localStorage.getItem(EFFECT_SCENE_STORAGE_KEY)).slots) ===
         JSON.stringify(canonicalBackupSlots) &&
       sceneSwitches.children[0].textContent.includes("Clean backup") &&
       sceneSwitches.children[2].textContent.includes("Practice"),
     "Enter did not restore the reviewed scene library.");
+    assertFocus(effectSceneImportButton, "Import scenes after confirmed restore");
+    assertCompactFocusVisible(effectSceneImportButton, "Import scenes after confirmed restore");
     await verifyLiveAudio("Restoring the scene library");
 
     if (document.documentElement.scrollWidth > window.innerWidth + 1 ||

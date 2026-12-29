@@ -875,6 +875,13 @@ web-test-scene-library-keyboard-mobile-review: web-js-check
 	mkdir -p "$(SCENE_LIBRARY_KEYBOARD_REVIEW_OUTPUT_DIR)"
 	$(PYTHON) scripts/web.py test-scene-library-keyboard --capture-test-review --review-output "$(SCENE_LIBRARY_KEYBOARD_REVIEW_OUTPUT_DIR)/scene-library-restore-preview-390x844.png" --review-width 390 --review-height 844 --review-mobile true --review-selector "#scene-restore"
 
+# Recheck scene-library keyboard import and restore at the shortest compact phone viewport.
+UI14F46_COMPACT_SCENE_LIBRARY_REVIEW_OUTPUT_DIR ?= /tmp/multifx-ui14f46-compact-scene-library-review
+.PHONY: web-test-ui14f46-compact-scene-library-review
+web-test-ui14f46-compact-scene-library-review: web-js-check
+	mkdir -p "$(UI14F46_COMPACT_SCENE_LIBRARY_REVIEW_OUTPUT_DIR)"
+	UI14F46_COMPACT_REVIEW=1 $(PYTHON) scripts/web.py test-scene-library-keyboard --capture-test-review --review-output "$(UI14F46_COMPACT_SCENE_LIBRARY_REVIEW_OUTPUT_DIR)/scene-library-restore-preview-320x700.png" --review-width 320 --review-height 700 --review-mobile true --review-selector "#scene-restore"
+
 # Review the phone-width keyboard path for assigning, saving and resetting scenes.
 SCENE_ASSIGNMENT_KEYBOARD_REVIEW_OUTPUT_DIR ?= /tmp/multifx-scene-assignment-keyboard-mobile-review
 .PHONY: web-test-scene-assignment-keyboard-mobile-review
