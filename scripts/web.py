@@ -1740,7 +1740,13 @@ def run_chrome_page(chrome: str, profile: Path, url: str,
                     remote = prepared.get("result", {}).get("result", {})
                     if (prepared.get("result", {}).get("exceptionDetails") or
                             not remote.get("value")):
-                        raise RuntimeError("UI review preparation did not open the tested editor.")
+                        raise RuntimeError(
+                            "UI review preparation did not reach its expected state: " +
+                            json.dumps({
+                                "value": remote.get("value"),
+                                "exception": prepared.get("result", {}).get("exceptionDetails"),
+                            })
+                        )
                 if review_selector:
                     scrolled = cdp_call(sock, stream, command_id, "Runtime.evaluate", {
                         "expression": (
@@ -3681,6 +3687,23 @@ def switch_browser_test(mode: str, review_output: Path | None = None,
             "return dialog.matches(':modal')&&"
             "dialog.contains(document.querySelector('#scene-switches'))})()"
         )
+    elif (review_output is not None and mode == "scene-assignment-keyboard" and
+          os.environ.get("UI14F45_COMPACT_REVIEW") == "1"):
+        review_prepare_expression = (
+            "(()=>{const editor=document.querySelector('#switch-editor');"
+            "const reset=editor?.querySelector('button');"
+            "const status=editor?.querySelector('output');"
+            "const nav=document.querySelector('.workspace-nav');"
+            "if(!editor?.open||!reset||!status||!nav||"
+            "!status.textContent.trim())return false;"
+            "const root=document.documentElement;const previous=root.style.scrollBehavior;"
+            "root.style.scrollBehavior='auto';reset.scrollIntoView({block:'center'});"
+            "window.scrollBy(0,-Math.ceil(nav.getBoundingClientRect().height+16));"
+            "root.style.scrollBehavior=previous;"
+            "const bounds=status.getBoundingClientRect();"
+            "return bounds.top>=nav.getBoundingClientRect().bottom+2&&"
+            "bounds.bottom<=window.innerHeight-3})()"
+        )
     elif review_output is not None and mode == "rig-saved":
         review_prepare_expression = (
             "(()=>{const select=document.querySelector('#preset-library-select');"
@@ -3905,6 +3928,9 @@ def switch_browser_test(mode: str, review_output: Path | None = None,
                 if capture_stage not in {"source", "rig", "presets", "perform"}:
                     raise SystemExit("UI-14f41 capture stage must be source, rig, presets, or perform.")
                 url += f"&captureStage={capture_stage}"
+            if mode in {"scene-keyboard", "scene-assignment-keyboard"} and \
+                    os.environ.get("UI14F45_COMPACT_REVIEW") == "1":
+                url += "&compactSceneReview=1"
             result, chrome_log = run_chrome_page(
                 chrome,
                 temp_dir / "chrome-profile",

@@ -882,6 +882,14 @@ web-test-scene-assignment-keyboard-mobile-review: web-js-check
 	mkdir -p "$(SCENE_ASSIGNMENT_KEYBOARD_REVIEW_OUTPUT_DIR)"
 	$(PYTHON) scripts/web.py test-scene-assignment-keyboard --capture-test-review --review-output "$(SCENE_ASSIGNMENT_KEYBOARD_REVIEW_OUTPUT_DIR)/switch-assignment-keyboard-390x844.png" --review-width 390 --review-height 844 --review-mobile true --review-selector "#switch-editor"
 
+# Recheck scene assignment and Perform at the shortest compact phone viewport.
+UI14F45_COMPACT_SCENE_REVIEW_OUTPUT_DIR ?= /tmp/multifx-ui14f45-compact-scene-review
+.PHONY: web-test-ui14f45-compact-scene-review
+web-test-ui14f45-compact-scene-review: web-js-check
+	mkdir -p "$(UI14F45_COMPACT_SCENE_REVIEW_OUTPUT_DIR)"
+	UI14F45_COMPACT_REVIEW=1 $(PYTHON) scripts/web.py --capture-test-review --review-output "$(UI14F45_COMPACT_SCENE_REVIEW_OUTPUT_DIR)/scene-assignment-320x700.png" --review-width 320 --review-height 700 --review-mobile true test-scene-assignment-keyboard
+	UI14F45_COMPACT_REVIEW=1 $(PYTHON) scripts/web.py --capture-test-review --review-output "$(UI14F45_COMPACT_SCENE_REVIEW_OUTPUT_DIR)/perform-320x700.png" --review-width 320 --review-height 700 --review-mobile true --review-selector "#perform-dialog" test-scene-keyboard
+
 # Review tablet and desktop assignment and Perform flows with local Guitar-TECHS audio.
 SCENE_WIDE_REVIEW_OUTPUT_DIR ?= /tmp/multifx-scene-wide-review
 .PHONY: web-test-scene-tablet-desktop-review

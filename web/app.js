@@ -101546,6 +101546,7 @@ async function runScenePerformanceReview() {
 async function runSceneKeyboardReview() {
   testResult.hidden = false;
   testResult.dataset.status = "running";
+  const compactSceneReview = new URLSearchParams(location.search).has("compactSceneReview");
   let playbackStarted = false;
   try {
     await processorReady;
@@ -101615,20 +101616,31 @@ async function runSceneKeyboardReview() {
         if (!(energy > 0)) throw new Error(`${label} produced a silent 128-frame block.`);
       }
     };
+    const assertCompactFocusVisible = (element, label) => {
+      if (!compactSceneReview) return;
+      const rect = element.getBoundingClientRect();
+      if (rect.left < 3 || rect.top < 3 || rect.right > window.innerWidth - 3 ||
+          rect.bottom > window.innerHeight - 3) {
+        throw new Error(`${label} focus target is clipped at 320x700: ` +
+          JSON.stringify({ left: rect.left, top: rect.top, right: rect.right, bottom: rect.bottom }));
+      }
+    };
     const dialog = performDialog;
-    performOpen.focus({ preventScroll: true });
+    performOpen.focus();
     await waitForKeyboard(
       "scene-keyboard-open-enter",
       () => dialog.matches(":modal") && document.activeElement === performClose,
       "Enter did not open Perform and move focus to Exit.",
     );
     assertKeyboardFocus(performClose, "Perform Exit");
+    assertCompactFocusVisible(performClose, "Perform Exit");
     await waitForKeyboard(
       "scene-keyboard-clean-tab",
       () => document.activeElement === buttons[0],
       "Tab did not reach the first populated scene.",
     );
     assertKeyboardFocus(buttons[0], "Clean scene switch");
+    assertCompactFocusVisible(buttons[0], "Clean scene switch");
     await waitForKeyboard(
       "scene-keyboard-clean-enter",
       () => !sceneRecallBusy && lastRecalledScene === clean &&
@@ -101644,6 +101656,7 @@ async function runSceneKeyboardReview() {
       "Tab skipped the next populated scene.",
     );
     assertKeyboardFocus(buttons[1], "Lead scene switch");
+    assertCompactFocusVisible(buttons[1], "Lead scene switch");
     await waitForKeyboard(
       "scene-keyboard-lead-enter",
       () => !sceneRecallBusy && lastRecalledScene === lead &&
@@ -101659,12 +101672,14 @@ async function runSceneKeyboardReview() {
       "Tab did not reach Stop after the populated scene switches.",
     );
     assertKeyboardFocus(stopButton, "Perform Stop");
+    assertCompactFocusVisible(stopButton, "Perform Stop");
     await waitForKeyboard(
       "scene-keyboard-panic-tab",
       () => document.activeElement === panicMute,
       "Tab did not reach Panic mute after Stop.",
     );
     assertKeyboardFocus(panicMute, "Perform Panic mute");
+    assertCompactFocusVisible(panicMute, "Perform Panic mute");
     await waitForKeyboard(
       "scene-keyboard-panic-enter",
       () => panicMute.getAttribute("aria-pressed") === "true",
@@ -101697,6 +101712,7 @@ async function runSceneKeyboardReview() {
       "Shift+Tab did not return to Stop from Panic mute.",
     );
     assertKeyboardFocus(stopButton, "Perform Stop after mute release");
+    assertCompactFocusVisible(stopButton, "Perform Stop after mute release");
     await waitForKeyboard(
       "scene-keyboard-stop-enter",
       () => stopButton.disabled && !activeSource,
@@ -101708,11 +101724,14 @@ async function runSceneKeyboardReview() {
       "Escape did not exit Perform and restore focus to its opener.",
     );
     assertKeyboardFocus(performOpen, "Perform opener after Escape");
+    assertCompactFocusVisible(performOpen, "Perform opener after Escape");
     await waitForKeyboard(
       "scene-keyboard-reopen-enter",
       () => dialog.matches(":modal") && document.activeElement === performClose,
       "Enter did not reopen Perform after keyboard exit.",
     );
+    assertKeyboardFocus(performClose, "Perform Exit after reopen");
+    assertCompactFocusVisible(performClose, "Perform Exit after reopen");
 
     const bounds = dialog.getBoundingClientRect();
     const view = window.visualViewport;
@@ -101840,6 +101859,7 @@ async function runSceneSwitchReview() {
 async function runSceneAssignmentKeyboardReview() {
   testResult.hidden = false;
   testResult.dataset.status = "running";
+  const compactSceneReview = new URLSearchParams(location.search).has("compactSceneReview");
   let playbackStarted = false;
   const originalSetItem = Storage.prototype.setItem;
   try {
@@ -101890,6 +101910,24 @@ async function runSceneAssignmentKeyboardReview() {
         throw new Error(`${label} has no visible 2 px keyboard outline.`);
       }
     };
+    const assertCompactFocusVisible = (element, label) => {
+      if (!compactSceneReview) return;
+      const rect = element.getBoundingClientRect();
+      const navigationBottom = document.querySelector(".workspace-nav")
+        .getBoundingClientRect().bottom;
+      if (rect.left < 3 || rect.top < navigationBottom + 2 ||
+          rect.right > window.innerWidth - 3 || rect.bottom > window.innerHeight - 3) {
+        throw new Error(`${label} focus target is clipped at 320x700: ` +
+          JSON.stringify({
+            left: rect.left,
+            top: rect.top,
+            right: rect.right,
+            bottom: rect.bottom,
+            navigationBottom,
+          }));
+      }
+    };
+    let compactResetFeedbackBounds = null;
     const verifyLiveAudio = async label => {
       if (activeSource !== review.source || workletNode !== review.node ||
           audioStatus.textContent.trim() !== "Playing processed chain") {
@@ -101909,19 +101947,21 @@ async function runSceneAssignmentKeyboardReview() {
     };
 
     editor.open = false;
-    summary.focus({ preventScroll: true });
+    summary.focus();
     await waitForKeyboard(
       "scene-assignment-open-enter",
       () => editor.open && document.activeElement === summary,
       "Enter did not open Assign switches.",
     );
     assertFocus(summary, "Assign switches summary");
+    assertCompactFocusVisible(summary, "Assign switches summary");
     await waitForKeyboard(
       "scene-assignment-first-tab",
       () => document.activeElement === selects[0],
       "Tab did not reach the first switch assignment.",
     );
     assertFocus(selects[0], "Switch 1 assignment", selects[0].previousElementSibling);
+    assertCompactFocusVisible(selects[0], "Switch 1 assignment");
     await waitForKeyboard(
       "scene-assignment-save-down",
       () => switchMap[0] === 1 && switchMap[1] === 0 &&
@@ -101930,6 +101970,7 @@ async function runSceneAssignmentKeyboardReview() {
       "ArrowDown did not save the Switch 1/2 slot swap with status feedback.",
     );
     assertFocus(selects[0], "Switch 1 after saving", selects[0].previousElementSibling);
+    assertCompactFocusVisible(selects[0], "Switch 1 after saving");
     if (selects[0].value !== "1" ||
         selects[0].previousElementSibling.textContent !== "2 · Verse") {
       throw new Error("The selected switch label did not follow the saved slot swap.");
@@ -101959,6 +102000,7 @@ async function runSceneAssignmentKeyboardReview() {
       "Tab did not reach Reset switch order after the eight assignments.",
     );
     assertFocus(reset, "Reset switch order");
+    assertCompactFocusVisible(reset, "Reset switch order");
     await waitForKeyboard(
       "scene-assignment-reset-enter",
       () => switchMap.every((slot, index) => slot === index) &&
@@ -101967,6 +102009,26 @@ async function runSceneAssignmentKeyboardReview() {
       "Enter did not reset and save the original switch order.",
     );
     assertFocus(reset, "Reset switch order after save");
+    assertCompactFocusVisible(reset, "Reset switch order after save");
+    if (compactSceneReview) {
+      const statusRect = status.getBoundingClientRect();
+      const navigationBottom = document.querySelector(".workspace-nav").getBoundingClientRect().bottom;
+      if (statusRect.top < navigationBottom + 2 || statusRect.bottom > window.innerHeight - 3) {
+        throw new Error("Switch assignment save feedback is clipped at 320x700: " +
+          JSON.stringify({
+            top: statusRect.top,
+            bottom: statusRect.bottom,
+            navigationBottom,
+            viewportHeight: window.innerHeight,
+          }));
+      }
+      compactResetFeedbackBounds = {
+        top: statusRect.top,
+        bottom: statusRect.bottom,
+        navigationBottom,
+        viewportHeight: window.innerHeight,
+      };
+    }
     await verifyLiveAudio("Resetting the switch assignments");
 
     const buttons = [...sceneSwitches.children];
@@ -101986,6 +102048,7 @@ async function runSceneAssignmentKeyboardReview() {
       mapping: switchMap,
       sceneSlotsUnchanged: true,
       viewport: `${window.innerWidth}x${window.innerHeight}`,
+      resetFeedbackBounds: compactResetFeedbackBounds,
       localAudio: "same Guitar-TECHS source and Worklet; 16 adjacent finite, non-silent 128-frame blocks after save, failed save, and reset",
     });
     testResult.dataset.status = "passed";
