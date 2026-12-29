@@ -1979,6 +1979,20 @@ verify-note-generator-ui-checkpoint:
 test-note-generator-ui-checkpoint:
 	$(PYTHON) scripts/record_note_generator_ui_checkpoint.py test
 
+# Phone-width browser local-audio, output and Play/Stop UI review checkpoint.
+.PHONY: plan-source-mobile-ui-checkpoint apply-source-mobile-ui-checkpoint verify-source-mobile-ui-checkpoint test-source-mobile-ui-checkpoint
+plan-source-mobile-ui-checkpoint:
+	$(PYTHON) scripts/record_source_mobile_ui_checkpoint.py plan
+
+apply-source-mobile-ui-checkpoint:
+	$(PYTHON) scripts/record_source_mobile_ui_checkpoint.py apply
+
+verify-source-mobile-ui-checkpoint:
+	$(PYTHON) scripts/record_source_mobile_ui_checkpoint.py verify
+
+test-source-mobile-ui-checkpoint:
+	$(PYTHON) scripts/record_source_mobile_ui_checkpoint.py test
+
 # Source-qualified Zoom B1on/B1Xon unmatched-role scope checkpoint.
 .PHONY: plan-zoom-special-roles-scope-checkpoint apply-zoom-special-roles-scope-checkpoint verify-zoom-special-roles-scope-checkpoint test-zoom-special-roles-scope-checkpoint
 plan-zoom-special-roles-scope-checkpoint:

@@ -4,42 +4,66 @@
   "repository": "https://github.com/kokizzu/multifx",
   "primary_branch": "main",
   "workflow": "flagship-effects-categorized",
-  "previous_checkpoint_commit": "805edf09a27185c987b7f79e50fc8357046af99c",
+  "previous_checkpoint_commit": "42f345448fda109f184852271b26867c50cd7aac",
   "latest_audit": {
-    "name": "Flagship browser Note Generator Save Rig and Play review — UI-14d89",
+    "name": "Flagship browser local-file, output and Play flow review — UI-14f14",
     "date": "2026-12-29",
-    "category": "flagship browser preset, scene and local Play flow review",
+    "category": "flagship browser local-source, output and transport flow review",
     "source_revision": {
-      "reviewed_base_commit": "314ed278719bd68d863b2f0619bc895ae2b56e68",
-      "behavior_commit": "42f345448fda109f184852271b26867c50cd7aac",
-      "effect": "Existing project-authored Note Generator, catalogue index 53. No effect implementation, ID, category or default was changed.",
-      "runtime": "HeadlessChrome 151; local 48 kHz stereo Guitar-TECHS DI; 128-frame browser callbacks."
+      "reviewed_base_commit": "83dc93caf1084d580e747b6080c2dd0c1e36e263",
+      "effect": "Existing Source, output level, and transport UI; no DSP or effect was changed.",
+      "runtime": "HeadlessChrome 151, 390x844 mobile emulation, local 48 kHz stereo Guitar-TECHS DI."
     },
-    "feature": "Recheck Note Generator Save Rig, preset scene state, the replacement warning and local Play after newer preset-schema changes. Add a reusable desktop/mobile browser review target that leaves the tested editor visible.",
+    "feature": "Review the phone-width local-file, output, Play/Stop/resume and focus-return flow against the Prime/XR1 local-practice and input/output crosswalk.",
     "verification": {
-      "browser": "`make -s web-test-rig-note` and `make -s web-test-rig-note-review` pass. The local generated tone measures 440 Hz and 0.141421 RMS; stereo channels match exactly and recalled pitch is 440 Hz. The existing Note Generator test also checks the pre-Apply input-replacement warning, one- and three-voice preset recall, bypass, and dry restoration.",
-      "preset_scene_and_share": "`make -s web-test-preset-share web-test-preset-process-order` passes; the process-order suite is 57/57 and the Note Generator share fixture includes a scene override for voice count. UI-14d64's published native graph, browser scene, Linux interchange and Windows checks remain the verified baseline; no Wine or device test was repeated.",
-      "visual_review": "Fresh 1280x900 desktop and 390x844 phone-width captures were inspected. The Note Generator heading, three voice tabs, output control, guidance and editor actions fit; the phone view has no horizontal overflow. Each image was renamed with the exact `-revied` suffix and removed through reviewed-scratch plan/apply. No screenshot or video is tracked.",
-      "resources": "The existing browser test reports 160 B of stage state. Its short-run timer values rounded to 0%; no CPU percentage or sustained timing claim is made. No DSP, endpoint conversion, algorithmic latency or callback path changed in this review-target update.",
-      "repository_checks": "The review target's `web-js-check`, `make -s test-ui-review-artifact`, desktop and phone-width browser captures, and preset share/process-order checks pass."
+      "browser": "`make -s web-test-source-keys` passes at 390x844 using the 72.50 s stereo Guitar-TECHS file. Keyboard file selection and ArrowLeft output adjustment to -0.5 dB pass. Play advances to 0.597 s; Stop holds it; resume advances from 0.608 s and the second Stop holds at 0.896 s. Focus returns to Play after both Stops, and output, Play, Stop, Rewind, Panic mute and progress stay inside the viewport in each checked state.",
+      "visual_review": "The fresh 390x844 screenshot shows the selected filename, channel/rate/duration, output level, Play focus ring, transport, mute and progress without horizontal overflow. It was inspected, renamed with exact `-revied`, and removed using the exact reviewed-scratch plan/apply workflow; the empty task directory was also reviewed and removed. No screenshot or video is tracked.",
+      "privacy_and_output": "The test observed only bodyless local GETs for the app, WASM and Worklet; no audio upload occurred. Chrome output was muted. The app uses the browser/system default route and exposes no device picker, so headphone/speaker routing and human listening were not tested. Native file-dialog cancel behavior is not covered by DevTools file attachment.",
+      "repository_checks": "`make -s test-ui-review-artifact`, `make -s test-docs`, `make -s research-verify`, `jq empty research-state.json`, and `git diff --check` pass. No DSP, callback, processor state, algorithmic latency, or effect resource use changed."
     },
     "remaining": [
-      "UI-14f14 phone-width local-file, output, Play/Stop and focus-return review is next.",
-      "The broad UI-14 browser crosswalk remains open; graphical Linux/Windows and Android app UI follow browser acceptance.",
-      "Human listening, physical processor/firmware comparison and sustained Android/Linux/Windows device timing remain manual.",
-      "Keep the previously gated quiet-host and device checks deferred."
+      "UI-14f15: review the phone-width Build a rig and discover effects flow at 390x844 against the AXOM category/model and Stadium/FM9 categorized-search crosswalk. Check category/model discovery, active-rig context, Bypass and focus return. Keep physical-device and quiet-host timing gated.",
+      "Physical endpoint selection/listening and native file-dialog cancellation remain manual.",
+      "Other phone-width flows, complete keyboard/screen-reader review, contrast, touch-target size, and accessibility acceptance remain open.",
+      "Keep the quiet-host and sustained target-device checks gated; no such test ran."
     ],
-    "qualification": "The free-running tone replaces input and its 1–3 generated voices do not establish guitar tracking or input-note polyphony. ASD.4OP-inspired Four-op FM is already implemented separately as waveform 9 inside Mono Guitar Synth ID 52; no ASD.4OP code or assets are imported and no parity is claimed.",
-    "implementation_commit": "42f345448fda109f184852271b26867c50cd7aac",
-    "status": "The Note Generator's current-main browser flow passes: local 440 Hz output, preset save/reopen/apply and dry restoration remain intact, and the tested controls fit desktop and phone-width captures. Note Generator stays a project-authored free-running 1–3 oscillator source that replaces input; this is not a vendor-parity, sustained-timing or device claim."
+    "qualification": "This is browser UI evidence with muted HeadlessChrome, not proof of audible physical speaker/headphone routing, native file-picker behavior, vendor UI parity, or sustained device timing.",
+    "implementation_commit": "83dc93caf1084d580e747b6080c2dd0c1e36e263",
+    "status": "HeadlessChrome's phone-width Source flow passes with the local stereo Guitar-TECHS recording: output adjustment, Play/Stop/resume, retained play position and focus return work, and the transport stays visible at 390x844. The browser uses its system-default output route; physical endpoint choice, native file-dialog cancellation and human listening remain unverified."
   },
   "continuation_cursor": {
     "task": "Flagship UI and flow fidelity",
     "next_device": "Browser/WASM flow review first; graphical Linux/Windows only after browser acceptance, then Android app UI",
-    "next_feature": "UI-14f14: review the browser local-file, output, Play/Stop and focus-return flow at 390x844 against the flagship crosswalk. Keep the complete UI-14 browser parent open; preserve the quiet-host, physical-device and independent research, expression-volume and footswitch-display gates.",
+    "next_feature": "UI-14f15: review the phone-width Build a rig and discover effects flow at 390x844 against the AXOM category/model and Stadium/FM9 categorized-search crosswalk. Check category/model discovery, active-rig context, Bypass and focus return. Keep physical-device and quiet-host timing gated.",
     "qualification": "The crosswalk records manufacturer interaction patterns and source/version limits; it does not claim TabletFX already matches any flagship UI or prove installed hardware firmware. UI-14a, UI-14b1–b3, and UI-14c1–c5 have desktop evidence only; UI-14f1/f2 add one selected-effect tablet-width sample at 800x900 and one mobile-emulated sample at 390x844, and UI-14f3 adds focused accessible-name and Enter-commit evidence for that selected block. Other phone-width flows, complete keyboard-only use/focus, contrast, touch-size, screen-reader, and remaining browser-flow checks remain open. The broad `web-test-ui-workspace` attempt timed out before assertions while host load was 30.77/20.63/17.67 with active FFmpeg/gopls work; it was not retried. UI-14c1 selects and edits an existing fixed audio block. UI-14c2 changes only a loaded preset copy, cannot cross processing-pass boundaries, and does not reorder active-rig blocks. UI-14c3a resets only the staged loaded copy; UI-14c3b adds bounded undo/redo for that copy, with at most 12 entries and 4 MiB serialized UTF-8 payload; JavaScript heap overhead and browser control-path CPU are unmeasured. UI-14c4 is limited to visible descriptor-backed continuous/range parameters on the selected active-rig block; native choice controls and legacy/non-descriptor controls do not gain numeric fields. UI-14c5 adds a browser-only Bypass control through the existing effect enable message; the focused local-guitar test sees no silent 128-frame block, while browser control-path CPU and UI memory remain unmeasured. Apply remains separate, and no DSP, callback work, or fixed latency changed. Browser callback percentages and state bytes are project measurements on this browser/host, not vendor DSP percentages or target-device guarantees. SYN-05/PitchEngine gates remain unrun, and no failed request was retried. Android callback capture commit a3c045dec27cbd06455b24c5647240d527a6886c and Linux/JACK capture commit 9880afd84d74311b3ffd3ba28e372b73e6759921 remain published; Android app/device integration, physical JACK/PipeWire and Windows endpoints, full tone-graph restore, human listening, hardware comparison, exact FM9 Mark II Turbo applicability, installed firmware, and sustained target-device timing remain open."
   },
   "completed_checkpoints": [
+    {
+      "name": "Flagship browser local-file, output and Play flow review — UI-14f14",
+      "date": "2026-12-29",
+      "category": "flagship browser local-source, output and transport flow review",
+      "source_revision": {
+        "reviewed_base_commit": "83dc93caf1084d580e747b6080c2dd0c1e36e263",
+        "effect": "Existing Source, output level, and transport UI; no DSP or effect was changed.",
+        "runtime": "HeadlessChrome 151, 390x844 mobile emulation, local 48 kHz stereo Guitar-TECHS DI."
+      },
+      "feature": "Review the phone-width local-file, output, Play/Stop/resume and focus-return flow against the Prime/XR1 local-practice and input/output crosswalk.",
+      "verification": {
+        "browser": "`make -s web-test-source-keys` passes at 390x844 using the 72.50 s stereo Guitar-TECHS file. Keyboard file selection and ArrowLeft output adjustment to -0.5 dB pass. Play advances to 0.597 s; Stop holds it; resume advances from 0.608 s and the second Stop holds at 0.896 s. Focus returns to Play after both Stops, and output, Play, Stop, Rewind, Panic mute and progress stay inside the viewport in each checked state.",
+        "visual_review": "The fresh 390x844 screenshot shows the selected filename, channel/rate/duration, output level, Play focus ring, transport, mute and progress without horizontal overflow. It was inspected, renamed with exact `-revied`, and removed using the exact reviewed-scratch plan/apply workflow; the empty task directory was also reviewed and removed. No screenshot or video is tracked.",
+        "privacy_and_output": "The test observed only bodyless local GETs for the app, WASM and Worklet; no audio upload occurred. Chrome output was muted. The app uses the browser/system default route and exposes no device picker, so headphone/speaker routing and human listening were not tested. Native file-dialog cancel behavior is not covered by DevTools file attachment.",
+        "repository_checks": "`make -s test-ui-review-artifact`, `make -s test-docs`, `make -s research-verify`, `jq empty research-state.json`, and `git diff --check` pass. No DSP, callback, processor state, algorithmic latency, or effect resource use changed."
+      },
+      "remaining": [
+        "UI-14f15: review the phone-width Build a rig and discover effects flow at 390x844 against the AXOM category/model and Stadium/FM9 categorized-search crosswalk. Check category/model discovery, active-rig context, Bypass and focus return. Keep physical-device and quiet-host timing gated.",
+        "Physical endpoint selection/listening and native file-dialog cancellation remain manual.",
+        "Other phone-width flows, complete keyboard/screen-reader review, contrast, touch-target size, and accessibility acceptance remain open.",
+        "Keep the quiet-host and sustained target-device checks gated; no such test ran."
+      ],
+      "qualification": "This is browser UI evidence with muted HeadlessChrome, not proof of audible physical speaker/headphone routing, native file-picker behavior, vendor UI parity, or sustained device timing.",
+      "implementation_commit": "83dc93caf1084d580e747b6080c2dd0c1e36e263",
+      "status": "HeadlessChrome's phone-width Source flow passes with the local stereo Guitar-TECHS recording: output adjustment, Play/Stop/resume, retained play position and focus return work, and the transport stays visible at 390x844. The browser uses its system-default output route; physical endpoint choice, native file-dialog cancellation and human listening remain unverified."
+    },
     {
       "name": "Flagship browser Note Generator Save Rig and Play review — UI-14d89",
       "date": "2026-12-29",
@@ -19681,16 +19705,16 @@
     }
   ],
   "previous_checkpoint": {
-    "name": "Celestial Reverb Save Rig persistence",
-    "date": "2026-12-29",
-    "category": "Celestial Reverb saved-rig persistence and browser review",
-    "status": "Celestial Reverb's eight values save, reopen for review, and restore on explicit Apply through browser and native preset paths. Local-guitar Play, portable sharing, all 136 MinGW targets, and visual desktop/mobile review pass. Save current rig now covers 80/168 effect types; UI-14d89 Note Generator remains the next sequential flow."
-  },
-  "current_checkpoint": {
     "name": "Flagship browser Note Generator Save Rig and Play review — UI-14d89",
     "date": "2026-12-29",
     "category": "Browser Note Generator UI flow review",
     "status": "The Note Generator's current-main browser flow passes: local 440 Hz output, preset save/reopen/apply and dry restoration remain intact, and the tested controls fit desktop and phone-width captures. Note Generator stays a project-authored free-running 1–3 oscillator source that replaces input; this is not a vendor-parity, sustained-timing or device claim."
+  },
+  "current_checkpoint": {
+    "name": "Flagship browser local-file, output and Play flow review — UI-14f14",
+    "date": "2026-12-29",
+    "category": "Browser local-audio and Play UI flow review",
+    "status": "HeadlessChrome's phone-width Source flow passes with the local stereo Guitar-TECHS recording: output adjustment, Play/Stop/resume, retained play position and focus return work, and the transport stays visible at 390x844. The browser uses its system-default output route; physical endpoint choice, native file-dialog cancellation and human listening remain unverified."
   },
   "next_research": [
     {
@@ -19995,6 +20019,13 @@
     }
   ],
   "active_goal_checkpoints": [
+    {
+      "name": "Flagship browser local-file, output and Play flow review — UI-14f14",
+      "date": "2026-12-29",
+      "category": "flagship browser local-source, output and transport flow review",
+      "implementation_commit": "83dc93caf1084d580e747b6080c2dd0c1e36e263",
+      "status": "HeadlessChrome's phone-width Source flow passes with the local stereo Guitar-TECHS recording: output adjustment, Play/Stop/resume, retained play position and focus return work, and the transport stays visible at 390x844. The browser uses its system-default output route; physical endpoint choice, native file-dialog cancellation and human listening remain unverified."
+    },
     {
       "name": "Flagship browser Note Generator Save Rig and Play review — UI-14d89",
       "date": "2026-12-29",
