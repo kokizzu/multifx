@@ -100345,6 +100345,168 @@ async function runSceneSwitchReview() {
   }
 }
 
+async function runSceneAssignmentKeyboardReview() {
+  testResult.hidden = false;
+  testResult.dataset.status = "running";
+  let playbackStarted = false;
+  const originalSetItem = Storage.prototype.setItem;
+  try {
+    await processorReady;
+    switchMap = defaultSwitchMap();
+    const slots = emptyEffectSceneSlots();
+    ["Clean", "Verse", "Chorus", "Lead", "Ambient", "Tremolo", "Delay", "Octave"]
+      .forEach((name, index) => { slots[index] = captureSceneSwitchReviewScene(name); });
+    effectSceneStorage = { slots, error: "" };
+    renderEffectSceneOptions();
+    renderSwitchFields();
+    renderSceneSwitches();
+
+    const editor = document.querySelector("#switch-editor");
+    const summary = editor?.querySelector("summary");
+    const selects = [...(editor?.querySelectorAll("select") ?? [])];
+    const reset = editor?.querySelector("button");
+    const status = editor?.querySelector("output");
+    if (!editor || !summary || selects.length !== 8 || !reset || !status) {
+      throw new Error("The scene assignment keyboard controls are incomplete.");
+    }
+    const sceneNames = slots.map(scene => scene?.name ?? null);
+    const review = await startRigAudioReview();
+    playbackStarted = review.live;
+    if (!review.live || !review.source || !review.node ||
+        activeSource !== review.source || workletNode !== review.node ||
+        audioStatus.textContent.trim() !== "Playing processed chain") {
+      throw new Error("The local Guitar-TECHS assignment playback fixture did not start.");
+    }
+
+    const waitForKeyboard = async (step, predicate, failure) => {
+      testResult.dataset.status = step;
+      const deadline = performance.now() + 4000;
+      while (!predicate() && performance.now() < deadline) {
+        await new Promise(resolve => setTimeout(resolve, 10));
+      }
+      if (!predicate()) {
+        const active = document.activeElement;
+        throw new Error(`${failure} (focused ${active?.tagName?.toLowerCase() || "none"}#${active?.id || ""}).`);
+      }
+    };
+    const assertFocus = (element, label, proxy = element) => {
+      if (document.activeElement !== element || !element.matches(":focus-visible")) {
+        throw new Error(`${label} did not receive keyboard-visible focus.`);
+      }
+      const style = getComputedStyle(proxy);
+      if (style.outlineStyle === "none" || Number.parseFloat(style.outlineWidth) < 2) {
+        throw new Error(`${label} has no visible 2 px keyboard outline.`);
+      }
+    };
+    const verifyLiveAudio = async label => {
+      if (activeSource !== review.source || workletNode !== review.node ||
+          audioStatus.textContent.trim() !== "Playing processed chain") {
+        throw new Error(`${label} restarted or stopped Guitar-TECHS playback.`);
+      }
+      const start = Atomics.load(review.counts, 0);
+      await waitForCapture(review.counts, start + 4096);
+      for (let offset = start; offset < start + 4096; offset += 256) {
+        let energy = 0;
+        for (let index = offset; index < offset + 256; index += 1) {
+          const sample = review.samples[index];
+          if (!Number.isFinite(sample)) throw new Error(`${label} produced a non-finite sample.`);
+          energy += sample * sample;
+        }
+        if (!(energy > 0)) throw new Error(`${label} produced a silent 128-frame block.`);
+      }
+    };
+
+    editor.open = false;
+    summary.focus({ preventScroll: true });
+    await waitForKeyboard(
+      "scene-assignment-open-enter",
+      () => editor.open && document.activeElement === summary,
+      "Enter did not open Assign switches.",
+    );
+    assertFocus(summary, "Assign switches summary");
+    await waitForKeyboard(
+      "scene-assignment-first-tab",
+      () => document.activeElement === selects[0],
+      "Tab did not reach the first switch assignment.",
+    );
+    assertFocus(selects[0], "Switch 1 assignment", selects[0].previousElementSibling);
+    await waitForKeyboard(
+      "scene-assignment-save-down",
+      () => switchMap[0] === 1 && switchMap[1] === 0 &&
+        status.textContent === appLocaleCatalog.get("mapping.saved") &&
+        JSON.stringify(readSwitchMap()) === JSON.stringify(switchMap),
+      "ArrowDown did not save the Switch 1/2 slot swap with status feedback.",
+    );
+    assertFocus(selects[0], "Switch 1 after saving", selects[0].previousElementSibling);
+    if (selects[0].value !== "1" ||
+        selects[0].previousElementSibling.textContent !== "2 · Verse") {
+      throw new Error("The selected switch label did not follow the saved slot swap.");
+    }
+    await verifyLiveAudio("Saving the first switch assignment");
+
+    Storage.prototype.setItem = function (key, value) {
+      if (key === switchMapKey) throw new DOMException("Storage unavailable", "QuotaExceededError");
+      return originalSetItem.call(this, key, value);
+    };
+    try {
+      await waitForKeyboard(
+        "scene-assignment-failed-down",
+        () => switchMap[0] === 1 && switchMap[1] === 0 && selects[0].value === "1" &&
+          status.textContent === appLocaleCatalog.get("mapping.failed") &&
+          JSON.stringify(readSwitchMap()) === JSON.stringify(switchMap),
+        "A failed save did not retain the previous switch order and explain the failure.",
+      );
+    } finally {
+      Storage.prototype.setItem = originalSetItem;
+    }
+    await verifyLiveAudio("Rejecting an unsaved switch assignment");
+
+    await waitForKeyboard(
+      "scene-assignment-reset-tab",
+      () => document.activeElement === reset,
+      "Tab did not reach Reset switch order after the eight assignments.",
+    );
+    assertFocus(reset, "Reset switch order");
+    await waitForKeyboard(
+      "scene-assignment-reset-enter",
+      () => switchMap.every((slot, index) => slot === index) &&
+        status.textContent === appLocaleCatalog.get("mapping.saved") &&
+        JSON.stringify(readSwitchMap()) === JSON.stringify(defaultSwitchMap()),
+      "Enter did not reset and save the original switch order.",
+    );
+    assertFocus(reset, "Reset switch order after save");
+    await verifyLiveAudio("Resetting the switch assignments");
+
+    const buttons = [...sceneSwitches.children];
+    if (slots.map(scene => scene?.name ?? null).join("|") !== sceneNames.join("|") ||
+        buttons.length !== 8 || buttons.some((button, index) =>
+          !button.textContent.includes(sceneNames[index] ?? "")) ||
+        editor.scrollWidth > editor.clientWidth + 1 ||
+        switchFields.scrollWidth > switchFields.clientWidth + 1 ||
+        document.documentElement.scrollWidth > window.innerWidth + 1 ||
+        [...selects, reset].some(control => control.getBoundingClientRect().height < 44)) {
+      throw new Error("Scene assignment layout, reset mapping, or saved scene slots changed.");
+    }
+    testResult.textContent = JSON.stringify({
+      keyboard: "Enter Assign switches → Tab Switch 1 → ArrowDown saved swap → ArrowDown rejected save → Tab ×8 → Enter reset",
+      savedStatus: status.textContent,
+      failedStatus: appLocaleCatalog.get("mapping.failed"),
+      mapping: switchMap,
+      sceneSlotsUnchanged: true,
+      viewport: `${window.innerWidth}x${window.innerHeight}`,
+      localAudio: "same Guitar-TECHS source and Worklet; 16 adjacent finite, non-silent 128-frame blocks after save, failed save, and reset",
+    });
+    testResult.dataset.status = "passed";
+  } catch (error) {
+    if (activeSource) stopButton?.click();
+    testResult.dataset.status = "failed";
+    testResult.textContent = error instanceof Error ? error.stack || error.message : String(error);
+  } finally {
+    Storage.prototype.setItem = originalSetItem;
+    if (playbackStarted && activeSource) await stopBrowserSmokePlaybackAndWait().catch(() => {});
+  }
+}
+
 async function runRigLayoutReview() {
   testResult.hidden = false;
   try {
@@ -101674,6 +101836,8 @@ if (selftestMode === "practice-position") {
   void runScenePerformanceReview();
 } else if (selftestMode === "scene-keyboard") {
   void runSceneKeyboardReview();
+} else if (selftestMode === "scene-assignment-keyboard") {
+  void runSceneAssignmentKeyboardReview();
 } else if (selftestMode === "scene-switches") {
   void runSceneSwitchReview();
 } else if (selftestMode === "rig-layout") {

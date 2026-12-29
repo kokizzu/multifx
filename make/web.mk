@@ -811,6 +811,13 @@ web-test-scene-keyboard-mobile-review: web-js-check
 	mkdir -p "$(SCENE_KEYBOARD_REVIEW_OUTPUT_DIR)"
 	$(PYTHON) scripts/web.py test-scene-keyboard --capture-test-review --review-output "$(SCENE_KEYBOARD_REVIEW_OUTPUT_DIR)/perform-keyboard-390x844.png" --review-width 390 --review-height 844 --review-mobile true --review-selector "#perform-dialog"
 
+# Review the phone-width keyboard path for assigning, saving and resetting scenes.
+SCENE_ASSIGNMENT_KEYBOARD_REVIEW_OUTPUT_DIR ?= /tmp/multifx-scene-assignment-keyboard-mobile-review
+.PHONY: web-test-scene-assignment-keyboard-mobile-review
+web-test-scene-assignment-keyboard-mobile-review: web-js-check
+	mkdir -p "$(SCENE_ASSIGNMENT_KEYBOARD_REVIEW_OUTPUT_DIR)"
+	$(PYTHON) scripts/web.py test-scene-assignment-keyboard --capture-test-review --review-output "$(SCENE_ASSIGNMENT_KEYBOARD_REVIEW_OUTPUT_DIR)/switch-assignment-keyboard-390x844.png" --review-width 390 --review-height 844 --review-mobile true --review-selector "#switch-editor"
+
 # Verify and capture the phone-width save/open/apply and recovery screens.
 PRESET_REVIEW_OUTPUT_DIR ?= /tmp/multifx-preset-mobile-review
 .PHONY: web-test-preset-mobile-review
