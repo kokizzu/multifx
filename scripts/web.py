@@ -3338,6 +3338,25 @@ def switch_browser_test(mode: str, review_output: Path | None = None,
             "select.dispatchEvent(new Event('change',{bubbles:true}));open.focus();"
             "return !open.disabled&&select.value===option.value})()"
         )
+    elif (review_output is not None and mode == "rig-export" and
+          os.environ.get("PRESET_SHARE_REVIEW_STATE") == "invalid-import"):
+        review_prepare_expression = (
+            "(async()=>{const status=document.querySelector('#preset-share-status');"
+            "const input=document.querySelector('#preset-share-import-file');"
+            "const apply=document.querySelector('#browser-preset-apply');"
+            "const presetStatus=document.querySelector('#browser-preset-status');"
+            "const beforeApply=apply?.disabled;const beforePreset=presetStatus?.value;"
+            "const shared=JSON.parse(document.querySelector('#preset-share-preview').textContent);"
+            "shared.preset.assets=[{id:'private-model',kind:'nam',path:'local/model.nam'}];"
+            "const transfer=new DataTransfer();transfer.items.add(new File([JSON.stringify(shared)],"
+            "'unsupported-asset.json',{type:'application/json'}));input.files=transfer.files;"
+            "input.dispatchEvent(new Event('change',{bubbles:true}));"
+            "const deadline=performance.now()+1500;while(performance.now()<deadline){"
+            "if(status.textContent.startsWith('Import rejected;'))break;"
+            "await new Promise(resolve=>setTimeout(resolve,10));}"
+            "return status.textContent.startsWith('Import rejected;')&&"
+            "apply.disabled===beforeApply&&presetStatus.value===beforePreset})()"
+        )
     elif review_output is not None and mode == "rig-recovery":
         review_prepare_expression = (
             "(()=>{const panel=document.querySelector('#preset-recovery');"
