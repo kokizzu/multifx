@@ -379,6 +379,13 @@ web-test-ui14f56-compact-touch-rig-reorder-review: web-js-check
 	mkdir -p "$(UI14F56_COMPACT_TOUCH_RIG_REORDER_REVIEW_OUTPUT_DIR)"
 	UI14F56_COMPACT_TOUCH_RIG_REORDER_REVIEW=1 UI14F56_TOUCH_INSERTION_SCREENSHOT="$(UI14F56_COMPACT_TOUCH_RIG_REORDER_REVIEW_OUTPUT_DIR)/touch-insertion-marker-320x700.png" $(PYTHON) scripts/web.py --capture-test-review --review-output "$(UI14F56_COMPACT_TOUCH_RIG_REORDER_REVIEW_OUTPUT_DIR)/touch-rig-reorder-320x700.png" --review-width 320 --review-height 700 --review-mobile true --review-selector "#active-rig-title" test-rig-drag
 
+# Review compact keyboard reorder, visible focus, and live playback continuity.
+UI14F57_COMPACT_KEYBOARD_RIG_REORDER_REVIEW_OUTPUT_DIR ?= /tmp/multifx-ui14f57-compact-keyboard-reorder-review
+.PHONY: web-test-ui14f57-compact-keyboard-rig-reorder-review
+web-test-ui14f57-compact-keyboard-rig-reorder-review: web-js-check
+	mkdir -p "$(UI14F57_COMPACT_KEYBOARD_RIG_REORDER_REVIEW_OUTPUT_DIR)"
+	RIG_REORDER_KEYBOARD_REVIEW=1 RIG_REORDER_COMPACT_KEYBOARD_REVIEW=1 $(PYTHON) scripts/web.py --capture-test-review --review-output "$(UI14F57_COMPACT_KEYBOARD_RIG_REORDER_REVIEW_OUTPUT_DIR)/keyboard-rig-reorder-320x700.png" --review-width 320 --review-height 700 --review-mobile true --review-selector "#rig-editor" test-rig-move
+
 # Review live-rig movement controls at phone, tablet, and desktop widths.
 RIG_REORDER_REVIEW_BASE ?= /tmp/multifx-rig-reorder-review
 .PHONY: web-test-rig-reorder-review

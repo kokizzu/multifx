@@ -1484,6 +1484,14 @@ def run_chrome_page(chrome: str, profile: Path, url: str,
                         "rig-save-blocked": ("Enter", "Enter", 13),
                         "rig-save-empty": ("Enter", "Enter", 13),
                         "rig-save-valid": ("Enter", "Enter", 13),
+                        **{
+                            f"rig-move-earlier-tab-{step}": ("Tab", "Tab", 9)
+                            for step in range(1, 13)
+                        },
+                        **{
+                            f"rig-move-later-tab-{step}": ("Tab", "Tab", 9)
+                            for step in range(1, 13)
+                        },
                     }
                     status = result.get("status")
                     if (drive_touch_waits and status in {
@@ -3817,7 +3825,42 @@ def switch_browser_test(mode: str, review_output: Path | None = None,
             raise SystemExit(f"UI review output directory is missing: {review_output.parent}")
 
     review_prepare_expression = ""
-    if review_output is not None and mode == "rig-monosynth":
+    if (review_output is not None and mode == "rig-move" and
+            os.environ.get("RIG_REORDER_COMPACT_KEYBOARD_REVIEW") == "1"):
+        review_prepare_expression = (
+            "(async()=>{const chain=document.querySelector('#active-rig-effects');"
+            "const result=document.querySelector('#browser-test-result');"
+            "if(!chain||!result||result.dataset.status!=='passed'||"
+            "innerWidth!==320||innerHeight!==700)return false;"
+            "for(const id of [45,160,166]){const extra=document.querySelector('.effect-row input[data-effect=\"'+id+'\"]');"
+            "if(extra?.checked)extra.click()}const deadline=performance.now()+1000;"
+            "while(chain.querySelectorAll('[data-focus-effect]').length!==6&&performance.now()<deadline)"
+            "await new Promise(resolve=>setTimeout(resolve,10));"
+            "const order=[...chain.querySelectorAll('[data-focus-effect]')].map(item=>item.dataset.focusEffect).join();"
+            "const block=chain.querySelector('[data-focus-effect=\"9\"]');"
+            "if(!block||order!=='0,1,9,6,94,95')throw new Error(JSON.stringify({order,"
+            "blocks:chain.querySelectorAll('[data-focus-effect]').length}));block.click();"
+            "const button=document.querySelector('#rig-later');"
+            "const nav=document.querySelector('.workspace-nav');"
+            "const position=document.querySelector('#rig-position');"
+            "if(!button||!nav||!position)return false;button.focus();"
+            "button.scrollIntoView({block:'center'});const box=button.getBoundingClientRect();"
+            "const outline=getComputedStyle(button);"
+            "const state={active:document.activeElement?.id,focusVisible:button.matches(':focus-visible'),"
+            "outline:outline.outline,box:{left:box.left,right:box.right,top:box.top,bottom:box.bottom,"
+            "width:box.width,height:box.height},navBottom:nav.getBoundingClientRect().bottom,"
+            "position:position.textContent,blocks:chain.querySelectorAll('[data-focus-effect]').length,"
+            "pageWidth:document.documentElement.scrollWidth};"
+            "const passed=document.activeElement===button&&button.matches(':focus-visible')&&"
+            "outline.outlineStyle!=='none'&&parseFloat(outline.outlineWidth)>=2&&"
+            "box.width>=44&&box.height>=44&&box.left>=2&&box.right<=318&&"
+            "box.top>=nav.getBoundingClientRect().bottom+2&&box.bottom<=698&&"
+            "position.textContent.includes('Block 3 of 6')&&"
+            "chain.querySelectorAll('[data-focus-effect]').length===6&&"
+            "document.documentElement.scrollWidth<=321;"
+            "if(!passed)throw new Error(JSON.stringify(state));return true})()"
+        )
+    elif review_output is not None and mode == "rig-monosynth":
         review_prepare_expression = (
             "(()=>{const box=document.querySelector('.effect-row input[data-effect=\\\"52\\\"]');"
             "if(!box)return false;if(!box.checked)box.click();"
@@ -4146,6 +4189,8 @@ def switch_browser_test(mode: str, review_output: Path | None = None,
                 url += "&addKeepTouchParameter=1"
             if mode == "rig-move" and os.environ.get("RIG_REORDER_KEYBOARD_REVIEW") == "1":
                 url += "&keyboardMove=1"
+                if os.environ.get("RIG_REORDER_COMPACT_KEYBOARD_REVIEW") == "1":
+                    url += "&compactKeyboardMove=1"
             if mode == "rig-saved" and os.environ.get("PRESET_LIBRARY_KEYBOARD_REVIEW") == "1":
                 url += "&keyboard=1"
             if mode == "rig-saved" and os.environ.get("PRESET_LIBRARY_COMPACT_REVIEW") == "1":

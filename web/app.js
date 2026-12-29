@@ -92005,14 +92005,51 @@ async function runMoveRigReview() {
     if (!earlier?.offsetWidth || earlier.disabled || !later.disabled)
       throw new Error("Missing live move controls or unlocked output");
     const metrics = [];
+    const compactKeyboardMove = new URLSearchParams(location.search).has("compactKeyboardMove");
     if (new URLSearchParams(location.search).get("keyboardMove") === "1") {
-      const assertKeyboardFocus = button => {
-        if (document.activeElement !== button || !button.matches(":focus-visible") ||
-            getComputedStyle(button).outlineStyle === "none")
-          throw new Error("Real keyboard movement lost its visible button focus.");
+      const assertKeyboardFocus = (button, keyboardVisible = true) => {
+        if (document.activeElement !== button ||
+            (keyboardVisible && (!button.matches(":focus-visible") ||
+             getComputedStyle(button).outlineStyle === "none")))
+          throw new Error("Real keyboard movement lost its visible button focus: " +
+            JSON.stringify({ expected: button.id, active: document.activeElement?.id ||
+              document.activeElement?.tagName, connected: button.isConnected, disabled: button.disabled,
+              focusVisible: button.matches(":focus-visible"), outline: getComputedStyle(button).outline }));
+        if (compactKeyboardMove) {
+          const box = button.getBoundingClientRect();
+          const nav = document.querySelector(".workspace-nav").getBoundingClientRect();
+          const style = getComputedStyle(button);
+          if (innerWidth !== 320 || innerHeight !== 700 ||
+              document.documentElement.scrollWidth > innerWidth + 1 ||
+              box.width < 44 || box.height < 44 || box.left < 2 || box.right > 318 ||
+              box.top < nav.bottom + 2 || box.bottom > 698 || parseFloat(style.outlineWidth) < 2)
+            throw new Error("Compact keyboard reorder focus is clipped, undersized, or outside the viewport: " +
+              JSON.stringify({ viewport: [innerWidth, innerHeight], pageWidth: document.documentElement.scrollWidth,
+                navBottom: nav.bottom, focus: { id: button.id, left: box.left, right: box.right,
+                  top: box.top, bottom: box.bottom, width: box.width, height: box.height,
+                  outline: style.outline } }));
+        }
+      };
+      const focusByKeyboard = async (button, prefix) => {
+        const close = document.getElementById("rig-editor-close");
+        const visited = [];
+        close.focus();
+        for (let step = 1; step <= 12; step++) {
+          testResult.dataset.status = `${prefix}-${step}`;
+          await new Promise(resolve => setTimeout(resolve, 80));
+          visited.push(document.activeElement?.id || document.activeElement?.tagName);
+          if (document.activeElement === button) {
+            assertKeyboardFocus(button);
+            return step;
+          }
+        }
+        if (document.activeElement !== button)
+          throw new Error("Keyboard Tab did not reach " + button.id + ": " +
+            JSON.stringify({ active: document.activeElement?.id, expected: button.id, visited }));
       };
       const moveByKeyboard = async (button, status, expected) => {
-        button.focus({ preventScroll: true });
+        const tabSteps = await focusByKeyboard(button,
+          button === earlier ? "rig-move-earlier-tab" : "rig-move-later-tab");
         testResult.dataset.status = status;
         const deadline = performance.now() + 2000;
         while (ids() !== expected && performance.now() < deadline)
@@ -92024,7 +92061,23 @@ async function runMoveRigReview() {
             activeSource !== review.source || workletNode !== review.node ||
             !rigEditor.contains(document.activeElement))
           throw new Error("Keyboard movement restarted audio or lost its prepared transition.");
-        metrics.push({ keyboardMove: status, transitionFrames: result.transitionFrames });
+        if (compactKeyboardMove) {
+          const focused = document.activeElement;
+          if (![earlier, later].includes(focused) || focused.disabled)
+            throw new Error("Compact keyboard move did not recover focus to an available move control: " +
+              JSON.stringify({ expectedAfterDisable: button.disabled ?
+                (button === earlier ? later.id : earlier.id) : button.id,
+                active: focused?.id, earlierDisabled: earlier.disabled, laterDisabled: later.disabled }));
+          assertKeyboardFocus(focused);
+          const position = status === "rig-move-earlier-enter" ? "Block 3 of 6" : "Block 4 of 6";
+          if (ids() !== expected || !rigPosition.textContent.includes(position))
+            throw new Error("Compact keyboard move did not retain visible numbered signal order: " +
+              JSON.stringify({ order: ids(), position: rigPosition.textContent }));
+        }
+        metrics.push({ keyboardMove: status, transitionFrames: result.transitionFrames,
+          focus: compactKeyboardMove ? document.activeElement.id : undefined,
+          tabSteps: compactKeyboardMove ? tabSteps : undefined,
+          position: compactKeyboardMove ? rigPosition.textContent : undefined });
       };
       await moveByKeyboard(earlier, "rig-move-earlier-enter", "0,1,9,6,94,95");
       await moveByKeyboard(later, "rig-move-later-enter", "0,1,6,9,94,95");
@@ -92058,8 +92111,13 @@ async function runMoveRigReview() {
         await waitForCapture(review.counts, visitEnd);
         for (let i = visitStart; i < visitEnd; i += 256) {
           let energy = 0;
-          for (let j = i; j < i + 256; ++j) energy += review.samples[j] ** 2;
-          if (!(energy > 0)) throw new Error("Silent callback during editor navigation");
+          let finite = true;
+          for (let j = i; j < i + 256; ++j) {
+            const sample = review.samples[j];
+            finite = finite && Number.isFinite(sample);
+            energy += sample ** 2;
+          }
+          if (!finite || !(energy > 0)) throw new Error("Silent or non-finite callback during editor navigation");
         }
         metrics.push({ navigationSamples: visitEnd - visitStart });
         const offset = result.captureSampleCount;
@@ -92069,7 +92127,13 @@ async function runMoveRigReview() {
         let minimum = Infinity;
         for (let i = offset - 1024; i < offset + 4096; i += 256) {
           let energy = 0;
-          for (let j = i; j < i + 256; j++) energy += review.samples[j] ** 2;
+          let finite = true;
+          for (let j = i; j < i + 256; j++) {
+            const sample = review.samples[j];
+            finite = finite && Number.isFinite(sample);
+            energy += sample ** 2;
+          }
+          if (!finite) throw new Error("Non-finite sample around live keyboard rig move");
           minimum = Math.min(minimum, Math.sqrt(energy / 256));
         }
         if (!Number.isFinite(minimum) || minimum < 1e-6) throw new Error("Silent move");
