@@ -894,6 +894,23 @@ web-test-scene-tablet-desktop-review: web-js-check
 	$(PYTHON) scripts/web.py test-scene-keyboard --capture-test-review --review-output "$(SCENE_WIDE_REVIEW_OUTPUT_DIR)/perform-800x900.png" --review-width 800 --review-height 900 --review-mobile false --review-selector "#perform-dialog"
 	$(PYTHON) scripts/web.py test-scene-keyboard --capture-test-review --review-output "$(SCENE_WIDE_REVIEW_OUTPUT_DIR)/perform-1280x900.png" --review-width 1280 --review-height 900 --review-mobile false --review-selector "#perform-dialog"
 
+# Review the keyboard-driven Source/Play → Rig → Presets → Scenes/Perform route.
+UI14F41_ROUTE_REVIEW_OUTPUT_DIR ?= /tmp/multifx-ui14f41-route-review
+.PHONY: web-test-workspace-route web-test-ui14f41-workspace-route-review
+web-test-workspace-route:
+	$(PYTHON) scripts/web.py test-workspace-route
+
+web-test-ui14f41-workspace-route-review: web-js-check
+	mkdir -p "$(UI14F41_ROUTE_REVIEW_OUTPUT_DIR)"
+	UI14F41_CAPTURE_STAGE=source $(PYTHON) scripts/web.py --capture-test-review --review-output "$(UI14F41_ROUTE_REVIEW_OUTPUT_DIR)/source-play-390x844.png" --review-width 390 --review-height 844 --review-mobile true --review-selector "#source-panel" test-workspace-route
+	UI14F41_CAPTURE_STAGE=rig $(PYTHON) scripts/web.py --capture-test-review --review-output "$(UI14F41_ROUTE_REVIEW_OUTPUT_DIR)/rig-390x844.png" --review-width 390 --review-height 844 --review-mobile true --review-selector "#chain-title" test-workspace-route
+	UI14F41_CAPTURE_STAGE=presets $(PYTHON) scripts/web.py --capture-test-review --review-output "$(UI14F41_ROUTE_REVIEW_OUTPUT_DIR)/presets-390x844.png" --review-width 390 --review-height 844 --review-mobile true --review-selector "#browser-preset-title" test-workspace-route
+	UI14F41_CAPTURE_STAGE=perform $(PYTHON) scripts/web.py --capture-test-review --review-output "$(UI14F41_ROUTE_REVIEW_OUTPUT_DIR)/perform-390x844.png" --review-width 390 --review-height 844 --review-mobile true --review-selector "#perform-dialog" test-workspace-route
+	UI14F41_CAPTURE_STAGE=source $(PYTHON) scripts/web.py --capture-test-review --review-output "$(UI14F41_ROUTE_REVIEW_OUTPUT_DIR)/source-play-1280x900.png" --review-width 1280 --review-height 900 --review-mobile false --review-selector "#source-panel" test-workspace-route
+	UI14F41_CAPTURE_STAGE=rig $(PYTHON) scripts/web.py --capture-test-review --review-output "$(UI14F41_ROUTE_REVIEW_OUTPUT_DIR)/rig-1280x900.png" --review-width 1280 --review-height 900 --review-mobile false --review-selector "#chain-title" test-workspace-route
+	UI14F41_CAPTURE_STAGE=presets $(PYTHON) scripts/web.py --capture-test-review --review-output "$(UI14F41_ROUTE_REVIEW_OUTPUT_DIR)/presets-1280x900.png" --review-width 1280 --review-height 900 --review-mobile false --review-selector "#browser-preset-title" test-workspace-route
+	UI14F41_CAPTURE_STAGE=perform $(PYTHON) scripts/web.py --capture-test-review --review-output "$(UI14F41_ROUTE_REVIEW_OUTPUT_DIR)/perform-1280x900.png" --review-width 1280 --review-height 900 --review-mobile false --review-selector "#perform-dialog" test-workspace-route
+
 # Review phone-width scene save/load, overwrite confirmation, and slot feedback.
 SCENE_SAVE_LOAD_KEYBOARD_REVIEW_OUTPUT_DIR ?= /tmp/multifx-scene-save-load-keyboard-mobile-review
 .PHONY: web-test-scene-save-load-keyboard-mobile-review

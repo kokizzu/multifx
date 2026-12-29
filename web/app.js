@@ -1356,31 +1356,32 @@ const browserPresetSwapNamStagesButton = document.querySelector(
 );
 const browserPresetApplyButton = document.querySelector("#browser-preset-apply");
 const browserPresetStatus = document.querySelector("#browser-preset-status");
-const presetWorkspaceLink = document.querySelector(
-  '.workspace-nav a[href="#browser-preset-title"]',
-);
-const presetToolsDisclosure = document.getElementById("rig-advanced-settings");
-if (presetWorkspaceLink) {
-  presetWorkspaceLink.addEventListener("click", (event) => {
+const workspaceNavigation = document.querySelector(".workspace-nav");
+let workspaceNavigationRevision = 0;
+if (workspaceNavigation) {
+  workspaceNavigation.addEventListener("click", (event) => {
     if (event.defaultPrevented || event.metaKey ||
         event.ctrlKey || event.shiftKey || event.altKey) return;
-    const target = document.querySelector(presetWorkspaceLink.hash);
+    const link = event.target.closest('a[href^="#"]');
+    if (!link || !workspaceNavigation.contains(link)) return;
+    const target = document.querySelector(link.hash);
     if (!target) return;
     event.preventDefault();
-    if (presetToolsDisclosure) presetToolsDisclosure.open = true;
-    if (location.hash !== presetWorkspaceLink.hash) {
-      history.pushState(null, "", presetWorkspaceLink.hash);
+    const revision = ++workspaceNavigationRevision;
+    for (let parent = target.parentElement; parent; parent = parent.parentElement) {
+      if (parent instanceof HTMLDetailsElement) parent.open = true;
     }
-    // Opening the large details element changes the mobile document height.
-    // Re-align from measured viewport positions after that reflow so fragment
-    // scrolling cannot leave the target below the sticky workspace navigation.
-    const alignPresetHeading = () => {
-      const navigation = document.querySelector(".workspace-nav");
-      const desiredTop = (navigation?.getBoundingClientRect().bottom ?? 0) + 11;
+    if (location.hash !== link.hash) {
+      history.pushState(null, "", link.hash);
+    }
+    const alignWorkspaceTarget = () => {
+      if (revision !== workspaceNavigationRevision || location.hash !== link.hash) return;
+      const desiredTop = workspaceNavigation.getBoundingClientRect().bottom + 11;
       window.scrollBy(0, target.getBoundingClientRect().top - desiredTop);
+      link.scrollIntoView({ behavior: "instant", block: "nearest", inline: "nearest" });
     };
-    requestAnimationFrame(() => requestAnimationFrame(alignPresetHeading));
-    setTimeout(alignPresetHeading, 120);
+    requestAnimationFrame(() => requestAnimationFrame(alignWorkspaceTarget));
+    setTimeout(alignWorkspaceTarget, 120);
   });
 }
 const browserPresetUndoButton = document.querySelector("#browser-preset-undo");
@@ -102917,6 +102918,251 @@ async function runPresetNavigationBrowserSelfTest() {
   }
 }
 
+async function runWorkspaceRouteBrowserReview() {
+  testResult.hidden = false;
+  testResult.dataset.status = "running";
+  testResult.textContent = "Checking the local-guitar workspace route…";
+  let playbackStarted = false;
+  const waitFor = async (predicate, message, timeoutMs = 6000) => {
+    const deadline = performance.now() + timeoutMs;
+    while (performance.now() < deadline) {
+      if (predicate()) return;
+      await new Promise(resolve => setTimeout(resolve, 20));
+    }
+    throw new Error(message);
+  };
+  const assertVisibleFocus = (element, label) => {
+    if (document.activeElement !== element || !element.matches(":focus-visible")) {
+      throw new Error(`${label} did not retain keyboard-visible focus.`);
+    }
+    const style = getComputedStyle(element);
+    if (style.outlineStyle === "none" || Number.parseFloat(style.outlineWidth) < 2) {
+      throw new Error(`${label} has no visible 2 px focus outline.`);
+    }
+  };
+  try {
+    const params = new URLSearchParams(location.search);
+    const captureStage = params.get("captureStage") || "source";
+    if (!["source", "rig", "presets", "perform"].includes(captureStage)) {
+      throw new Error(`Unknown workspace route capture stage: ${captureStage}`);
+    }
+    const nav = document.querySelector(".workspace-nav");
+    const navLinks = nav ? [...nav.querySelectorAll('a[href^="#"]')] : [];
+    const source = nav?.querySelector('a[href="#source-panel"]');
+    const rig = nav?.querySelector('a[href="#chain-title"]');
+    const presets = nav?.querySelector('a[href="#browser-preset-title"]');
+    const scenes = nav?.querySelector('a[href="#effect-scene-title"]');
+    const play = document.querySelector("#play-button");
+    const sourcePanel = document.querySelector("#source-panel");
+    const rigTitle = document.querySelector("#chain-title");
+    const presetTitle = document.querySelector("#browser-preset-title");
+    const sceneTitle = document.querySelector("#effect-scene-title");
+    const advancedTools = document.querySelector("#rig-advanced-settings");
+    const libraryTitle = document.querySelector("#preset-library-title");
+    const performOpen = document.querySelector("#perform-open");
+    const performDialog = document.querySelector("#perform-dialog");
+    const performClose = document.querySelector("#perform-close");
+    if (!nav || !source || !rig || !presets || !scenes || !play || !sourcePanel ||
+        !rigTitle || !presetTitle || !sceneTitle || !advancedTools || !libraryTitle ||
+        !performOpen || !performDialog || !performClose || navLinks.length !== 5) {
+      throw new Error("The Source → Rig → Presets → Scenes/Perform workspace route is incomplete.");
+    }
+    const routeLinks = [source, rig, presets, scenes];
+    if (navLinks.some(link => link.offsetHeight < 44 || !link.textContent.trim() ||
+        !document.querySelector(link.hash)) ||
+        (window.innerWidth <= 620 && nav.scrollWidth > nav.clientWidth + 1) ||
+        document.documentElement.scrollWidth > window.innerWidth + 1 ||
+        !(presetTitle.compareDocumentPosition(libraryTitle) & Node.DOCUMENT_POSITION_FOLLOWING)) {
+      throw new Error("Workspace navigation, touch targets, preset order, or page width failed.");
+    }
+
+    await processorReady;
+    const fixture = await fetch(
+      "/testdata/reference_audio/guitar-techs-p3-music/P3_music/audio/directinput/directinput_01.wav",
+    );
+    if (!fixture.ok) throw new Error("The local Guitar-TECHS route fixture is unavailable.");
+    const captureCounts = new Int32Array(new SharedArrayBuffer(8));
+    const captureSamples = new Float32Array(new SharedArrayBuffer(48000 * 2 * 4 * 4));
+    await loadFile(new File([await fixture.arrayBuffer()], "guitar-techs-route.wav"), {
+      captureBuffer: captureSamples.buffer,
+      captureControl: captureCounts.buffer,
+    });
+    if (play.disabled || !decodedAudio || decodedAudio.numberOfChannels !== 2 ||
+        audioStatus.textContent.trim() !== "Audio ready; chain initializes before playback") {
+      throw new Error("Local stereo Guitar-TECHS audio did not reach the ready-to-Play state.");
+    }
+
+    const enterAndWait = async (element, status, predicate, message, focusAfter = element) => {
+      element.focus();
+      if (document.activeElement !== element) throw new Error(`${message} control could not receive focus.`);
+      testResult.dataset.status = status;
+      await waitFor(predicate, message);
+      const focused = typeof focusAfter === "function" ? focusAfter() : focusAfter;
+      if (!focused || document.activeElement !== focused) {
+        const active = document.activeElement;
+        const activeDescription = active
+          ? `${active.tagName.toLowerCase()}#${active.id || ""}.${String(active.className || "").trim().replace(/\s+/g, ".")}`
+          : "none";
+        throw new Error(`${message} did not leave focus on the expected control (active: ${activeDescription}).`);
+      }
+      assertVisibleFocus(focused, message);
+    };
+    await enterAndWait(
+      play,
+      "ui14f41-play-enter",
+      () => Boolean(activeSource && workletNode &&
+        audioStatus.textContent.trim() === "Playing processed chain"),
+      "Keyboard Play did not start local guitar audio.",
+    );
+    await playTask;
+    playbackStarted = true;
+    const originalSource = activeSource;
+    const originalWorklet = workletNode;
+    const audioChecks = [];
+    const verifyAudio = async label => {
+      if (!originalSource || !originalWorklet || activeSource !== originalSource ||
+          workletNode !== originalWorklet ||
+          audioStatus.textContent.trim() !== "Playing processed chain") {
+        throw new Error(`${label} replaced the source/Worklet or stopped playback.`);
+      }
+      const firstSample = Atomics.load(captureCounts, 0);
+      await waitForCapture(captureCounts, firstSample + 4096);
+      if (activeSource !== originalSource || workletNode !== originalWorklet ||
+          audioStatus.textContent.trim() !== "Playing processed chain") {
+        throw new Error(`${label} interrupted local playback while waiting for audio.`);
+      }
+      for (let start = firstSample; start < firstSample + 4096; start += 256) {
+        let energy = 0;
+        for (let index = start; index < start + 256; index += 1) {
+          const sample = captureSamples[index];
+          if (!Number.isFinite(sample)) throw new Error(`${label} produced a non-finite stereo sample.`);
+          energy += sample * sample;
+        }
+        if (!(energy > 0)) throw new Error(`${label} produced a silent 128-frame stereo block.`);
+      }
+      audioChecks.push(label);
+    };
+    await verifyAudio("Source and Play");
+
+    const anchorVisible = target => {
+      const rect = target.getBoundingClientRect();
+      const navigationBottom = nav.getBoundingClientRect().bottom;
+      return rect.top >= navigationBottom - 2 && rect.top < window.innerHeight;
+    };
+    const enterRouteLink = async (link, target, status, label) => {
+      try {
+        await enterAndWait(
+          link,
+          status,
+          () => location.hash === link.getAttribute("href") && anchorVisible(target),
+          `${label} navigation did not reveal its target below the sticky bar.`,
+        );
+      } catch (error) {
+        const targetBounds = target.getBoundingClientRect();
+        throw new Error(`${error instanceof Error ? error.message : String(error)} ` +
+          `(hash=${location.hash}, targetTop=${Math.round(targetBounds.top)}, ` +
+          `navBottom=${Math.round(nav.getBoundingClientRect().bottom)}, ` +
+          `advancedToolsOpen=${advancedTools.open}, scrollY=${Math.round(window.scrollY)}).`);
+      }
+      const navigationBounds = nav.getBoundingClientRect();
+      const linkBounds = link.getBoundingClientRect();
+      if (linkBounds.left < navigationBounds.left - 1 ||
+          linkBounds.right > navigationBounds.right + 1) {
+        throw new Error(`${label} navigation control is clipped in the workspace bar.`);
+      }
+      if (document.documentElement.scrollWidth > window.innerWidth + 1) {
+        throw new Error(`${label} navigation introduced horizontal page overflow.`);
+      }
+      await verifyAudio(label);
+    };
+
+    await enterRouteLink(rig, rigTitle, "ui14f41-rig-enter", "Rig and effects");
+    await enterRouteLink(presets, presetTitle, "ui14f41-presets-enter", "Presets");
+    if (!advancedTools.open) throw new Error("Presets navigation did not open its first workflow section.");
+    await enterRouteLink(scenes, sceneTitle, "ui14f41-scenes-enter", "Scenes and assignments");
+    const sceneNames = ["Clean", "Verse", "Chorus", "Lead", "Ambient", "Tremolo", "Delay", "Octave"];
+    const sceneSlots = emptyEffectSceneSlots();
+    sceneNames.forEach((name, index) => {
+      sceneSlots[index] = captureSceneSwitchReviewScene(name);
+    });
+    effectSceneStorage = { slots: sceneSlots, error: "" };
+    switchMap = defaultSwitchMap();
+    renderEffectSceneOptions();
+    renderSwitchFields();
+    renderSceneSwitches();
+    const sceneButtons = [...document.querySelectorAll("#scene-switches button")];
+    if (sceneButtons.length !== 8 || sceneButtons.some(button => !button.textContent.trim())) {
+      throw new Error("The route did not render all eight named scene switches.");
+    }
+    performOpen.scrollIntoView({ block: "center" });
+    await enterAndWait(
+      performOpen,
+      "ui14f41-perform-open-enter",
+      () => performDialog.open && performDialog.matches(":modal") &&
+        performDialog.contains(document.activeElement),
+      "Keyboard Perform did not open the locked performance view.",
+      () => document.activeElement,
+    );
+    if (!performDialog.contains(document.activeElement) ||
+        !performDialog.contains(document.querySelector("#perform-bank")) ||
+        !performDialog.contains(document.querySelector("#panic-mute"))) {
+      throw new Error("Perform did not contain the route's scene and safety controls.");
+    }
+    await verifyAudio("Perform");
+    await enterAndWait(
+      performClose,
+      "ui14f41-perform-close-enter",
+      () => !performDialog.open && document.activeElement === performOpen,
+      "Keyboard exit from Perform did not return focus to its opener.",
+      performOpen,
+    );
+    await verifyAudio("Exit Perform");
+    await enterRouteLink(source, sourcePanel, "ui14f41-source-return-enter", "Return to Source");
+
+    const showCaptureStage = async stage => {
+      if (stage === "source") return;
+      if (stage === "rig" || stage === "presets") {
+        const link = stage === "rig" ? rig : presets;
+        const target = stage === "rig" ? rigTitle : presetTitle;
+        link.focus();
+        link.click();
+        await waitFor(() => location.hash === link.getAttribute("href") && anchorVisible(target),
+          `Could not prepare the ${stage} screenshot.`);
+        return;
+      }
+      scenes.focus();
+      scenes.click();
+      await waitFor(() => location.hash === scenes.getAttribute("href") && anchorVisible(sceneTitle),
+        "Could not prepare the Scenes/Perform screenshot.");
+      performOpen.focus();
+      performOpen.click();
+      await waitFor(() => performDialog.open, "Could not open Perform for its screenshot.");
+    };
+    await showCaptureStage(captureStage);
+    if (document.documentElement.scrollWidth > window.innerWidth + 1) {
+      throw new Error("The final reviewed route view has horizontal page overflow.");
+    }
+    testResult.dataset.status = "passed";
+    testResult.textContent = JSON.stringify({
+      route: ["Source and Play", "Rig and effects", "Presets", "Scenes and assignments", "Perform", "Return to Source"],
+      captureStage,
+      viewport: { width: window.innerWidth, height: window.innerHeight },
+      navigationTargets: navLinks.map(link => link.getAttribute("href")),
+      routeControlsAtLeast44px: true,
+      keyboardFocusVisible: true,
+      audioContinuity: "same Guitar-TECHS source and AudioWorklet throughout; 16 finite, non-silent 128-frame stereo blocks after each route step",
+      audioChecks,
+      scenes: sceneNames,
+    }, null, 2);
+    document.title = "PASS · Integrated workspace route";
+  } catch (error) {
+    testResult.dataset.status = "failed";
+    testResult.textContent = error instanceof Error ? error.stack || error.message : String(error);
+    document.title = "FAIL · Integrated workspace route";
+    if (playbackStarted && activeSource) await stopBrowserSmokePlaybackAndWait().catch(() => {});
+  }
+}
+
 async function runUIWorkspaceBrowserSelfTest() {
   testResult.hidden = false;
   testResult.dataset.status = "running";
@@ -102930,7 +103176,7 @@ async function runUIWorkspaceBrowserSelfTest() {
     throw new Error(message);
   };
   try {
-    const expectedTargets = ["#source-panel", "#chain-title", "#browser-preset-title", "#practice-loop-title"];
+    const expectedTargets = ["#source-panel", "#chain-title", "#browser-preset-title", "#effect-scene-title", "#practice-loop-title"];
     const workspaceNavigation = document.querySelector(".workspace-nav");
     const navigation = [...document.querySelectorAll(".workspace-nav a")];
     const playButton = document.querySelector("#play-button");
@@ -103791,6 +104037,8 @@ if (selftestMode === "practice-position") {
   void runActiveRigSwitchBrowserSelfTest();
 } else if (selftestMode === "preset-navigation") {
   void runPresetNavigationBrowserSelfTest();
+} else if (selftestMode === "workspace-route") {
+  void runWorkspaceRouteBrowserReview();
 } else if (selftestMode === "ui-workspace") {
   void runUIWorkspaceBrowserSelfTest();
 } else if (selftestMode === "deformer-practice") {
