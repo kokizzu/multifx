@@ -102369,6 +102369,18 @@ async function runSceneSaveLoadKeyboardReview() {
       if (style.outlineStyle === "none" || Number.parseFloat(style.outlineWidth) < 2) {
         throw new Error(`${label} has no visible 2 px keyboard outline.`);
       }
+      if (window.innerWidth <= 320) {
+        const bounds = element.getBoundingClientRect();
+        const navBottom = document.querySelector(".workspace-nav")?.getBoundingClientRect().bottom ?? 0;
+        if (bounds.left < 0 || bounds.right > window.innerWidth + 1 ||
+            bounds.top < navBottom - 1 || bounds.bottom > window.innerHeight + 1) {
+          throw new Error(
+            `${label} focus is clipped at ${window.innerWidth}x${window.innerHeight}: ` +
+            `bounds=${JSON.stringify({left: bounds.left, top: bounds.top, right: bounds.right, bottom: bounds.bottom})}, ` +
+            `stickyBottom=${navBottom}.`,
+          );
+        }
+      }
     };
     const verifyLiveAudio = async label => {
       if (activeSource !== review.source || workletNode !== review.node ||
@@ -102389,7 +102401,7 @@ async function runSceneSaveLoadKeyboardReview() {
     };
 
     editor.open = false;
-    summary.focus({ preventScroll: true });
+    summary.focus();
     await waitForKeyboard(
       "scene-save-open-enter",
       () => editor.open && document.activeElement === summary,
@@ -102456,11 +102468,12 @@ async function runSceneSaveLoadKeyboardReview() {
         effectSceneStatus.value.includes("Practice"),
       "Enter did not load Practice or report the applied scene.",
     );
+    assertFocus(effectSceneLoadButton, "Load scene after load");
     await verifyLiveAudio("Loading Practice");
 
     editor.open = false;
     const cleanSwitch = sceneSwitches.children[0];
-    cleanSwitch.focus({ preventScroll: true });
+    cleanSwitch.focus();
     await waitForKeyboard(
       "scene-save-source-switch-enter",
       () => !sceneRecallBusy && lastRecalledScene === clean && recalledFromSwitch &&
@@ -102527,6 +102540,7 @@ async function runSceneSaveLoadKeyboardReview() {
         document.activeElement === effectSceneSaveButton,
       "Cancel did not preserve the occupied slot after the overwrite confirmation.",
     );
+    assertFocus(effectSceneSaveButton, "Save scene after cancelled overwrite");
     await verifyLiveAudio("Cancelling the overwrite");
     await waitForKeyboard(
       "scene-overwrite-confirm-accept-enter",

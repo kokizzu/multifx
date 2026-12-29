@@ -882,6 +882,13 @@ web-test-ui14f46-compact-scene-library-review: web-js-check
 	mkdir -p "$(UI14F46_COMPACT_SCENE_LIBRARY_REVIEW_OUTPUT_DIR)"
 	UI14F46_COMPACT_REVIEW=1 $(PYTHON) scripts/web.py test-scene-library-keyboard --capture-test-review --review-output "$(UI14F46_COMPACT_SCENE_LIBRARY_REVIEW_OUTPUT_DIR)/scene-library-restore-preview-320x700.png" --review-width 320 --review-height 700 --review-mobile true --review-selector "#scene-restore"
 
+# Review the complete compact scene Save/Load and overwrite-confirmation keyboard flow.
+UI14F47_COMPACT_SCENE_SAVE_LOAD_REVIEW_OUTPUT_DIR ?= /tmp/multifx-ui14f47-compact-scene-save-load-review
+.PHONY: web-test-ui14f47-compact-scene-save-load-review
+web-test-ui14f47-compact-scene-save-load-review: web-js-check
+	mkdir -p "$(UI14F47_COMPACT_SCENE_SAVE_LOAD_REVIEW_OUTPUT_DIR)"
+	$(PYTHON) scripts/web.py test-scene-save-load-keyboard --capture-test-review --review-output "$(UI14F47_COMPACT_SCENE_SAVE_LOAD_REVIEW_OUTPUT_DIR)/scene-save-load-keyboard-320x700.png" --review-width 320 --review-height 700 --review-mobile true --review-selector "#scene-editor"
+
 # Review the phone-width keyboard path for assigning, saving and resetting scenes.
 SCENE_ASSIGNMENT_KEYBOARD_REVIEW_OUTPUT_DIR ?= /tmp/multifx-scene-assignment-keyboard-mobile-review
 .PHONY: web-test-scene-assignment-keyboard-mobile-review
