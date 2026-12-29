@@ -121,6 +121,20 @@ apply-ui14f39-unsupported-preset-checkpoint:
 verify-ui14f39-unsupported-preset-checkpoint:
 	$(PYTHON) scripts/record_ui14f39_unsupported_preset_checkpoint.py verify
 
+# Tablet and desktop browser scene/assignment/Perform review checkpoint.
+.PHONY: plan-ui14f40-scene-perform-checkpoint test-ui14f40-scene-perform-checkpoint apply-ui14f40-scene-perform-checkpoint verify-ui14f40-scene-perform-checkpoint
+plan-ui14f40-scene-perform-checkpoint:
+	$(PYTHON) scripts/record_ui14f40_scene_perform_checkpoint.py plan
+
+test-ui14f40-scene-perform-checkpoint:
+	$(PYTHON) scripts/record_ui14f40_scene_perform_checkpoint.py test
+
+apply-ui14f40-scene-perform-checkpoint:
+	$(PYTHON) scripts/record_ui14f40_scene_perform_checkpoint.py apply
+
+verify-ui14f40-scene-perform-checkpoint:
+	$(PYTHON) scripts/record_ui14f40_scene_perform_checkpoint.py verify
+
 .PHONY: plan-prime-drum-mute-checkpoint apply-prime-drum-mute-checkpoint verify-prime-drum-mute-checkpoint test-prime-drum-mute-checkpoint
 plan-prime-drum-mute-checkpoint:
 	$(PYTHON) scripts/record_prime_drum_mute_checkpoint.py plan
