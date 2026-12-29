@@ -7,6 +7,16 @@ record-euclidean-checkpoint:
 record-prime-drum-machine-checkpoint:
 	$(PYTHON) scripts/record_euclidean_checkpoint.py prime-drum-machine
 
+.PHONY: plan-ui14f31-catalog-rig-selection-checkpoint apply-ui14f31-catalog-rig-selection-checkpoint verify-ui14f31-catalog-rig-selection-checkpoint
+plan-ui14f31-catalog-rig-selection-checkpoint:
+	$(PYTHON) scripts/record_ui14f31_catalog_rig_selection_checkpoint.py plan
+
+apply-ui14f31-catalog-rig-selection-checkpoint:
+	$(PYTHON) scripts/record_ui14f31_catalog_rig_selection_checkpoint.py apply
+
+verify-ui14f31-catalog-rig-selection-checkpoint:
+	$(PYTHON) scripts/record_ui14f31_catalog_rig_selection_checkpoint.py verify
+
 .PHONY: plan-prime-drum-mute-checkpoint apply-prime-drum-mute-checkpoint verify-prime-drum-mute-checkpoint test-prime-drum-mute-checkpoint
 plan-prime-drum-mute-checkpoint:
 	$(PYTHON) scripts/record_prime_drum_mute_checkpoint.py plan

@@ -4,43 +4,72 @@
   "repository": "https://github.com/kokizzu/multifx",
   "primary_branch": "main",
   "workflow": "flagship-effects-categorized",
-  "previous_checkpoint_commit": "d9fc47284d4d57d2c77c1c7125f562cf392e76e8",
+  "previous_checkpoint_commit": "9d8657658d7b373e2a526be853f945477b3aa531",
   "latest_audit": {
-    "name": "Flagship browser 780 px Mono Guitar Synth preset review — UI-14f30",
+    "name": "Flagship browser current-rig selection beside filtered catalog — UI-14f31",
     "date": "2026-12-29",
-    "category": "Browser/WASM Mono Guitar Synth preset review and responsive width",
+    "category": "Browser/WASM current-rig selection and filtered discovery",
     "source_revision": {
-      "implementation_commit": "d9fc47284d4d57d2c77c1c7125f562cf392e76e8",
-      "published_main_commit": "b073ab8d7d8c8b118eb32afc0a6ede433de23f05",
-      "ui": "Mono Guitar Synth v3 Four-op FM local preset save, open-for-review, explicit Apply, and the existing sticky workspace navigation.",
-      "runtime": "HeadlessChrome 151, 780x900 viewport with mobile emulation, prerecorded stereo Guitar-TECHS DI, muted browser output."
+      "implementation_commit": "9d8657658d7b373e2a526be853f945477b3aa531",
+      "ui": "Sticky numbered current-rig summary, category/search catalog, existing active-rig editor and focus return.",
+      "runtime": "HeadlessChrome 151 at 320x844, 390x844, 800x900, and 1280x900; prerecorded stereo Guitar-TECHS DI; browser output muted."
     },
-    "feature": "Recheck the earlier 780 px page-width failure during the complete browser preset review while local processed guitar playback continues.",
+    "feature": "Select a loaded current-rig item from filtered discovery, edit its existing mapped controls, then return to the same summary item without changing the filters or restarting local guitar playback.",
     "verification": {
-      "automated": "Two fresh `make -s web-test-rig-monosynth-review` runs at UI_REVIEW_WIDTH=780, UI_REVIEW_HEIGHT=900, and UI_REVIEW_MOBILE=true pass. Both report documentScrollWidth=780, pageContentFits=true, no pageHorizontalOverflowCandidates, and fitting import/library panels. The existing flow saves and opens the 44-value Four-op FM v3 copy for review and requires explicit Apply. The local source and Worklet stay unchanged before Apply; captured playback is finite and non-silent. The fretboard is intentionally wider than its viewport (920/692 px), has overflow-x:auto, and accepts horizontal scrolling.",
-      "visual_review": "Inspected fresh 780x900 captures anchored on `#preset-library-title` and `#browser-preset-apply`. The library actions and staged-copy Apply/status are visible below the sticky navigation; controls fit the page. Each capture was marked with the exact `-revied` suffix, then removed through exact reviewed-scratch plan/apply. The task-owned empty scratch directory was separately planned and removed.",
-      "previous_failure": "The previously reported documentScrollWidth=855 at viewport 780 was not reproduced on current main. The original run conditions and a root cause are unavailable; no product fix or regression cause is claimed.",
-      "resources": "This is verification and documentation only. No DSP algorithm, effect state, callback work, audio buffer, endpoint conversion, or fixed latency changed; added DSP cost is 0%. Existing callback-percentage output varies between short HeadlessChrome runs and is not a device estimate.",
-      "repository_checks": "The focused browser/WASM preset review passes twice. Documentation, research-state, screenshot-helper, JSON, and diff checks are run before publication.",
-      "publication": "The prior implementation remains published as `d9fc47284d4d57d2c77c1c7125f562cf392e76e8`; this verification ledger is published separately on upstream main."
+      "automated": "`make -s web-test-rig-handoff` and `make -s web-test-rig-handoff-review` pass. The review confirms all six live-rig entries have 44 px accessible buttons; a mapped item opens its current control panel; category `drive` and search `treble booster` survive open/close; focus returns to the same item; the source and Worklet identities stay fixed; and 32 captured 128-frame stereo blocks remain finite and non-silent around each action.",
+      "responsive_review": "Fresh views at 320x844, 390x844, 800x900, and 1280x900 were visually inspected. The summary uses one column at 320, two at 390, four at 800, and six at 1280; there is no horizontal overflow. The 320 px check exposed sticky navigation overlap; the summary now sticks at 68 px and clears the 63 px navigation bottom.",
+      "neighboring_regressions": "`make -s web-test-rig-catalog web-test-rig-inline test-localization test-ui-review-artifact` passes. The catalog reports 168 rows and 80 Save rig-supported blocks; all 168 mapped editors pass; localization passes 18/18; review-artifact tests pass 3/3.",
+      "visual_artifacts": "Every reviewed PNG was renamed with the exact `-revied` suffix, then removed using exact reviewed-scratch plan/apply. No screenshot or video is tracked.",
+      "resources": "No DSP algorithm, effect state, callback work, audio buffer, endpoint conversion, or fixed latency changed; added DSP CPU and processor state are 0% and +0 B. Browser UI CPU and DOM memory were not measured.",
+      "repository_checks": "Browser/WASM and neighboring regressions pass. `make -s test-docs research-verify`, `jq empty research-state.json`, and `git diff --check` are run before the research ledger is published.",
+      "publication": "Implementation commit `9d8657658d7b373e2a526be853f945477b3aa531` is pushed to upstream main. This checkpoint records its flow and responsive review."
     },
     "remaining": [
-      "UI-14f31: review the browser active-rig chain-edit flow against the flagship grid/editor crosswalk, including safe block order changes while local Guitar-TECHS playback continues. Active-rig reorder is currently an explicit gap; loaded-copy reorder remains a separate workflow.",
+      "UI-14f32: verify keyboard activation and visible focus for sticky current-rig summary items while filtered discovery and local Guitar-TECHS playback remain active.",
       "Native handset file-picker and screen-reader announcement behavior remain device/assistive-technology gated.",
       "Human listening, physical output, sustained target-device timing, and physical switch feedback remain manual.",
-      "Other browser flows and full flagship interaction coverage remain open; this one flow does not establish complete UI/UX parity."
+      "Legacy/non-descriptor numeric entry, unified chain-first presentation, other browser flows, and full flagship UI fidelity remain open."
     ],
-    "qualification": "HeadlessChrome output is muted; finite non-silent captured blocks verify state and continuity, not human listening or physical output. The local preset test uses the browser's IndexedDB and an in-page test fixture, not the native operating-system file picker. The previous 855 px run's exact conditions are unknown.",
-    "implementation_commit": "d9fc47284d4d57d2c77c1c7125f562cf392e76e8",
-    "status": "At 780x900 with mobile emulation, two current-main HeadlessChrome runs pass the Four-op FM v3 local-copy Save/Open-for-review/explicit-Apply flow while the same prerecorded Guitar-TECHS source and Worklet remain. The saved copy has 44 parameters; review does not change live audio until Apply, and captured output stays finite and non-silent. documentScrollWidth is 780 for a 780 px viewport, page overflow candidates are empty, and both preset panels fit. The 920 px fretboard is usable in its own 692 px overflow-x:auto wrapper. The earlier 855 px failure is not reproduced; its triggering conditions and cause are unknown, so no fix is claimed."
+    "qualification": "HeadlessChrome output is muted; finite non-silent capture verifies flow continuity, not human listening or physical output. This is not complete flagship UI parity and does not cover keyboard-only activation or physical-device behavior.",
+    "implementation_commit": "9d8657658d7b373e2a526be853f945477b3aa531",
+    "status": "The numbered Current rig summary is selectable beside filtered discovery. Activating an editable item opens its existing control panel while preserving category/search; closing the editor restores focus to the same summary item and keeps the filters. The local Guitar-TECHS source and Worklet remain active with finite non-silent captured stereo frames through enable, bypass, editor open, and return."
   },
   "continuation_cursor": {
     "task": "Flagship UI and flow fidelity",
     "next_device": "Browser/WASM flow review first; graphical Linux/Windows only after browser acceptance, then Android app UI",
-    "next_feature": "UI-14f31: make the sticky numbered current-rig summary selectable from filtered effect discovery, then review filter retention, return focus, phone/desktop layout, and local Guitar-TECHS playback continuity. Active-rig Earlier/Later and pointer/touch reorder are already implemented and verified in UI-14c161/162/164/165/168; loaded-copy reorder remains separate.",
-    "qualification": "The crosswalk records manufacturer interaction patterns and source/version limits; it does not claim TabletFX already matches any flagship UI or prove installed hardware firmware. UI-14a, UI-14b1–b3, and UI-14c1–c5 have desktop evidence only; UI-14f1/f2 add one selected-effect tablet-width sample at 800x900 and one mobile-emulated sample at 390x844, and UI-14f3 adds focused accessible-name and Enter-commit evidence for that selected block. Other phone-width flows, complete keyboard-only use/focus, contrast, touch-size, screen-reader, and remaining browser-flow checks remain open. The broad `web-test-ui-workspace` attempt timed out before assertions while host load was 30.77/20.63/17.67 with active FFmpeg/gopls work; it was not retried. UI-14c1 selects and edits an existing fixed audio block. UI-14c2 changes only a loaded preset copy, cannot cross processing-pass boundaries, and does not reorder active-rig blocks. UI-14c3a resets only the staged loaded copy; UI-14c3b adds bounded undo/redo for that copy, with at most 12 entries and 4 MiB serialized UTF-8 payload; JavaScript heap overhead and browser control-path CPU are unmeasured. UI-14c4 is limited to visible descriptor-backed continuous/range parameters on the selected active-rig block; native choice controls and legacy/non-descriptor controls do not gain numeric fields. UI-14c5 adds a browser-only Bypass control through the existing effect enable message; the focused local-guitar test sees no silent 128-frame block, while browser control-path CPU and UI memory remain unmeasured. Apply remains separate, and no DSP, callback work, or fixed latency changed. Browser callback percentages and state bytes are project measurements on this browser/host, not vendor DSP percentages or target-device guarantees. SYN-05/PitchEngine gates remain unrun, and no failed request was retried. Android callback capture commit a3c045dec27cbd06455b24c5647240d527a6886c and Linux/JACK capture commit 9880afd84d74311b3ffd3ba28e372b73e6759921 remain published; Android app/device integration, physical JACK/PipeWire and Windows endpoints, full tone-graph restore, human listening, hardware comparison, exact FM9 Mark II Turbo applicability, installed firmware, and sustained target-device timing remain open."
+    "next_feature": "UI-14f32: verify keyboard activation and visible focus for sticky current-rig summary items while filtered discovery and local Guitar-TECHS playback remain active.",
+    "qualification": "The crosswalk records manufacturer interaction patterns and source/version limits; it does not claim TabletFX already matches any flagship UI or prove installed hardware firmware. UI-14a, UI-14b1–b3, and UI-14c1–c5 have desktop evidence only; UI-14f1/f2 add one selected-effect tablet-width sample at 800x900 and one mobile-emulated sample at 390x844, and UI-14f3 adds focused accessible-name and Enter-commit evidence for that selected block. Other phone-width flows, complete keyboard-only use/focus, contrast, touch-size, screen-reader, and remaining browser-flow checks remain open. The broad `web-test-ui-workspace` attempt timed out before assertions while host load was 30.77/20.63/17.67 with active FFmpeg/gopls work; it was not retried. UI-14c1 selects and edits an existing fixed audio block. UI-14c2 changes only a loaded preset copy, cannot cross processing-pass boundaries, and does not reorder active-rig blocks. UI-14c3a resets only the staged loaded copy; UI-14c3b adds bounded undo/redo for that copy, with at most 12 entries and 4 MiB serialized UTF-8 payload; JavaScript heap overhead and browser control-path CPU are unmeasured. UI-14c4 is limited to visible descriptor-backed continuous/range parameters on the selected active-rig block; native choice controls and legacy/non-descriptor controls do not gain numeric fields. UI-14c5 adds a browser-only Bypass control through the existing effect enable message; the focused local-guitar test sees no silent 128-frame block, while browser control-path CPU and UI memory remain unmeasured. Apply remains separate, and no DSP, callback work, or fixed latency changed. Browser callback percentages and state bytes are project measurements on this browser/host, not vendor DSP percentages or target-device guarantees. SYN-05/PitchEngine gates remain unrun, and no failed request was retried. Android callback capture commit a3c045dec27cbd06455b24c5647240d527a6886c and Linux/JACK capture commit 9880afd84d74311b3ffd3ba28e372b73e6759921 remain published; Android app/device integration, physical JACK/PipeWire and Windows endpoints, full tone-graph restore, human listening, hardware comparison, exact FM9 Mark II Turbo applicability, installed firmware, and sustained target-device timing remain open. UI-14f31 is published and verified on main. The next browser check is keyboard activation and visible focus for the sticky current-rig summary; native screen-reader, physical-device, and quiet-host gates remain unchanged."
   },
   "completed_checkpoints": [
+    {
+      "name": "Flagship browser current-rig selection beside filtered catalog — UI-14f31",
+      "date": "2026-12-29",
+      "category": "Browser/WASM current-rig selection and filtered discovery",
+      "source_revision": {
+        "implementation_commit": "9d8657658d7b373e2a526be853f945477b3aa531",
+        "ui": "Sticky numbered current-rig summary, category/search catalog, existing active-rig editor and focus return.",
+        "runtime": "HeadlessChrome 151 at 320x844, 390x844, 800x900, and 1280x900; prerecorded stereo Guitar-TECHS DI; browser output muted."
+      },
+      "feature": "Select a loaded current-rig item from filtered discovery, edit its existing mapped controls, then return to the same summary item without changing the filters or restarting local guitar playback.",
+      "verification": {
+        "automated": "`make -s web-test-rig-handoff` and `make -s web-test-rig-handoff-review` pass. The review confirms all six live-rig entries have 44 px accessible buttons; a mapped item opens its current control panel; category `drive` and search `treble booster` survive open/close; focus returns to the same item; the source and Worklet identities stay fixed; and 32 captured 128-frame stereo blocks remain finite and non-silent around each action.",
+        "responsive_review": "Fresh views at 320x844, 390x844, 800x900, and 1280x900 were visually inspected. The summary uses one column at 320, two at 390, four at 800, and six at 1280; there is no horizontal overflow. The 320 px check exposed sticky navigation overlap; the summary now sticks at 68 px and clears the 63 px navigation bottom.",
+        "neighboring_regressions": "`make -s web-test-rig-catalog web-test-rig-inline test-localization test-ui-review-artifact` passes. The catalog reports 168 rows and 80 Save rig-supported blocks; all 168 mapped editors pass; localization passes 18/18; review-artifact tests pass 3/3.",
+        "visual_artifacts": "Every reviewed PNG was renamed with the exact `-revied` suffix, then removed using exact reviewed-scratch plan/apply. No screenshot or video is tracked.",
+        "resources": "No DSP algorithm, effect state, callback work, audio buffer, endpoint conversion, or fixed latency changed; added DSP CPU and processor state are 0% and +0 B. Browser UI CPU and DOM memory were not measured.",
+        "repository_checks": "Browser/WASM and neighboring regressions pass. `make -s test-docs research-verify`, `jq empty research-state.json`, and `git diff --check` are run before the research ledger is published.",
+        "publication": "Implementation commit `9d8657658d7b373e2a526be853f945477b3aa531` is pushed to upstream main. This checkpoint records its flow and responsive review."
+      },
+      "remaining": [
+        "UI-14f32: verify keyboard activation and visible focus for sticky current-rig summary items while filtered discovery and local Guitar-TECHS playback remain active.",
+        "Native handset file-picker and screen-reader announcement behavior remain device/assistive-technology gated.",
+        "Human listening, physical output, sustained target-device timing, and physical switch feedback remain manual.",
+        "Legacy/non-descriptor numeric entry, unified chain-first presentation, other browser flows, and full flagship UI fidelity remain open."
+      ],
+      "qualification": "HeadlessChrome output is muted; finite non-silent capture verifies flow continuity, not human listening or physical output. This is not complete flagship UI parity and does not cover keyboard-only activation or physical-device behavior.",
+      "implementation_commit": "9d8657658d7b373e2a526be853f945477b3aa531",
+      "status": "The numbered Current rig summary is selectable beside filtered discovery. Activating an editable item opens its existing control panel while preserving category/search; closing the editor restores focus to the same summary item and keeps the filters. The local Guitar-TECHS source and Worklet remain active with finite non-silent captured stereo frames through enable, bypass, editor open, and return."
+    },
     {
       "name": "Flagship browser 780 px Mono Guitar Synth preset review — UI-14f30",
       "date": "2026-12-29",
@@ -20158,16 +20187,16 @@
     }
   ],
   "previous_checkpoint": {
-    "name": "Flagship browser phone-width keyboard preset save/open and Apply — UI-14f29",
-    "date": "2026-12-29",
-    "category": "Browser phone-width keyboard preset save/open and Apply review",
-    "status": "At 390x844, real Tab/Enter actions navigate to Presets, save a named local copy, cancel and confirm replacement of a dirty copy, then explicitly Apply the reviewed preset. The saved Clean Boost value is 8 dB while the edited live copy is 10 dB; Cancel preserves 10 dB and playback, confirmed Open stages 8 dB without applying it, and Apply returns live gain to 8 dB on the same source and Worklet. Sixty-four finite, non-silent 128-frame blocks cover edit/cancel/open and sixteen more cover Apply. The phone layout has no horizontal overflow, all checked controls are at least 44 px, and focus moves to Open after cancel and Apply after successful Open."
-  },
-  "current_checkpoint": {
     "name": "Flagship browser 780 px Mono Guitar Synth preset review — UI-14f30",
     "date": "2026-12-29",
     "category": "Browser/WASM Mono Guitar Synth preset review and responsive width",
     "status": "At 780x900 with mobile emulation, two current-main HeadlessChrome runs pass the Four-op FM v3 local-copy Save/Open-for-review/explicit-Apply flow while the same prerecorded Guitar-TECHS source and Worklet remain. The saved copy has 44 parameters; review does not change live audio until Apply, and captured output stays finite and non-silent. documentScrollWidth is 780 for a 780 px viewport, page overflow candidates are empty, and both preset panels fit. The 920 px fretboard is usable in its own 692 px overflow-x:auto wrapper. The earlier 855 px failure is not reproduced; its triggering conditions and cause are unknown, so no fix is claimed."
+  },
+  "current_checkpoint": {
+    "name": "Flagship browser current-rig selection beside filtered catalog — UI-14f31",
+    "date": "2026-12-29",
+    "category": "Browser/WASM current-rig selection and filtered discovery",
+    "status": "The numbered Current rig summary is selectable beside filtered discovery. Activating an editable item opens its existing control panel while preserving category/search; closing the editor restores focus to the same summary item and keeps the filters. The local Guitar-TECHS source and Worklet remain active with finite non-silent captured stereo frames through enable, bypass, editor open, and return."
   },
   "next_research": [
     {
@@ -20472,6 +20501,35 @@
     }
   ],
   "active_goal_checkpoints": [
+    {
+      "name": "Flagship browser current-rig selection beside filtered catalog — UI-14f31",
+      "date": "2026-12-29",
+      "category": "Browser/WASM current-rig selection and filtered discovery",
+      "source_revision": {
+        "implementation_commit": "9d8657658d7b373e2a526be853f945477b3aa531",
+        "ui": "Sticky numbered current-rig summary, category/search catalog, existing active-rig editor and focus return.",
+        "runtime": "HeadlessChrome 151 at 320x844, 390x844, 800x900, and 1280x900; prerecorded stereo Guitar-TECHS DI; browser output muted."
+      },
+      "feature": "Select a loaded current-rig item from filtered discovery, edit its existing mapped controls, then return to the same summary item without changing the filters or restarting local guitar playback.",
+      "verification": {
+        "automated": "`make -s web-test-rig-handoff` and `make -s web-test-rig-handoff-review` pass. The review confirms all six live-rig entries have 44 px accessible buttons; a mapped item opens its current control panel; category `drive` and search `treble booster` survive open/close; focus returns to the same item; the source and Worklet identities stay fixed; and 32 captured 128-frame stereo blocks remain finite and non-silent around each action.",
+        "responsive_review": "Fresh views at 320x844, 390x844, 800x900, and 1280x900 were visually inspected. The summary uses one column at 320, two at 390, four at 800, and six at 1280; there is no horizontal overflow. The 320 px check exposed sticky navigation overlap; the summary now sticks at 68 px and clears the 63 px navigation bottom.",
+        "neighboring_regressions": "`make -s web-test-rig-catalog web-test-rig-inline test-localization test-ui-review-artifact` passes. The catalog reports 168 rows and 80 Save rig-supported blocks; all 168 mapped editors pass; localization passes 18/18; review-artifact tests pass 3/3.",
+        "visual_artifacts": "Every reviewed PNG was renamed with the exact `-revied` suffix, then removed using exact reviewed-scratch plan/apply. No screenshot or video is tracked.",
+        "resources": "No DSP algorithm, effect state, callback work, audio buffer, endpoint conversion, or fixed latency changed; added DSP CPU and processor state are 0% and +0 B. Browser UI CPU and DOM memory were not measured.",
+        "repository_checks": "Browser/WASM and neighboring regressions pass. `make -s test-docs research-verify`, `jq empty research-state.json`, and `git diff --check` are run before the research ledger is published.",
+        "publication": "Implementation commit `9d8657658d7b373e2a526be853f945477b3aa531` is pushed to upstream main. This checkpoint records its flow and responsive review."
+      },
+      "remaining": [
+        "UI-14f32: verify keyboard activation and visible focus for sticky current-rig summary items while filtered discovery and local Guitar-TECHS playback remain active.",
+        "Native handset file-picker and screen-reader announcement behavior remain device/assistive-technology gated.",
+        "Human listening, physical output, sustained target-device timing, and physical switch feedback remain manual.",
+        "Legacy/non-descriptor numeric entry, unified chain-first presentation, other browser flows, and full flagship UI fidelity remain open."
+      ],
+      "qualification": "HeadlessChrome output is muted; finite non-silent capture verifies flow continuity, not human listening or physical output. This is not complete flagship UI parity and does not cover keyboard-only activation or physical-device behavior.",
+      "implementation_commit": "9d8657658d7b373e2a526be853f945477b3aa531",
+      "status": "The numbered Current rig summary is selectable beside filtered discovery. Activating an editable item opens its existing control panel while preserving category/search; closing the editor restores focus to the same summary item and keeps the filters. The local Guitar-TECHS source and Worklet remain active with finite non-silent captured stereo frames through enable, bypass, editor open, and return."
+    },
     {
       "name": "Flagship browser 780 px Mono Guitar Synth preset review — UI-14f30",
       "date": "2026-12-29",
