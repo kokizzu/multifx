@@ -52,7 +52,8 @@ PYTHON ?= python3
 	plan-ui14f37-rig-replace-keyboard-checkpoint test-ui14f37-rig-replace-keyboard-checkpoint apply-ui14f37-rig-replace-keyboard-checkpoint verify-ui14f37-rig-replace-keyboard-checkpoint \
 	plan-ui14f38-live-rig-reorder-checkpoint test-ui14f38-live-rig-reorder-checkpoint apply-ui14f38-live-rig-reorder-checkpoint verify-ui14f38-live-rig-reorder-checkpoint \
 	plan-ui14f39-unsupported-preset-checkpoint test-ui14f39-unsupported-preset-checkpoint apply-ui14f39-unsupported-preset-checkpoint verify-ui14f39-unsupported-preset-checkpoint \
-	plan-ui14f40-scene-perform-checkpoint test-ui14f40-scene-perform-checkpoint apply-ui14f40-scene-perform-checkpoint verify-ui14f40-scene-perform-checkpoint
+	plan-ui14f40-scene-perform-checkpoint test-ui14f40-scene-perform-checkpoint apply-ui14f40-scene-perform-checkpoint verify-ui14f40-scene-perform-checkpoint \
+	plan-ui14f41-workspace-route-checkpoint test-ui14f41-workspace-route-checkpoint apply-ui14f41-workspace-route-checkpoint verify-ui14f41-workspace-route-checkpoint
 
 DATA_DIR ?= auto
 FIXTURE_LINK ?= testdata/reference_audio
