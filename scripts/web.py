@@ -3306,6 +3306,20 @@ def switch_browser_test(mode: str, review_output: Path | None = None,
             "return !document.querySelector('#rig-editor').hidden&&"
             "Boolean(document.querySelector('#note-generator-voice-count'))})()"
         )
+    elif review_output is not None and mode == "rig-catalog":
+        review_prepare_expression = (
+            "(()=>{const category=document.querySelector('#effect-category-filter');"
+            "const search=document.querySelector('#effect-search');"
+            "if(!category||!search)return false;category.value='drive';"
+            "category.dispatchEvent(new Event('change',{bubbles:true}));"
+            "search.value='treble booster';"
+            "search.dispatchEvent(new Event('input',{bubbles:true}));"
+            "const matches=[...document.querySelectorAll('#effect-catalog .effect-row')]"
+            ".filter(row=>!row.hidden);"
+            "return matches.length===1&&"
+            "matches[0].querySelector('input[data-effect]')?.dataset.effect==='161'&&"
+            "category.value==='drive'&&search.value==='treble booster'})()"
+        )
 
     LocalWebHandler.request_paths = []
     server = ThreadingHTTPServer(("127.0.0.1", 0), LocalWebHandler)

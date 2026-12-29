@@ -715,6 +715,10 @@ web-test-rig-tuner: web-js-check
 web-test-rig-catalog: web-js-check
 	$(PYTHON) scripts/web.py test-rig-catalog
 
+.PHONY: web-test-rig-discovery-review
+web-test-rig-discovery-review: web-js-check
+	$(PYTHON) scripts/web.py --capture-test-review --review-output "$(UI_REVIEW_OUTPUT)" --review-width "$(UI_REVIEW_WIDTH)" --review-height "$(UI_REVIEW_HEIGHT)" --review-mobile "$(UI_REVIEW_MOBILE)" --review-selector "$(UI_REVIEW_SELECTOR)" test-rig-catalog
+
 .PHONY: web-test-rig-inline
 web-test-rig-inline: web-js-check
 	$(PYTHON) scripts/web.py test-rig-inline

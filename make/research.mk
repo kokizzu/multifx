@@ -1993,6 +1993,20 @@ verify-source-mobile-ui-checkpoint:
 test-source-mobile-ui-checkpoint:
 	$(PYTHON) scripts/record_source_mobile_ui_checkpoint.py test
 
+# Phone-width browser rig and effect discovery review checkpoint.
+.PHONY: plan-effect-discovery-mobile-ui-checkpoint apply-effect-discovery-mobile-ui-checkpoint verify-effect-discovery-mobile-ui-checkpoint test-effect-discovery-mobile-ui-checkpoint
+plan-effect-discovery-mobile-ui-checkpoint:
+	$(PYTHON) scripts/record_effect_discovery_mobile_ui_checkpoint.py plan
+
+apply-effect-discovery-mobile-ui-checkpoint:
+	$(PYTHON) scripts/record_effect_discovery_mobile_ui_checkpoint.py apply
+
+verify-effect-discovery-mobile-ui-checkpoint:
+	$(PYTHON) scripts/record_effect_discovery_mobile_ui_checkpoint.py verify
+
+test-effect-discovery-mobile-ui-checkpoint:
+	$(PYTHON) scripts/record_effect_discovery_mobile_ui_checkpoint.py test
+
 # Source-qualified Zoom B1on/B1Xon unmatched-role scope checkpoint.
 .PHONY: plan-zoom-special-roles-scope-checkpoint apply-zoom-special-roles-scope-checkpoint verify-zoom-special-roles-scope-checkpoint test-zoom-special-roles-scope-checkpoint
 plan-zoom-special-roles-scope-checkpoint:

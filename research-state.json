@@ -4,40 +4,68 @@
   "repository": "https://github.com/kokizzu/multifx",
   "primary_branch": "main",
   "workflow": "flagship-effects-categorized",
-  "previous_checkpoint_commit": "42f345448fda109f184852271b26867c50cd7aac",
+  "previous_checkpoint_commit": "83dc93caf1084d580e747b6080c2dd0c1e36e263",
   "latest_audit": {
-    "name": "Flagship browser local-file, output and Play flow review — UI-14f14",
+    "name": "Flagship browser phone-width rig and effect discovery review — UI-14f15",
     "date": "2026-12-29",
-    "category": "flagship browser local-source, output and transport flow review",
+    "category": "flagship browser rig discovery and phone-width category/search review",
     "source_revision": {
-      "reviewed_base_commit": "83dc93caf1084d580e747b6080c2dd0c1e36e263",
-      "effect": "Existing Source, output level, and transport UI; no DSP or effect was changed.",
-      "runtime": "HeadlessChrome 151, 390x844 mobile emulation, local 48 kHz stereo Guitar-TECHS DI."
+      "reviewed_base_commit": "a01b7a06a02c7b8dcb79eea96d2abacef503ca13",
+      "effect": "Existing category/search catalog and inline rig editors; no DSP or effect changed.",
+      "runtime": "HeadlessChrome 151, 390x844 mobile emulation, local prerecorded stereo Guitar-TECHS DI for inline playback."
     },
-    "feature": "Review the phone-width local-file, output, Play/Stop/resume and focus-return flow against the Prime/XR1 local-practice and input/output crosswalk.",
+    "feature": "Review mobile category and model discovery, result focus and return to the rig against the AXOM category/model and Stadium/FM9 categorized-search crosswalk.",
     "verification": {
-      "browser": "`make -s web-test-source-keys` passes at 390x844 using the 72.50 s stereo Guitar-TECHS file. Keyboard file selection and ArrowLeft output adjustment to -0.5 dB pass. Play advances to 0.597 s; Stop holds it; resume advances from 0.608 s and the second Stop holds at 0.896 s. Focus returns to Play after both Stops, and output, Play, Stop, Rewind, Panic mute and progress stay inside the viewport in each checked state.",
-      "visual_review": "The fresh 390x844 screenshot shows the selected filename, channel/rate/duration, output level, Play focus ring, transport, mute and progress without horizontal overflow. It was inspected, renamed with exact `-revied`, and removed using the exact reviewed-scratch plan/apply workflow; the empty task directory was also reviewed and removed. No screenshot or video is tracked.",
-      "privacy_and_output": "The test observed only bodyless local GETs for the app, WASM and Worklet; no audio upload occurred. Chrome output was muted. The app uses the browser/system default route and exposes no device picker, so headphone/speaker routing and human listening were not tested. Native file-dialog cancel behavior is not covered by DevTools file attachment.",
-      "repository_checks": "`make -s test-ui-review-artifact`, `make -s test-docs`, `make -s research-verify`, `jq empty research-state.json`, and `git diff --check` pass. No DSP, callback, processor state, algorithmic latency, or effect resource use changed."
+      "catalog": "`make -s web-test-rig-discovery-review` passes. The catalog reports 168 rows with 80 Save rig-supported blocks; Drive & fuzz plus the treble booster query returns one result. Enter focuses the matching row, Escape returns to Search, Back to rig restores focus to Current rig and preserves the match, and Clear filters restores the original set. The 390x844 review preparation re-establishes the exact category/query/result before capture.",
+      "inline_and_audio": "`make -s web-test-rig-inline` passes all 168 mapped editors with the local Guitar-TECHS DI. The reviewed live edit acknowledges Worklet state at offset 69632 while retaining source and Worklet identity and finite non-silent output; Stop and inline bypass also pass. This is continuity/edit evidence, not a latency or CPU benchmark.",
+      "visual_review": "At 390x844, Category and Search stack, the Drive & fuzz filter and one readable result fit, the Back to rig route stays visible, and no horizontal overflow is visible. The catalog does not show the active chain beside its results. The screenshot was inspected, marked with exact `-revied`, and removed by exact reviewed-scratch plan/apply; its empty task directory was also reviewed and removed. No screenshot or video is tracked.",
+      "difference_and_scope": "TabletFX uses a category selector plus text search, rather than AXOM's separate category and model lists. Discovery returns to the current rig through a link; active effects retain built-in positions. The next mobile handoff review remains open, and no whole-product UI parity is claimed.",
+      "repository_checks": "`make -s web-test-rig-discovery-review web-test-rig-inline`, `make -s test-docs`, `make -s research-verify`, `jq empty research-state.json`, and `git diff --check` pass. No effect DSP, callback, processor state, algorithmic latency or effect resource use changed."
     },
     "remaining": [
-      "UI-14f15: review the phone-width Build a rig and discover effects flow at 390x844 against the AXOM category/model and Stadium/FM9 categorized-search crosswalk. Check category/model discovery, active-rig context, Bypass and focus return. Keep physical-device and quiet-host timing gated.",
-      "Physical endpoint selection/listening and native file-dialog cancellation remain manual.",
-      "Other phone-width flows, complete keyboard/screen-reader review, contrast, touch-target size, and accessibility acceptance remain open.",
-      "Keep the quiet-host and sustained target-device checks gated; no such test ran."
+      "UI-14f16: review and improve the phone-width catalog-to-active-rig handoff at 390x844: preserve filtered context while showing the resulting rig state, then test enable/bypass and local guitar continuity. Keep fixed-slot ordering as a separate documented limitation.",
+      "The active chain is not shown beside catalog search; the catalog returns to it through Back to rig.",
+      "Active blocks remain in built-in slots; loaded-copy order controls do not establish live-chain reorder.",
+      "Physical control feedback, endpoint listening, complete accessibility review and quiet-host/target-device timing remain open."
     ],
-    "qualification": "This is browser UI evidence with muted HeadlessChrome, not proof of audible physical speaker/headphone routing, native file-picker behavior, vendor UI parity, or sustained device timing.",
-    "implementation_commit": "83dc93caf1084d580e747b6080c2dd0c1e36e263",
-    "status": "HeadlessChrome's phone-width Source flow passes with the local stereo Guitar-TECHS recording: output adjustment, Play/Stop/resume, retained play position and focus return work, and the transport stays visible at 390x844. The browser uses its system-default output route; physical endpoint choice, native file-dialog cancellation and human listening remain unverified."
+    "qualification": "This browser flow uses category plus text search and a separate rig-return link; it does not establish AXOM, Stadium, FM9, or any other vendor UI parity. Built-in active effect positions remain a documented project limitation.",
+    "implementation_commit": "a01b7a06a02c7b8dcb79eea96d2abacef503ca13",
+    "status": "Phone-width effect discovery passes for category/search, the matching supported result, keyboard focus and return to the rig; the local-guitar inline-edit/bypass test also passes across all 168 mapped editors. The catalog is a separate view with a Back to rig link, and active blocks remain in built-in slots."
   },
   "continuation_cursor": {
     "task": "Flagship UI and flow fidelity",
     "next_device": "Browser/WASM flow review first; graphical Linux/Windows only after browser acceptance, then Android app UI",
-    "next_feature": "UI-14f15: review the phone-width Build a rig and discover effects flow at 390x844 against the AXOM category/model and Stadium/FM9 categorized-search crosswalk. Check category/model discovery, active-rig context, Bypass and focus return. Keep physical-device and quiet-host timing gated.",
+    "next_feature": "UI-14f16: review and improve the phone-width catalog-to-active-rig handoff at 390x844: preserve filtered context while showing the resulting rig state, then test enable/bypass and local guitar continuity. Keep fixed-slot ordering as a separate documented limitation.",
     "qualification": "The crosswalk records manufacturer interaction patterns and source/version limits; it does not claim TabletFX already matches any flagship UI or prove installed hardware firmware. UI-14a, UI-14b1–b3, and UI-14c1–c5 have desktop evidence only; UI-14f1/f2 add one selected-effect tablet-width sample at 800x900 and one mobile-emulated sample at 390x844, and UI-14f3 adds focused accessible-name and Enter-commit evidence for that selected block. Other phone-width flows, complete keyboard-only use/focus, contrast, touch-size, screen-reader, and remaining browser-flow checks remain open. The broad `web-test-ui-workspace` attempt timed out before assertions while host load was 30.77/20.63/17.67 with active FFmpeg/gopls work; it was not retried. UI-14c1 selects and edits an existing fixed audio block. UI-14c2 changes only a loaded preset copy, cannot cross processing-pass boundaries, and does not reorder active-rig blocks. UI-14c3a resets only the staged loaded copy; UI-14c3b adds bounded undo/redo for that copy, with at most 12 entries and 4 MiB serialized UTF-8 payload; JavaScript heap overhead and browser control-path CPU are unmeasured. UI-14c4 is limited to visible descriptor-backed continuous/range parameters on the selected active-rig block; native choice controls and legacy/non-descriptor controls do not gain numeric fields. UI-14c5 adds a browser-only Bypass control through the existing effect enable message; the focused local-guitar test sees no silent 128-frame block, while browser control-path CPU and UI memory remain unmeasured. Apply remains separate, and no DSP, callback work, or fixed latency changed. Browser callback percentages and state bytes are project measurements on this browser/host, not vendor DSP percentages or target-device guarantees. SYN-05/PitchEngine gates remain unrun, and no failed request was retried. Android callback capture commit a3c045dec27cbd06455b24c5647240d527a6886c and Linux/JACK capture commit 9880afd84d74311b3ffd3ba28e372b73e6759921 remain published; Android app/device integration, physical JACK/PipeWire and Windows endpoints, full tone-graph restore, human listening, hardware comparison, exact FM9 Mark II Turbo applicability, installed firmware, and sustained target-device timing remain open."
   },
   "completed_checkpoints": [
+    {
+      "name": "Flagship browser phone-width rig and effect discovery review — UI-14f15",
+      "date": "2026-12-29",
+      "category": "flagship browser rig discovery and phone-width category/search review",
+      "source_revision": {
+        "reviewed_base_commit": "a01b7a06a02c7b8dcb79eea96d2abacef503ca13",
+        "effect": "Existing category/search catalog and inline rig editors; no DSP or effect changed.",
+        "runtime": "HeadlessChrome 151, 390x844 mobile emulation, local prerecorded stereo Guitar-TECHS DI for inline playback."
+      },
+      "feature": "Review mobile category and model discovery, result focus and return to the rig against the AXOM category/model and Stadium/FM9 categorized-search crosswalk.",
+      "verification": {
+        "catalog": "`make -s web-test-rig-discovery-review` passes. The catalog reports 168 rows with 80 Save rig-supported blocks; Drive & fuzz plus the treble booster query returns one result. Enter focuses the matching row, Escape returns to Search, Back to rig restores focus to Current rig and preserves the match, and Clear filters restores the original set. The 390x844 review preparation re-establishes the exact category/query/result before capture.",
+        "inline_and_audio": "`make -s web-test-rig-inline` passes all 168 mapped editors with the local Guitar-TECHS DI. The reviewed live edit acknowledges Worklet state at offset 69632 while retaining source and Worklet identity and finite non-silent output; Stop and inline bypass also pass. This is continuity/edit evidence, not a latency or CPU benchmark.",
+        "visual_review": "At 390x844, Category and Search stack, the Drive & fuzz filter and one readable result fit, the Back to rig route stays visible, and no horizontal overflow is visible. The catalog does not show the active chain beside its results. The screenshot was inspected, marked with exact `-revied`, and removed by exact reviewed-scratch plan/apply; its empty task directory was also reviewed and removed. No screenshot or video is tracked.",
+        "difference_and_scope": "TabletFX uses a category selector plus text search, rather than AXOM's separate category and model lists. Discovery returns to the current rig through a link; active effects retain built-in positions. The next mobile handoff review remains open, and no whole-product UI parity is claimed.",
+        "repository_checks": "`make -s web-test-rig-discovery-review web-test-rig-inline`, `make -s test-docs`, `make -s research-verify`, `jq empty research-state.json`, and `git diff --check` pass. No effect DSP, callback, processor state, algorithmic latency or effect resource use changed."
+      },
+      "remaining": [
+        "UI-14f16: review and improve the phone-width catalog-to-active-rig handoff at 390x844: preserve filtered context while showing the resulting rig state, then test enable/bypass and local guitar continuity. Keep fixed-slot ordering as a separate documented limitation.",
+        "The active chain is not shown beside catalog search; the catalog returns to it through Back to rig.",
+        "Active blocks remain in built-in slots; loaded-copy order controls do not establish live-chain reorder.",
+        "Physical control feedback, endpoint listening, complete accessibility review and quiet-host/target-device timing remain open."
+      ],
+      "qualification": "This browser flow uses category plus text search and a separate rig-return link; it does not establish AXOM, Stadium, FM9, or any other vendor UI parity. Built-in active effect positions remain a documented project limitation.",
+      "implementation_commit": "a01b7a06a02c7b8dcb79eea96d2abacef503ca13",
+      "status": "Phone-width effect discovery passes for category/search, the matching supported result, keyboard focus and return to the rig; the local-guitar inline-edit/bypass test also passes across all 168 mapped editors. The catalog is a separate view with a Back to rig link, and active blocks remain in built-in slots."
+    },
     {
       "name": "Flagship browser local-file, output and Play flow review — UI-14f14",
       "date": "2026-12-29",
@@ -19705,16 +19733,16 @@
     }
   ],
   "previous_checkpoint": {
-    "name": "Flagship browser Note Generator Save Rig and Play review — UI-14d89",
-    "date": "2026-12-29",
-    "category": "Browser Note Generator UI flow review",
-    "status": "The Note Generator's current-main browser flow passes: local 440 Hz output, preset save/reopen/apply and dry restoration remain intact, and the tested controls fit desktop and phone-width captures. Note Generator stays a project-authored free-running 1–3 oscillator source that replaces input; this is not a vendor-parity, sustained-timing or device claim."
-  },
-  "current_checkpoint": {
     "name": "Flagship browser local-file, output and Play flow review — UI-14f14",
     "date": "2026-12-29",
     "category": "Browser local-audio and Play UI flow review",
     "status": "HeadlessChrome's phone-width Source flow passes with the local stereo Guitar-TECHS recording: output adjustment, Play/Stop/resume, retained play position and focus return work, and the transport stays visible at 390x844. The browser uses its system-default output route; physical endpoint choice, native file-dialog cancellation and human listening remain unverified."
+  },
+  "current_checkpoint": {
+    "name": "Flagship browser phone-width rig and effect discovery review — UI-14f15",
+    "date": "2026-12-29",
+    "category": "Browser mobile rig and effect discovery review",
+    "status": "Phone-width effect discovery passes for category/search, the matching supported result, keyboard focus and return to the rig; the local-guitar inline-edit/bypass test also passes across all 168 mapped editors. The catalog is a separate view with a Back to rig link, and active blocks remain in built-in slots."
   },
   "next_research": [
     {
@@ -20019,6 +20047,13 @@
     }
   ],
   "active_goal_checkpoints": [
+    {
+      "name": "Flagship browser phone-width rig and effect discovery review — UI-14f15",
+      "date": "2026-12-29",
+      "category": "flagship browser rig discovery and phone-width category/search review",
+      "implementation_commit": "a01b7a06a02c7b8dcb79eea96d2abacef503ca13",
+      "status": "Phone-width effect discovery passes for category/search, the matching supported result, keyboard focus and return to the rig; the local-guitar inline-edit/bypass test also passes across all 168 mapped editors. The catalog is a separate view with a Back to rig link, and active blocks remain in built-in slots."
+    },
     {
       "name": "Flagship browser local-file, output and Play flow review — UI-14f14",
       "date": "2026-12-29",
