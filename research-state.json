@@ -4,41 +4,68 @@
   "repository": "https://github.com/kokizzu/multifx",
   "primary_branch": "main",
   "workflow": "flagship-effects-categorized",
-  "previous_checkpoint_commit": "327f0042f7006b3259c56656a0c15802438e91d3",
+  "previous_checkpoint_commit": "fd066fbf280b72833ac1cdcf5c2668f281a214aa",
   "latest_audit": {
-    "name": "Flagship browser phone-width scenes and switch performance — UI-14f17",
+    "name": "Flagship browser phone-width preset library and recovery review — UI-14f18",
     "date": "2026-12-29",
-    "category": "Browser phone-width scene and switch-performance review",
+    "category": "Browser phone-width preset library and recovery review",
     "source_revision": {
-      "reviewed_base_commit": "fd066fbf280b72833ac1cdcf5c2668f281a214aa",
-      "ui": "Eight local scene slots, switch assignment editor, and locked Perform dialog.",
-      "runtime": "HeadlessChrome 151, 390x844 mobile emulation, local prerecorded stereo Guitar-TECHS DI; browser output muted."
+      "reviewed_base_commit": "e89b22d001da8935065ec1a2d7e76d931905c7aa",
+      "ui": "Local preset Save as new copy, selected-record Open for review, and tab-local recovery prompt.",
+      "runtime": "HeadlessChrome 151, 390x844 mobile emulation; isolated IndexedDB/sessionStorage fixtures; no user audio file or external request."
     },
-    "feature": "Review the phone-width saved-scene, switch-assignment, and Perform flows against the flagship crosswalk; preserve switch state and local playback during recall.",
+    "feature": "Review the phone-width preset library and interruption recovery against the flagship editor/library crosswalk, preserving the separate explicit Apply action.",
     "verification": {
-      "automated": "`make -s web-test-rig-handoff-review web-test-scene-switches web-test-scene-performance web-test-scene-mapping` passes. Scene recall, switch assignment, Perform lock, Stop/Panic mute, local Worklet/source identity, and finite non-silent 128-frame stereo output pass. The mobile capture target `make -s web-test-scene-mobile-review` passes all three production flows.",
-      "regressions": "The current-rig summary no longer shares the `[data-effect]` attribute used by the 168 catalog checkboxes. The scene test asserts that all `[data-effect]` nodes are exactly the effect checkboxes. Scene documents at schema v26 are accepted by the Worklet's source-version, drive-state, and rig-order validators; v24/v25 and legacy compatibility remain covered by the existing suite.",
-      "visual_review": "Inspected fresh 390x844 screenshots for the scene bank, switch assignment editor, and Perform dialog. Eight scene slots and eight assignment controls are readable; Perform keeps scene labels, Stop, and Panic mute visible. Each capture was marked with exact `-revied`, then removed using exact reviewed-scratch plan/apply. The empty task directory was also removed. No screenshot or video is tracked.",
-      "audio_and_scope": "The local prerecorded stereo Guitar-TECHS source and Worklet remain active across scene recall and assignment checks. Minimum observed stereo output RMS was 0.0109909 in the Perform review; output was muted by HeadlessChrome, so this is not human listening. No effect DSP, callback processing, buffer, processor state, fixed algorithm latency, or per-effect conversion changed. Physical controller assignments/indicators, endpoint routing, and vendor UI parity remain unverified.",
-      "repository_checks": "The four focused browser interaction targets pass, the mobile capture target passes, and `git diff --check` passes. The first mobile capture attempt exposed that its output directory was not created; the categorized Make target now creates that exact configured directory before capture and passes on rerun."
+      "automated": "`make -s web-test-rig-capture` passes (live=true, supported=80). `make -s web-test-preset-mobile-review` and `make -s web-test-rig-recovery web-test-rig-export web-test-preset-navigation` pass. The recovery result reports reload=true, live=true, discardVerified=true; export reports one reviewed download and two stale-review rejections. `make -s test-ui-review-artifact` passes 3/3.",
+      "visual_review": "Inspected fresh 390x844 views of the local library and recovery prompt. The library keeps Save, selected preset, Open for review, and Delete readable; the recovery prompt keeps its preset name, explanation, Review draft and Discard draft visible with Review draft focused. Both fit horizontally; the longer library continues vertically by normal page scrolling. Captures were marked `-revied`, then removed using exact reviewed-scratch plan/apply; the empty task directory was removed as well. No screenshot or video is tracked.",
+      "behavior_and_scope": "Existing focused tests verify save-as-copy, invalid-name feedback, newer edits during a save, Reset/Undo, deletion confirmation and focus return, draft cancel, malformed-draft rejection, valid draft review without automatic audio apply, and reviewed export invalidation after parameter or order changes. `web-test-rig-capture` confirms live capture with 80 of 168 supported effects. No DSP, processor state, callback work, endpoint conversion, or algorithm latency changed.",
+      "capture_iteration": "An early recovery-capture setup failed before screenshot capture because its CDP expression lacked an invocation wrapper; a later optional Open-to-Apply capture timed out while the existing dirty-draft guard was active. That redundant third capture was removed. The final two-screen target passes and leaves no output.",
+      "repository_checks": "`git diff --check` passes. Implementation/capture target commit e89b22d001da8935065ec1a2d7e76d931905c7aa is on upstream main at zero ahead/behind. This browser emulation does not establish screen-reader, physical-device, endpoint, or human-listening acceptance."
     },
     "remaining": [
-      "UI-14f18: review the phone-width preset save/open/apply and recovery flow against the flagship editor/library crosswalk; keep device, screen-reader, and human-listening checks open.",
+      "UI-14f19: review phone-width portable preset import/export and share, including validation feedback and the explicit-Apply boundary; keep the UI-14 parent open.",
       "Keep physical controller assignment and indicator verification gated on device access.",
       "Keep screen-reader/keyboard-only review, human listening, endpoint/device checks, and quiet-host timing open.",
       "Active catalog toggles and switch assignments remain fixed to existing effect/scene slots; this does not establish arbitrary live-chain reorder."
     ],
-    "qualification": "This is browser/WASM evidence on the current Linux host, not a physical pedal, target-device, sustained CPU, or audible listening result.",
-    "implementation_commit": "fd066fbf280b72833ac1cdcf5c2668f281a214aa",
-    "status": "At 390x844, the eight-slot scene bank, eight-switch assignment editor, and locked Perform dialog fit without horizontal overflow. Scene recall, assignment swaps, Stop/Panic mute, focus, and the local Guitar-TECHS stereo Worklet path pass. Fixed browser assignments and physical switch/indicator feedback remain limitations."
+    "qualification": "The review checks the browser workflow and local-only boundary. It does not claim flagship UI parity, assistive-technology acceptance, audible playback, or device timing.",
+    "implementation_commit": "e89b22d001da8935065ec1a2d7e76d931905c7aa",
+    "status": "At 390x844, the local library presents Save as new copy, a selected saved preset, and Open for review without horizontal overflow. The recovery prompt clearly offers Review draft or Discard draft and explains that audio stays unchanged until Apply. Browser save, recovery, export, navigation, and artifact checks pass."
   },
   "continuation_cursor": {
     "task": "Flagship UI and flow fidelity",
     "next_device": "Browser/WASM flow review first; graphical Linux/Windows only after browser acceptance, then Android app UI",
-    "next_feature": "UI-14f18: review the phone-width preset save/open/apply and recovery flow against the flagship editor/library crosswalk; keep device, screen-reader, and human-listening checks open.",
+    "next_feature": "UI-14f19: review phone-width portable preset import/export and share, including validation feedback and the explicit-Apply boundary; keep the UI-14 parent open.",
     "qualification": "The crosswalk records manufacturer interaction patterns and source/version limits; it does not claim TabletFX already matches any flagship UI or prove installed hardware firmware. UI-14a, UI-14b1–b3, and UI-14c1–c5 have desktop evidence only; UI-14f1/f2 add one selected-effect tablet-width sample at 800x900 and one mobile-emulated sample at 390x844, and UI-14f3 adds focused accessible-name and Enter-commit evidence for that selected block. Other phone-width flows, complete keyboard-only use/focus, contrast, touch-size, screen-reader, and remaining browser-flow checks remain open. The broad `web-test-ui-workspace` attempt timed out before assertions while host load was 30.77/20.63/17.67 with active FFmpeg/gopls work; it was not retried. UI-14c1 selects and edits an existing fixed audio block. UI-14c2 changes only a loaded preset copy, cannot cross processing-pass boundaries, and does not reorder active-rig blocks. UI-14c3a resets only the staged loaded copy; UI-14c3b adds bounded undo/redo for that copy, with at most 12 entries and 4 MiB serialized UTF-8 payload; JavaScript heap overhead and browser control-path CPU are unmeasured. UI-14c4 is limited to visible descriptor-backed continuous/range parameters on the selected active-rig block; native choice controls and legacy/non-descriptor controls do not gain numeric fields. UI-14c5 adds a browser-only Bypass control through the existing effect enable message; the focused local-guitar test sees no silent 128-frame block, while browser control-path CPU and UI memory remain unmeasured. Apply remains separate, and no DSP, callback work, or fixed latency changed. Browser callback percentages and state bytes are project measurements on this browser/host, not vendor DSP percentages or target-device guarantees. SYN-05/PitchEngine gates remain unrun, and no failed request was retried. Android callback capture commit a3c045dec27cbd06455b24c5647240d527a6886c and Linux/JACK capture commit 9880afd84d74311b3ffd3ba28e372b73e6759921 remain published; Android app/device integration, physical JACK/PipeWire and Windows endpoints, full tone-graph restore, human listening, hardware comparison, exact FM9 Mark II Turbo applicability, installed firmware, and sustained target-device timing remain open."
   },
   "completed_checkpoints": [
+    {
+      "name": "Flagship browser phone-width preset library and recovery review — UI-14f18",
+      "date": "2026-12-29",
+      "category": "Browser phone-width preset library and recovery review",
+      "source_revision": {
+        "reviewed_base_commit": "e89b22d001da8935065ec1a2d7e76d931905c7aa",
+        "ui": "Local preset Save as new copy, selected-record Open for review, and tab-local recovery prompt.",
+        "runtime": "HeadlessChrome 151, 390x844 mobile emulation; isolated IndexedDB/sessionStorage fixtures; no user audio file or external request."
+      },
+      "feature": "Review the phone-width preset library and interruption recovery against the flagship editor/library crosswalk, preserving the separate explicit Apply action.",
+      "verification": {
+        "automated": "`make -s web-test-rig-capture` passes (live=true, supported=80). `make -s web-test-preset-mobile-review` and `make -s web-test-rig-recovery web-test-rig-export web-test-preset-navigation` pass. The recovery result reports reload=true, live=true, discardVerified=true; export reports one reviewed download and two stale-review rejections. `make -s test-ui-review-artifact` passes 3/3.",
+        "visual_review": "Inspected fresh 390x844 views of the local library and recovery prompt. The library keeps Save, selected preset, Open for review, and Delete readable; the recovery prompt keeps its preset name, explanation, Review draft and Discard draft visible with Review draft focused. Both fit horizontally; the longer library continues vertically by normal page scrolling. Captures were marked `-revied`, then removed using exact reviewed-scratch plan/apply; the empty task directory was removed as well. No screenshot or video is tracked.",
+        "behavior_and_scope": "Existing focused tests verify save-as-copy, invalid-name feedback, newer edits during a save, Reset/Undo, deletion confirmation and focus return, draft cancel, malformed-draft rejection, valid draft review without automatic audio apply, and reviewed export invalidation after parameter or order changes. `web-test-rig-capture` confirms live capture with 80 of 168 supported effects. No DSP, processor state, callback work, endpoint conversion, or algorithm latency changed.",
+        "capture_iteration": "An early recovery-capture setup failed before screenshot capture because its CDP expression lacked an invocation wrapper; a later optional Open-to-Apply capture timed out while the existing dirty-draft guard was active. That redundant third capture was removed. The final two-screen target passes and leaves no output.",
+        "repository_checks": "`git diff --check` passes. Implementation/capture target commit e89b22d001da8935065ec1a2d7e76d931905c7aa is on upstream main at zero ahead/behind. This browser emulation does not establish screen-reader, physical-device, endpoint, or human-listening acceptance."
+      },
+      "remaining": [
+        "UI-14f19: review phone-width portable preset import/export and share, including validation feedback and the explicit-Apply boundary; keep the UI-14 parent open.",
+        "Keep physical controller assignment and indicator verification gated on device access.",
+        "Keep screen-reader/keyboard-only review, human listening, endpoint/device checks, and quiet-host timing open.",
+        "Active catalog toggles and switch assignments remain fixed to existing effect/scene slots; this does not establish arbitrary live-chain reorder."
+      ],
+      "qualification": "The review checks the browser workflow and local-only boundary. It does not claim flagship UI parity, assistive-technology acceptance, audible playback, or device timing.",
+      "implementation_commit": "e89b22d001da8935065ec1a2d7e76d931905c7aa",
+      "status": "At 390x844, the local library presents Save as new copy, a selected saved preset, and Open for review without horizontal overflow. The recovery prompt clearly offers Review draft or Discard draft and explains that audio stays unchanged until Apply. Browser save, recovery, export, navigation, and artifact checks pass."
+    },
     {
       "name": "Flagship browser phone-width scenes and switch performance — UI-14f17",
       "date": "2026-12-29",
@@ -19787,16 +19814,16 @@
     }
   ],
   "previous_checkpoint": {
-    "name": "Flagship browser phone-width catalog-to-live-rig handoff — UI-14f16",
-    "date": "2026-12-29",
-    "category": "Browser phone-width catalog-to-live-rig handoff",
-    "status": "A sticky Current rig summary now keeps enabled count and numbered signal order beside filtered catalog results. At 390x844, Drive & fuzz plus the treble booster query leaves one checked result visible with the six-block chain summary. Enable, bypass and re-enable preserve both filters and the same local Guitar-TECHS source/Worklet; captured output has no silent 128-frame stereo blocks. The browser audio output is muted during automation."
-  },
-  "current_checkpoint": {
     "name": "Flagship browser phone-width scenes and switch performance — UI-14f17",
     "date": "2026-12-29",
     "category": "Browser phone-width scene and switch-performance review",
     "status": "At 390x844, the eight-slot scene bank, eight-switch assignment editor, and locked Perform dialog fit without horizontal overflow. Scene recall, assignment swaps, Stop/Panic mute, focus, and the local Guitar-TECHS stereo Worklet path pass. Fixed browser assignments and physical switch/indicator feedback remain limitations."
+  },
+  "current_checkpoint": {
+    "name": "Flagship browser phone-width preset library and recovery review — UI-14f18",
+    "date": "2026-12-29",
+    "category": "Browser phone-width preset library and recovery review",
+    "status": "At 390x844, the local library presents Save as new copy, a selected saved preset, and Open for review without horizontal overflow. The recovery prompt clearly offers Review draft or Discard draft and explains that audio stays unchanged until Apply. Browser save, recovery, export, navigation, and artifact checks pass."
   },
   "next_research": [
     {
@@ -20101,6 +20128,13 @@
     }
   ],
   "active_goal_checkpoints": [
+    {
+      "name": "Flagship browser phone-width preset library and recovery review — UI-14f18",
+      "date": "2026-12-29",
+      "category": "Browser phone-width preset library and recovery review",
+      "implementation_commit": "e89b22d001da8935065ec1a2d7e76d931905c7aa",
+      "status": "At 390x844, the local library presents Save as new copy, a selected saved preset, and Open for review without horizontal overflow. The recovery prompt clearly offers Review draft or Discard draft and explains that audio stays unchanged until Apply. Browser save, recovery, export, navigation, and artifact checks pass."
+    },
     {
       "name": "Flagship browser phone-width scenes and switch performance — UI-14f17",
       "date": "2026-12-29",

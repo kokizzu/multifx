@@ -2035,6 +2035,19 @@ verify-scene-mobile-ui-checkpoint:
 test-scene-mobile-ui-checkpoint:
 	$(PYTHON) scripts/record_scene_mobile_ui_checkpoint.py test
 
+.PHONY: plan-preset-mobile-ui-checkpoint apply-preset-mobile-ui-checkpoint verify-preset-mobile-ui-checkpoint test-preset-mobile-ui-checkpoint
+plan-preset-mobile-ui-checkpoint:
+	$(PYTHON) scripts/record_preset_mobile_ui_checkpoint.py plan
+
+apply-preset-mobile-ui-checkpoint:
+	$(PYTHON) scripts/record_preset_mobile_ui_checkpoint.py apply
+
+verify-preset-mobile-ui-checkpoint:
+	$(PYTHON) scripts/record_preset_mobile_ui_checkpoint.py verify
+
+test-preset-mobile-ui-checkpoint:
+	$(PYTHON) scripts/record_preset_mobile_ui_checkpoint.py test
+
 # Source-qualified Zoom B1on/B1Xon unmatched-role scope checkpoint.
 .PHONY: plan-zoom-special-roles-scope-checkpoint apply-zoom-special-roles-scope-checkpoint verify-zoom-special-roles-scope-checkpoint test-zoom-special-roles-scope-checkpoint
 plan-zoom-special-roles-scope-checkpoint:
