@@ -990,6 +990,13 @@ web-test-ui14f63-tablet-scene-save-load-review: web-js-check
 	mkdir -p "$(UI14F63_TABLET_SCENE_SAVE_LOAD_REVIEW_OUTPUT_DIR)"
 	$(PYTHON) scripts/web.py test-scene-save-load-keyboard --capture-test-review --review-output "$(UI14F63_TABLET_SCENE_SAVE_LOAD_REVIEW_OUTPUT_DIR)/scene-save-load-keyboard-800x900.png" --review-width 800 --review-height 900 --review-mobile false --review-selector "#scene-editor"
 
+# Review the interrupted preset draft recovery prompt at tablet width.
+UI14F64_TABLET_PRESET_RECOVERY_REVIEW_OUTPUT_DIR ?= /tmp/multifx-ui14f64-tablet-preset-recovery-review
+.PHONY: web-test-ui14f64-tablet-preset-recovery-review
+web-test-ui14f64-tablet-preset-recovery-review: web-js-check
+	mkdir -p "$(UI14F64_TABLET_PRESET_RECOVERY_REVIEW_OUTPUT_DIR)"
+	$(PYTHON) scripts/web.py test-rig-recovery --capture-test-review --review-output "$(UI14F64_TABLET_PRESET_RECOVERY_REVIEW_OUTPUT_DIR)/preset-recovery-800x900.png" --review-width 800 --review-height 900 --review-mobile false --review-selector "#preset-recovery"
+
 # Review the phone-width keyboard path for assigning, saving and resetting scenes.
 SCENE_ASSIGNMENT_KEYBOARD_REVIEW_OUTPUT_DIR ?= /tmp/multifx-scene-assignment-keyboard-mobile-review
 .PHONY: web-test-scene-assignment-keyboard-mobile-review
