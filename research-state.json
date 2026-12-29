@@ -4,42 +4,70 @@
   "repository": "https://github.com/kokizzu/multifx",
   "primary_branch": "main",
   "workflow": "flagship-effects-categorized",
-  "previous_checkpoint_commit": "a9b376a714b9f5f38eeadc1be51c5f4abccbae18",
+  "previous_checkpoint_commit": "32fa523c256116d17f1ea63d4fe7135f6560abb6",
   "latest_audit": {
-    "name": "Flagship browser keyboard access to filtered current-rig summary — UI-14f32",
+    "name": "Flagship browser chain-first current-rig editor workspace — UI-14f33",
     "date": "2026-12-29",
-    "category": "Browser keyboard activation and focus return",
+    "category": "Browser chain-first editor workspace",
     "source_revision": {
-      "implementation_commit": "a9b376a714b9f5f38eeadc1be51c5f4abccbae18",
-      "ui": "Filtered effect catalog, sticky numbered current-rig summary, mapped active-rig editor, and existing focus-return behavior.",
-      "runtime": "HeadlessChrome 151 at 390x844 and 1280x900; real Chromium Tab, Shift+Tab, Enter, and Space input; local prerecorded stereo Guitar-TECHS DI; browser output muted."
+      "implementation_commit": "32fa523c256116d17f1ea63d4fe7135f6560abb6",
+      "ui": "Sticky numbered current-rig summary, category/search controls, existing mapped effect editor, saved filter context, and focus-return behavior.",
+      "runtime": "HeadlessChrome 151 at 390x844, 800x900, and 1280x900; local prerecorded stereo Guitar-TECHS DI; browser output muted."
     },
-    "feature": "Verify keyboard focus, Enter/Space activation, editor close and focus return for an enabled current-rig summary item while category/search and local guitar playback remain.",
+    "feature": "Keep a selected current-rig effect and its existing parameter editor in the categorized effect-catalog workspace, preserving filters, focus return, and the current live source and Worklet.",
     "verification": {
-      "automated": "`make -s web-test-rig-keyboard-summary-review` passes at 390x844 and 1280x900. Chrome input events perform Tab, Shift+Tab, Enter, and Space. Both activation keys open the mapped Treble Booster editor. On close, focus returns to the same summary button with `:focus-visible` and a computed 2 px outline; category and search stay Drive & fuzz / treble booster. After each navigation, activation and return action, the same source and Worklet produce 32 finite, non-silent 128-frame stereo blocks.",
-      "visual_review": "Inspected fresh 390x844 and 1280x900 captures. Both show the numbered chain, the filtered Treble Booster result and the 2 px focus outline without clipping. Each capture was marked with exact `-revied`, then removed with exact reviewed-scratch plan/apply; its empty output directory was also removed.",
-      "neighboring_regressions": "`make -s test-localization test-ui-review-artifact web-test-rig-handoff` passes: localization 18/18, artifact helper 3/3, plus existing live catalog handoff and same-source guitar playback. `make -s web-js-check` runs as the review target prerequisite.",
-      "resources": "No production UI, DSP algorithm, processor state, callback work, audio buffer, endpoint conversion, or fixed latency changed. Added DSP CPU and state are 0% and +0 B; browser UI CPU and DOM memory remain unmeasured.",
-      "repository_checks": "Documentation, research-state, JSON, and diff checks pass after the checkpoint is recorded. The independent research queue remains 19 items.",
-      "publication": "Keyboard test harness and review target are published as `a9b376a714b9f5f38eeadc1be51c5f4abccbae18` on upstream main."
+      "automated": "`make -s web-test-rig-chain-first-review` passes at 390x844, 800x900, and 1280x900. Real Chromium Tab/Shift+Tab/Enter opens the mapped Treble Booster editor, and Enter on Back to rig closes it. The test verifies the editor is within the catalog before the filtered results, the same category/search values and visible chain focus return, and no document/catalog horizontal overflow. The same local source and Worklet remain active and produce 32 finite, non-silent 128-frame stereo blocks after both open and close. A pre-fix run failed because the editor stayed outside the catalog.",
+      "visual_review": "Fresh 390x844, 800x900, and 1280x900 views show the pinned chain, saved filters, visible Back/Replace/Bypass actions, and selected controls without clipped content. Mobile review exposed sticky-chain clipping; the editor now scrolls below the measured navigation and chain height. The catalog heading hides while the editor is docked so the edit view has one clear return action. Every captured PNG, including intermediate review and regression captures, was inspected, marked `-revied`, and removed through exact reviewed-scratch plan/apply; the empty task directory was removed.",
+      "neighboring_regressions": "`make -s web-test-rig-handoff` and `make -s web-test-rig-keyboard-summary-review` pass after the change. `make -s test-docs` verifies 325 source requirements and 358 tracked rows. UI-artifact tests pass 3/3 and reviewed-scratch tests pass 6/6. The review target also runs the existing `web-js-check` prerequisite.",
+      "resources": "No DSP algorithm, processor state, audio callback, buffer, endpoint conversion, or fixed latency changed. Added DSP CPU and processor state are 0% and +0 B; UI CPU and DOM-memory cost were not measured.",
+      "repository_checks": "`git diff --check` passes. Research-state round-trip, queue preservation, JSON, and publication checks are performed by this checkpoint's plan/test/apply/verify targets.",
+      "publication": "Implementation, browser regression, and viewport-review target are published as `32fa523c256116d17f1ea63d4fe7135f6560abb6` on upstream main."
     },
     "remaining": [
-      "UI-14f33: keep the active effect chain and selected parameter editor together in one chain-first browser workspace while preserving catalog filters and local playback.",
+      "UI-14f34: review numeric entry for legacy/non-descriptor effect controls in the chain-first browser workspace; add exact-value entry only where bounds, steps, defaults, and live behavior can be verified.",
       "Native screen-reader announcement and physical keyboard behavior remain unverified.",
       "Physical output, human listening, and sustained target-device timing remain manual.",
-      "Legacy/non-descriptor numeric entry and other browser flows remain open."
+      "Other browser flows and the documented remaining flagship crosswalk gaps remain open."
     ],
     "qualification": "HeadlessChrome output is muted; captured non-silent blocks prove flow continuity, not human listening or physical output. The review does not establish screen-reader, physical-device, or complete flagship UI parity.",
-    "implementation_commit": "a9b376a714b9f5f38eeadc1be51c5f4abccbae18",
-    "status": "At 390x844 and 1280x900, real Chromium Tab/Shift+Tab reaches the filtered current-rig summary item; Enter and Space both open the mapped Treble Booster editor. Closing returns keyboard-visible focus to that same button with a 2 px outline. Category/search remain Drive & fuzz and treble booster. The same local Guitar-TECHS source and Worklet remain active with 32 finite non-silent 128-frame stereo blocks after each action."
+    "implementation_commit": "32fa523c256116d17f1ea63d4fe7135f6560abb6",
+    "status": "A filtered current-rig Treble Booster item opens its existing parameter editor inside the effect catalog under the sticky numbered chain. Drive & fuzz / treble booster remain in the controls, the category/search state survives open and close, and Enter on Back to rig restores the original editor location and visible focus to the same chain item. At 390x844, 800x900, and 1280x900 the editor actions and controls fit without horizontal overflow. The same local Guitar-TECHS source and Worklet stay active with 32 finite, non-silent 128-frame stereo blocks after open and close."
   },
   "continuation_cursor": {
     "task": "Flagship UI and flow fidelity",
     "next_device": "Browser/WASM flow review first; graphical Linux/Windows only after browser acceptance, then Android app UI",
-    "next_feature": "UI-14f33: keep the active effect chain and selected parameter editor together in one chain-first browser workspace while preserving catalog filters and local playback.",
-    "qualification": "The crosswalk records manufacturer interaction patterns and source/version limits; it does not claim TabletFX already matches any flagship UI or prove installed hardware firmware. UI-14a, UI-14b1–b3, and UI-14c1–c5 have desktop evidence only; UI-14f1/f2 add one selected-effect tablet-width sample at 800x900 and one mobile-emulated sample at 390x844, and UI-14f3 adds focused accessible-name and Enter-commit evidence for that selected block. Other phone-width flows, complete keyboard-only use/focus, contrast, touch-size, screen-reader, and remaining browser-flow checks remain open. The broad `web-test-ui-workspace` attempt timed out before assertions while host load was 30.77/20.63/17.67 with active FFmpeg/gopls work; it was not retried. UI-14c1 selects and edits an existing fixed audio block. UI-14c2 changes only a loaded preset copy, cannot cross processing-pass boundaries, and does not reorder active-rig blocks. UI-14c3a resets only the staged loaded copy; UI-14c3b adds bounded undo/redo for that copy, with at most 12 entries and 4 MiB serialized UTF-8 payload; JavaScript heap overhead and browser control-path CPU are unmeasured. UI-14c4 is limited to visible descriptor-backed continuous/range parameters on the selected active-rig block; native choice controls and legacy/non-descriptor controls do not gain numeric fields. UI-14c5 adds a browser-only Bypass control through the existing effect enable message; the focused local-guitar test sees no silent 128-frame block, while browser control-path CPU and UI memory remain unmeasured. Apply remains separate, and no DSP, callback work, or fixed latency changed. Browser callback percentages and state bytes are project measurements on this browser/host, not vendor DSP percentages or target-device guarantees. SYN-05/PitchEngine gates remain unrun, and no failed request was retried. Android callback capture commit a3c045dec27cbd06455b24c5647240d527a6886c and Linux/JACK capture commit 9880afd84d74311b3ffd3ba28e372b73e6759921 remain published; Android app/device integration, physical JACK/PipeWire and Windows endpoints, full tone-graph restore, human listening, hardware comparison, exact FM9 Mark II Turbo applicability, installed firmware, and sustained target-device timing remain open. UI-14f31 is published and verified on main. The next browser check is keyboard activation and visible focus for the sticky current-rig summary; native screen-reader, physical-device, and quiet-host gates remain unchanged. UI-14f32 keyboard Enter/Space and focus return passed at 390x844 and 1280x900. The next browser gap is a unified chain-first editor workspace; native screen-reader, physical-device, listening, and quiet-host gates remain unchanged."
+    "next_feature": "UI-14f34: review numeric entry for legacy/non-descriptor effect controls in the chain-first browser workspace; add exact-value entry only where bounds, steps, defaults, and live behavior can be verified.",
+    "qualification": "The crosswalk records manufacturer interaction patterns and source/version limits; it does not claim TabletFX already matches any flagship UI or prove installed hardware firmware. UI-14a, UI-14b1–b3, and UI-14c1–c5 have desktop evidence only; UI-14f1/f2 add one selected-effect tablet-width sample at 800x900 and one mobile-emulated sample at 390x844, and UI-14f3 adds focused accessible-name and Enter-commit evidence for that selected block. Other phone-width flows, complete keyboard-only use/focus, contrast, touch-size, screen-reader, and remaining browser-flow checks remain open. The broad `web-test-ui-workspace` attempt timed out before assertions while host load was 30.77/20.63/17.67 with active FFmpeg/gopls work; it was not retried. UI-14c1 selects and edits an existing fixed audio block. UI-14c2 changes only a loaded preset copy, cannot cross processing-pass boundaries, and does not reorder active-rig blocks. UI-14c3a resets only the staged loaded copy; UI-14c3b adds bounded undo/redo for that copy, with at most 12 entries and 4 MiB serialized UTF-8 payload; JavaScript heap overhead and browser control-path CPU are unmeasured. UI-14c4 is limited to visible descriptor-backed continuous/range parameters on the selected active-rig block; native choice controls and legacy/non-descriptor controls do not gain numeric fields. UI-14c5 adds a browser-only Bypass control through the existing effect enable message; the focused local-guitar test sees no silent 128-frame block, while browser control-path CPU and UI memory remain unmeasured. Apply remains separate, and no DSP, callback work, or fixed latency changed. Browser callback percentages and state bytes are project measurements on this browser/host, not vendor DSP percentages or target-device guarantees. SYN-05/PitchEngine gates remain unrun, and no failed request was retried. Android callback capture commit a3c045dec27cbd06455b24c5647240d527a6886c and Linux/JACK capture commit 9880afd84d74311b3ffd3ba28e372b73e6759921 remain published; Android app/device integration, physical JACK/PipeWire and Windows endpoints, full tone-graph restore, human listening, hardware comparison, exact FM9 Mark II Turbo applicability, installed firmware, and sustained target-device timing remain open. UI-14f31 is published and verified on main. The next browser check is keyboard activation and visible focus for the sticky current-rig summary; native screen-reader, physical-device, and quiet-host gates remain unchanged. UI-14f32 keyboard Enter/Space and focus return passed at 390x844 and 1280x900. The next browser gap is a unified chain-first editor workspace; native screen-reader, physical-device, listening, and quiet-host gates remain unchanged. UI-14f33 now docks the selected mapped editor beneath the sticky current-rig chain inside the catalog at 390x844, 800x900, and 1280x900; category/search, keyboard focus return, and local audio continuity pass. The next browser gap is validated numeric entry for legacy/non-descriptor controls. Screen-reader, physical-output, listening, and target-device gates remain unchanged."
   },
   "completed_checkpoints": [
+    {
+      "name": "Flagship browser chain-first current-rig editor workspace — UI-14f33",
+      "date": "2026-12-29",
+      "category": "Browser chain-first editor workspace",
+      "source_revision": {
+        "implementation_commit": "32fa523c256116d17f1ea63d4fe7135f6560abb6",
+        "ui": "Sticky numbered current-rig summary, category/search controls, existing mapped effect editor, saved filter context, and focus-return behavior.",
+        "runtime": "HeadlessChrome 151 at 390x844, 800x900, and 1280x900; local prerecorded stereo Guitar-TECHS DI; browser output muted."
+      },
+      "feature": "Keep a selected current-rig effect and its existing parameter editor in the categorized effect-catalog workspace, preserving filters, focus return, and the current live source and Worklet.",
+      "verification": {
+        "automated": "`make -s web-test-rig-chain-first-review` passes at 390x844, 800x900, and 1280x900. Real Chromium Tab/Shift+Tab/Enter opens the mapped Treble Booster editor, and Enter on Back to rig closes it. The test verifies the editor is within the catalog before the filtered results, the same category/search values and visible chain focus return, and no document/catalog horizontal overflow. The same local source and Worklet remain active and produce 32 finite, non-silent 128-frame stereo blocks after both open and close. A pre-fix run failed because the editor stayed outside the catalog.",
+        "visual_review": "Fresh 390x844, 800x900, and 1280x900 views show the pinned chain, saved filters, visible Back/Replace/Bypass actions, and selected controls without clipped content. Mobile review exposed sticky-chain clipping; the editor now scrolls below the measured navigation and chain height. The catalog heading hides while the editor is docked so the edit view has one clear return action. Every captured PNG, including intermediate review and regression captures, was inspected, marked `-revied`, and removed through exact reviewed-scratch plan/apply; the empty task directory was removed.",
+        "neighboring_regressions": "`make -s web-test-rig-handoff` and `make -s web-test-rig-keyboard-summary-review` pass after the change. `make -s test-docs` verifies 325 source requirements and 358 tracked rows. UI-artifact tests pass 3/3 and reviewed-scratch tests pass 6/6. The review target also runs the existing `web-js-check` prerequisite.",
+        "resources": "No DSP algorithm, processor state, audio callback, buffer, endpoint conversion, or fixed latency changed. Added DSP CPU and processor state are 0% and +0 B; UI CPU and DOM-memory cost were not measured.",
+        "repository_checks": "`git diff --check` passes. Research-state round-trip, queue preservation, JSON, and publication checks are performed by this checkpoint's plan/test/apply/verify targets.",
+        "publication": "Implementation, browser regression, and viewport-review target are published as `32fa523c256116d17f1ea63d4fe7135f6560abb6` on upstream main."
+      },
+      "remaining": [
+        "UI-14f34: review numeric entry for legacy/non-descriptor effect controls in the chain-first browser workspace; add exact-value entry only where bounds, steps, defaults, and live behavior can be verified.",
+        "Native screen-reader announcement and physical keyboard behavior remain unverified.",
+        "Physical output, human listening, and sustained target-device timing remain manual.",
+        "Other browser flows and the documented remaining flagship crosswalk gaps remain open."
+      ],
+      "qualification": "HeadlessChrome output is muted; captured non-silent blocks prove flow continuity, not human listening or physical output. The review does not establish screen-reader, physical-device, or complete flagship UI parity.",
+      "implementation_commit": "32fa523c256116d17f1ea63d4fe7135f6560abb6",
+      "status": "A filtered current-rig Treble Booster item opens its existing parameter editor inside the effect catalog under the sticky numbered chain. Drive & fuzz / treble booster remain in the controls, the category/search state survives open and close, and Enter on Back to rig restores the original editor location and visible focus to the same chain item. At 390x844, 800x900, and 1280x900 the editor actions and controls fit without horizontal overflow. The same local Guitar-TECHS source and Worklet stay active with 32 finite, non-silent 128-frame stereo blocks after open and close."
+    },
     {
       "name": "Flagship browser keyboard access to filtered current-rig summary — UI-14f32",
       "date": "2026-12-29",
@@ -20214,16 +20242,16 @@
     }
   ],
   "previous_checkpoint": {
-    "name": "Flagship browser current-rig selection beside filtered catalog — UI-14f31",
-    "date": "2026-12-29",
-    "category": "Browser/WASM current-rig selection and filtered discovery",
-    "status": "The numbered Current rig summary is selectable beside filtered discovery. Activating an editable item opens its existing control panel while preserving category/search; closing the editor restores focus to the same summary item and keeps the filters. The local Guitar-TECHS source and Worklet remain active with finite non-silent captured stereo frames through enable, bypass, editor open, and return."
-  },
-  "current_checkpoint": {
     "name": "Flagship browser keyboard access to filtered current-rig summary — UI-14f32",
     "date": "2026-12-29",
     "category": "Browser keyboard activation and focus return",
     "status": "At 390x844 and 1280x900, real Chromium Tab/Shift+Tab reaches the filtered current-rig summary item; Enter and Space both open the mapped Treble Booster editor. Closing returns keyboard-visible focus to that same button with a 2 px outline. Category/search remain Drive & fuzz and treble booster. The same local Guitar-TECHS source and Worklet remain active with 32 finite non-silent 128-frame stereo blocks after each action."
+  },
+  "current_checkpoint": {
+    "name": "Flagship browser chain-first current-rig editor workspace — UI-14f33",
+    "date": "2026-12-29",
+    "category": "Browser chain-first editor workspace",
+    "status": "A filtered current-rig Treble Booster item opens its existing parameter editor inside the effect catalog under the sticky numbered chain. Drive & fuzz / treble booster remain in the controls, the category/search state survives open and close, and Enter on Back to rig restores the original editor location and visible focus to the same chain item. At 390x844, 800x900, and 1280x900 the editor actions and controls fit without horizontal overflow. The same local Guitar-TECHS source and Worklet stay active with 32 finite, non-silent 128-frame stereo blocks after open and close."
   },
   "next_research": [
     {
@@ -20528,6 +20556,34 @@
     }
   ],
   "active_goal_checkpoints": [
+    {
+      "name": "Flagship browser chain-first current-rig editor workspace — UI-14f33",
+      "date": "2026-12-29",
+      "category": "Browser chain-first editor workspace",
+      "source_revision": {
+        "implementation_commit": "32fa523c256116d17f1ea63d4fe7135f6560abb6",
+        "ui": "Sticky numbered current-rig summary, category/search controls, existing mapped effect editor, saved filter context, and focus-return behavior.",
+        "runtime": "HeadlessChrome 151 at 390x844, 800x900, and 1280x900; local prerecorded stereo Guitar-TECHS DI; browser output muted."
+      },
+      "feature": "Keep a selected current-rig effect and its existing parameter editor in the categorized effect-catalog workspace, preserving filters, focus return, and the current live source and Worklet.",
+      "verification": {
+        "automated": "`make -s web-test-rig-chain-first-review` passes at 390x844, 800x900, and 1280x900. Real Chromium Tab/Shift+Tab/Enter opens the mapped Treble Booster editor, and Enter on Back to rig closes it. The test verifies the editor is within the catalog before the filtered results, the same category/search values and visible chain focus return, and no document/catalog horizontal overflow. The same local source and Worklet remain active and produce 32 finite, non-silent 128-frame stereo blocks after both open and close. A pre-fix run failed because the editor stayed outside the catalog.",
+        "visual_review": "Fresh 390x844, 800x900, and 1280x900 views show the pinned chain, saved filters, visible Back/Replace/Bypass actions, and selected controls without clipped content. Mobile review exposed sticky-chain clipping; the editor now scrolls below the measured navigation and chain height. The catalog heading hides while the editor is docked so the edit view has one clear return action. Every captured PNG, including intermediate review and regression captures, was inspected, marked `-revied`, and removed through exact reviewed-scratch plan/apply; the empty task directory was removed.",
+        "neighboring_regressions": "`make -s web-test-rig-handoff` and `make -s web-test-rig-keyboard-summary-review` pass after the change. `make -s test-docs` verifies 325 source requirements and 358 tracked rows. UI-artifact tests pass 3/3 and reviewed-scratch tests pass 6/6. The review target also runs the existing `web-js-check` prerequisite.",
+        "resources": "No DSP algorithm, processor state, audio callback, buffer, endpoint conversion, or fixed latency changed. Added DSP CPU and processor state are 0% and +0 B; UI CPU and DOM-memory cost were not measured.",
+        "repository_checks": "`git diff --check` passes. Research-state round-trip, queue preservation, JSON, and publication checks are performed by this checkpoint's plan/test/apply/verify targets.",
+        "publication": "Implementation, browser regression, and viewport-review target are published as `32fa523c256116d17f1ea63d4fe7135f6560abb6` on upstream main."
+      },
+      "remaining": [
+        "UI-14f34: review numeric entry for legacy/non-descriptor effect controls in the chain-first browser workspace; add exact-value entry only where bounds, steps, defaults, and live behavior can be verified.",
+        "Native screen-reader announcement and physical keyboard behavior remain unverified.",
+        "Physical output, human listening, and sustained target-device timing remain manual.",
+        "Other browser flows and the documented remaining flagship crosswalk gaps remain open."
+      ],
+      "qualification": "HeadlessChrome output is muted; captured non-silent blocks prove flow continuity, not human listening or physical output. The review does not establish screen-reader, physical-device, or complete flagship UI parity.",
+      "implementation_commit": "32fa523c256116d17f1ea63d4fe7135f6560abb6",
+      "status": "A filtered current-rig Treble Booster item opens its existing parameter editor inside the effect catalog under the sticky numbered chain. Drive & fuzz / treble booster remain in the controls, the category/search state survives open and close, and Enter on Back to rig restores the original editor location and visible focus to the same chain item. At 390x844, 800x900, and 1280x900 the editor actions and controls fit without horizontal overflow. The same local Guitar-TECHS source and Worklet stay active with 32 finite, non-silent 128-frame stereo blocks after open and close."
+    },
     {
       "name": "Flagship browser keyboard access to filtered current-rig summary — UI-14f32",
       "date": "2026-12-29",
