@@ -426,6 +426,19 @@ apply-ui14f61-source-controls-accessibility-checkpoint:
 verify-ui14f61-source-controls-accessibility-checkpoint:
 	$(PYTHON) scripts/record_ui14f61_source_controls_accessibility_checkpoint.py verify
 
+.PHONY: plan-ui14f62-tablet-scene-library-checkpoint test-ui14f62-tablet-scene-library-checkpoint apply-ui14f62-tablet-scene-library-checkpoint verify-ui14f62-tablet-scene-library-checkpoint
+plan-ui14f62-tablet-scene-library-checkpoint:
+	$(PYTHON) scripts/record_ui14f62_tablet_scene_library_checkpoint.py plan
+
+test-ui14f62-tablet-scene-library-checkpoint:
+	$(PYTHON) scripts/record_ui14f62_tablet_scene_library_checkpoint.py test
+
+apply-ui14f62-tablet-scene-library-checkpoint:
+	$(PYTHON) scripts/record_ui14f62_tablet_scene_library_checkpoint.py apply
+
+verify-ui14f62-tablet-scene-library-checkpoint:
+	$(PYTHON) scripts/record_ui14f62_tablet_scene_library_checkpoint.py verify
+
 .PHONY: plan-prime-drum-mute-checkpoint apply-prime-drum-mute-checkpoint verify-prime-drum-mute-checkpoint test-prime-drum-mute-checkpoint
 plan-prime-drum-mute-checkpoint:
 	$(PYTHON) scripts/record_prime_drum_mute_checkpoint.py plan
