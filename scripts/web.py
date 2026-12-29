@@ -1363,6 +1363,15 @@ def run_chrome_page(chrome: str, profile: Path, url: str,
                         "rig-chain-first-tab-back": ("Tab", "Tab", 9),
                         "rig-chain-first-enter": ("Enter", "Enter", 13),
                         "rig-chain-first-back-enter": ("Enter", "Enter", 13),
+                        "rig-legacy-editor-tab-away": ("Tab", "Tab", 9),
+                        "rig-legacy-editor-tab-back": ("Tab", "Tab", 9),
+                        "rig-legacy-editor-open-enter": ("Enter", "Enter", 13),
+                        "rig-legacy-bpm-tab": ("Tab", "Tab", 9),
+                        "rig-legacy-bpm-tab-next": ("Tab", "Tab", 9),
+                        "rig-legacy-bpm-shift-tab": ("Tab", "Tab", 9),
+                        "rig-legacy-note-tab-next": ("Tab", "Tab", 9),
+                        "rig-legacy-note-shift-tab": ("Tab", "Tab", 9),
+                        "rig-legacy-editor-back-enter": ("Enter", "Enter", 13),
                         "rig-keyboard-cutoff-right": ("ArrowRight", "ArrowRight", 39),
                         "rig-keyboard-bypass-tab": ("Tab", "Tab", 9),
                         "rig-keyboard-bypass-enter": ("Enter", "Enter", 13),
@@ -1465,6 +1474,24 @@ def run_chrome_page(chrome: str, profile: Path, url: str,
                         })
                         command_id += 1
                         sent_keyboard_statuses.add(status)
+                    if (drive_keyboard_waits and status in {
+                            "rig-legacy-bpm-type", "rig-legacy-note-type",
+                    } and status not in sent_keyboard_statuses):
+                        for event_type in ("keyDown", "keyUp"):
+                            cdp_call(sock, stream, command_id, "Input.dispatchKeyEvent", {
+                                "type": event_type,
+                                "key": "a",
+                                "code": "KeyA",
+                                "windowsVirtualKeyCode": 65,
+                                "nativeVirtualKeyCode": 65,
+                                "modifiers": 2,
+                            })
+                            command_id += 1
+                        cdp_call(sock, stream, command_id, "Input.insertText", {
+                            "text": "135" if status == "rig-legacy-bpm-type" else "10",
+                        })
+                        command_id += 1
+                        sent_keyboard_statuses.add(status)
                     keyboard_steps = 0
                     if status == "rig-keyboard-drive-down":
                         keyboard_steps = 6
@@ -1477,6 +1504,9 @@ def run_chrome_page(chrome: str, profile: Path, url: str,
                         key, code, virtual_key = "ArrowDown", "ArrowDown", 40
                     elif status == "scene-save-editor-summary-tab":
                         keyboard_steps = 4
+                        key, code, virtual_key = "Tab", "Tab", 9
+                    elif status == "rig-legacy-note-tab-six":
+                        keyboard_steps = 6
                         key, code, virtual_key = "Tab", "Tab", 9
                     elif (isinstance(status, str) and
                           status.startswith("rig-keyboard-target-") and
@@ -1497,6 +1527,9 @@ def run_chrome_page(chrome: str, profile: Path, url: str,
                             "rig-keyboard-back-shift-5",
                             "rig-keyboard-summary-tab-back",
                             "rig-chain-first-tab-back",
+                            "rig-legacy-editor-tab-back",
+                            "rig-legacy-bpm-shift-tab",
+                            "rig-legacy-note-shift-tab",
                             "scene-keyboard-stop-shift-tab",
                         }
                         control = status in {
@@ -1672,6 +1705,8 @@ def run_chrome_page(chrome: str, profile: Path, url: str,
                             "(()=>{const target=document.querySelector(" +
                             json.dumps(review_selector) +
                             ");if(!target)return false;"
+                            "if(target.matches('input[type=\"number\"]')){"
+                            "target.scrollIntoView({block:'center'});return true;}"
                             "const root=document.documentElement;"
                             "const previousScrollBehavior=root.style.scrollBehavior;"
                             "root.style.scrollBehavior='auto';"
@@ -3699,6 +3734,52 @@ def switch_browser_test(mode: str, review_output: Path | None = None,
             "return !panel.hidden&&name.textContent==='Rig order'})()"
         )
 
+    keyboard_review = os.environ.get("RIG_LEGACY_NUMERIC_KEYBOARD_REVIEW") == "1"
+    if keyboard_review and review_output is not None and mode == "rig-studio-delay":
+        review_prepare_expression = (
+            "(()=>{const category=document.querySelector('#effect-category-filter');"
+            "const search=document.querySelector('#effect-search');"
+            "const box=document.querySelector('.effect-row input[data-effect=\"123\"]');"
+            "if(!category||!search||!box)return false;category.value='delay';"
+            "category.dispatchEvent(new Event('change',{bubbles:true}));"
+            "search.value='studio pan delay';search.dispatchEvent(new Event('input',{bubbles:true}));"
+            "if(!box.checked)box.click();"
+            "const edit=document.querySelector('#catalog-rig-chain [data-catalog-rig-edit=\"123\"]');"
+            "if(!edit)return false;edit.click();"
+            "const sync=document.querySelector('#studio-pan-delay-tempo-sync');"
+            "if(sync&&!sync.checked)sync.click();"
+            "const field=document.querySelector('#studio-pan-delay-tempo-bpm');"
+            "if(!field)return false;field.value='135';"
+            "field.dispatchEvent(new Event('input',{bubbles:true}));"
+            "field.dispatchEvent(new Event('change',{bubbles:true}));field.focus();"
+            "field.scrollIntoView({block:'center'});"
+            "return field.value==='135'&&document.activeElement===field&&"
+            "category.value==='delay'&&search.value==='studio pan delay'})()"
+        )
+    elif keyboard_review and review_output is not None and mode == "rig-diatonic":
+        review_prepare_expression = (
+            "(()=>{const category=document.querySelector('#effect-category-filter');"
+            "const search=document.querySelector('#effect-search');"
+            "const box=document.querySelector('.effect-row input[data-effect=\"50\"]');"
+            "if(!category||!search||!box)return false;category.value='pitch';"
+            "category.dispatchEvent(new Event('change',{bubbles:true}));"
+            "search.value='diatonic harmonizer';search.dispatchEvent(new Event('input',{bubbles:true}));"
+            "if(!box.checked)box.click();"
+            "const edit=document.querySelector('#catalog-rig-chain [data-catalog-rig-edit=\"50\"]');"
+            "if(!edit)return false;edit.click();"
+            "const scale=document.querySelector('#diatonic-harmonizer-scale');"
+            "if(!scale)return false;scale.value='13';"
+            "scale.dispatchEvent(new Event('change',{bubbles:true}));"
+            "const page=document.querySelector('#rig-editor [aria-controls=\"diatonic-notes\"]');"
+            "if(!page)return false;page.click();"
+            "const field=document.querySelector('#diatonic-harmonizer-custom-note-6');"
+            "if(!field)return false;field.value='10';"
+            "field.dispatchEvent(new Event('change',{bubbles:true}));field.focus();"
+            "field.scrollIntoView({block:'center'});"
+            "return field.value==='10'&&document.activeElement===field&&"
+            "category.value==='pitch'&&search.value==='diatonic harmonizer'})()"
+        )
+
     LocalWebHandler.request_paths = []
     server = ThreadingHTTPServer(("127.0.0.1", 0), LocalWebHandler)
     server.daemon_threads = True
@@ -3712,6 +3793,10 @@ def switch_browser_test(mode: str, review_output: Path | None = None,
                 url += "&slotReview=1"
             if mode == "rig-saved" and os.environ.get("PRESET_LIBRARY_KEYBOARD_REVIEW") == "1":
                 url += "&keyboard=1"
+            if keyboard_review and mode in {"rig-studio-delay", "rig-diatonic"}:
+                url += "&legacyNumericKeyboard=" + (
+                    "studio" if mode == "rig-studio-delay" else "diatonic"
+                )
             if mode == "rig-export" and os.environ.get("PRESET_SHARE_IMPORT_REVIEW") == "1":
                 phase = os.environ.get("PRESET_SHARE_IMPORT_PHASE", "applied")
                 if phase not in {"loaded", "applied", "keyboard"}:
@@ -3762,6 +3847,7 @@ def switch_browser_test(mode: str, review_output: Path | None = None,
                         os.environ.get("RIG_KEYBOARD_SUMMARY_REVIEW") == "1") or
                     (mode == "rig-handoff" and
                         os.environ.get("RIG_CHAIN_FIRST_REVIEW") == "1")
+                    or (keyboard_review and mode in {"rig-studio-delay", "rig-diatonic"})
                 ),
                 review_output=review_output,
                 review_width=review_width,

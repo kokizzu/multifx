@@ -95352,8 +95352,164 @@ async function runArpRigReview() {
   }
 }
 
+async function runLegacyNumericKeyboardReview(effect) {
+  testResult.hidden = false;
+  testResult.dataset.status = "running";
+  let playbackStarted = false;
+  try {
+    await processorReady;
+    const studio = effect === "studio";
+    if (!studio && effect !== "diatonic") throw new Error("Unknown legacy numeric keyboard fixture.");
+    const id = studio ? 123 : 50;
+    const category = studio ? "delay" : "pitch";
+    const search = studio ? "studio pan delay" : "diatonic harmonizer";
+    const box = effectsList.querySelector(`input[data-effect="${id}"]`);
+    const chain = document.getElementById("catalog-rig-chain");
+    const catalog = document.querySelector(".effect-catalog-panel");
+    const editorHome = rigEditor.parentElement;
+    if (!box || !chain || !catalog || !editorHome) throw new Error("Legacy numeric keyboard fixture is incomplete.");
+    effectCategoryFilter.value = category;
+    effectCategoryFilter.dispatchEvent(new Event("change", { bubbles: true }));
+    effectSearch.value = search;
+    effectSearch.dispatchEvent(new Event("input", { bubbles: true }));
+    if (!box.checked) box.click();
+    const edit = chain.querySelector(`[data-catalog-rig-edit="${id}"]`);
+    if (!edit) throw new Error("The selected legacy effect is missing from the current-rig chain.");
+
+    const waitForKeyboard = async (status, predicate, message) => {
+      testResult.dataset.status = status;
+      const deadline = performance.now() + 3000;
+      while (!predicate() && performance.now() < deadline) {
+        await new Promise(resolve => setTimeout(resolve, 10));
+      }
+      if (!predicate()) throw new Error(message);
+    };
+    const assertFocus = (element, label) => {
+      const style = getComputedStyle(element);
+      const rect = element.getBoundingClientRect();
+      if (document.activeElement !== element || !element.matches(":focus-visible") ||
+          rect.top < 0 || rect.left < 0 || rect.bottom > innerHeight || rect.right > innerWidth ||
+          style.outlineStyle === "none" || Number.parseFloat(style.outlineWidth) < 2) {
+        throw new Error(`${label} did not retain visible keyboard focus inside the viewport.`);
+      }
+    };
+    edit.focus({ preventScroll: true });
+    await waitForKeyboard("rig-legacy-editor-tab-away", () => document.activeElement !== edit,
+      "Tab did not leave the current-rig edit button.");
+    await waitForKeyboard("rig-legacy-editor-tab-back", () => document.activeElement === edit &&
+      edit.matches(":focus-visible"), "Shift+Tab did not return to the current-rig edit button.");
+    await waitForKeyboard("rig-legacy-editor-open-enter", () => !rigEditor.hidden &&
+      activeRigSelectedEffectIndex === id, "Enter did not open the current-rig editor.");
+    if (!catalog.contains(rigEditor) || effectCategoryFilter.value !== category ||
+        effectSearch.value !== search) throw new Error("Opening the editor lost its filtered catalog context.");
+
+    const review = await startRigAudioReview();
+    playbackStarted = review.live;
+    if (!review.live || !review.source || !review.node ||
+        audioStatus.textContent.trim() !== "Playing processed chain") {
+      throw new Error("The local Guitar-TECHS playback fixture did not start.");
+    }
+    const verifyPlayback = async label => {
+      await waitForBrowserSmokeCaptureReset(review.counts, false);
+      await waitForCapture(review.counts, 8192);
+      if (activeSource !== review.source || workletNode !== review.node ||
+          audioStatus.textContent.trim() !== "Playing processed chain") {
+        throw new Error(`${label} restarted or stopped local guitar playback.`);
+      }
+      for (let start = 0; start < 8192; start += 256) {
+        let energy = 0;
+        for (let index = start; index < start + 256; index += 1) {
+          const sample = review.samples[index];
+          if (!Number.isFinite(sample)) throw new Error(`${label} produced invalid audio.`);
+          energy += sample * sample;
+        }
+        if (!(energy > 0)) throw new Error(`${label} produced a silent 128-frame stereo block.`);
+      }
+    };
+
+    let field;
+    let expectedValue;
+    if (studio) {
+      if (!studioPanDelayTempoSync.checked) studioPanDelayTempoSync.click();
+      field = studioPanDelayTempoBpm;
+      expectedValue = "135";
+      studioPanDelayTempoSync.focus({ preventScroll: true });
+      await waitForKeyboard("rig-legacy-bpm-tab", () => document.activeElement === field,
+        "Tab did not focus the native Studio Pan Delay BPM field.");
+      assertFocus(field, "Studio Pan Delay BPM field");
+    } else {
+      diatonicHarmonizerControls[3].value = "13";
+      diatonicHarmonizerControls[3].dispatchEvent(new Event("change", { bubbles: true }));
+      const notesPage = rigEditor.querySelector('[aria-controls="diatonic-notes"]');
+      if (!notesPage || diatonicCustomScaleGroup.hidden) throw new Error("Custom scale notes are unavailable.");
+      notesPage.click();
+      field = diatonicCustomScaleNotes[5];
+      expectedValue = "10";
+      diatonicCustomScaleCount.focus({ preventScroll: true });
+      await waitForKeyboard("rig-legacy-note-tab-six", () => document.activeElement === field,
+        "Tab did not reach the sixth custom-scale note field.");
+      assertFocus(field, "Diatonic custom-scale note six");
+    }
+
+    let committed = false;
+    field.addEventListener("change", () => { committed = true; }, { once: true });
+    await waitForKeyboard(studio ? "rig-legacy-bpm-type" : "rig-legacy-note-type", () => {
+      if (field.value !== expectedValue) return false;
+      return studio
+        ? Number(delayBpm.value) === 135 && Number(DEFAULT_PARAMETERS.studioPanDelay[9]) === 135
+        : true;
+    }, "Keyboard text did not update the native numeric field and its live parameter state.");
+
+    const nextFocus = studio ? studioPanDelayTapDivision : diatonicCustomScaleNotes[6];
+    await waitForKeyboard(studio ? "rig-legacy-bpm-tab-next" : "rig-legacy-note-tab-next",
+      () => committed && document.activeElement === nextFocus && (studio ||
+        (DEFAULT_PARAMETERS.diatonicHarmonizerCustomScale[6] === 10 &&
+          DEFAULT_PARAMETERS.diatonicHarmonizerCustomScale[7] === 11)),
+      "Tab did not commit the typed value and move to the next numeric-editor control.");
+    assertFocus(nextFocus, "Next legacy numeric control");
+    await waitForKeyboard(studio ? "rig-legacy-bpm-shift-tab" : "rig-legacy-note-shift-tab",
+      () => document.activeElement === field, "Shift+Tab did not return to the edited number field.");
+    assertFocus(field, "Edited legacy numeric control");
+    await verifyPlayback("Legacy numeric keyboard edit");
+
+    const close = document.getElementById("rig-editor-close");
+    close.focus({ preventScroll: true });
+    await waitForKeyboard("rig-legacy-editor-back-enter", () => activeRigSelectedEffectIndex === null &&
+      rigEditor.parentElement === editorHome, "Enter did not close the editor and restore its original location.");
+    const returned = chain.querySelector(`[data-catalog-rig-edit="${id}"]`);
+    if (!returned || document.activeElement !== returned || !returned.matches(":focus-visible") ||
+        effectCategoryFilter.value !== category || effectSearch.value !== search ||
+        rigEditor.parentElement !== editorHome || catalog.classList.contains("has-docked-rig-editor") ||
+        document.documentElement.scrollWidth > innerWidth + 1) {
+      throw new Error("Closing the editor lost chain focus, filters, or responsive layout.");
+    }
+    await verifyPlayback("Legacy numeric editor close");
+    testResult.textContent = JSON.stringify({
+      effect: studio ? "Studio Pan Delay" : "Diatonic Harmonizer",
+      keyboard: studio
+        ? "Tab to BPM → Ctrl+A/type 135 → Tab commit → Shift+Tab → Enter Back to rig"
+        : "Tab six times to note 6 → Ctrl+A/type 10 → Tab commit → Shift+Tab → Enter Back to rig",
+      parameter: expectedValue,
+      filter: `${category} / ${search} retained`,
+      focus: "edited value remains keyboard visible; Enter returns focus to the same chain item",
+      localAudio: "same Guitar-TECHS source and Worklet; finite, non-silent 128-frame blocks after edit and close",
+      viewport: `${innerWidth}x${innerHeight}`,
+    });
+    testResult.dataset.status = "passed";
+  } catch (error) {
+    testResult.dataset.status = "failed";
+    testResult.textContent = error instanceof Error ? error.message : String(error);
+  } finally {
+    if (playbackStarted) await stopBrowserSmokePlaybackAndWait().catch(() => {});
+  }
+}
+
 async function runDiatonicRigReview() {
   testResult.hidden = false;
+  if (new URLSearchParams(location.search).get("legacyNumericKeyboard") === "diatonic") {
+    await runLegacyNumericKeyboardReview("diatonic");
+    return;
+  }
   try {
     await processorReady;
     const box = effectsList.querySelector('input[data-effect="50"]');
@@ -98947,6 +99103,10 @@ async function runTextureRigReview() {
 
 async function runStudioDelayRigReview() {
   testResult.hidden = false;
+  if (new URLSearchParams(location.search).get("legacyNumericKeyboard") === "studio") {
+    await runLegacyNumericKeyboardReview("studio");
+    return;
+  }
   try {
     const box = effectsList.querySelector('[data-category="delay"] input[data-effect="123"]');
     const controls = studioPanDelayControls;

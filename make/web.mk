@@ -783,6 +783,16 @@ web-test-rig-legacy-numeric-review: web-js-check
 	$(PYTHON) scripts/web.py --capture-test-review --review-output "$(RIG_LEGACY_NUMERIC_REVIEW_OUTPUT_DIR)/diatonic-custom-notes-800x900.png" --review-width 800 --review-height 900 --review-mobile false --review-selector "#rig-editor" test-rig-diatonic
 	$(PYTHON) scripts/web.py --capture-test-review --review-output "$(RIG_LEGACY_NUMERIC_REVIEW_OUTPUT_DIR)/diatonic-custom-notes-1280x900.png" --review-width 1280 --review-height 900 --review-mobile false --review-selector "#rig-editor" test-rig-diatonic
 
+# Review real keyboard entry, commit, and focus return for existing numeric controls.
+RIG_LEGACY_NUMERIC_KEYBOARD_REVIEW_OUTPUT_DIR ?= /tmp/multifx-ui14f35-review
+.PHONY: web-test-rig-legacy-numeric-keyboard-review
+web-test-rig-legacy-numeric-keyboard-review: web-js-check
+	mkdir -p "$(RIG_LEGACY_NUMERIC_KEYBOARD_REVIEW_OUTPUT_DIR)"
+	RIG_LEGACY_NUMERIC_KEYBOARD_REVIEW=1 $(PYTHON) scripts/web.py --capture-test-review --review-output "$(RIG_LEGACY_NUMERIC_KEYBOARD_REVIEW_OUTPUT_DIR)/studio-delay-390x844.png" --review-width 390 --review-height 844 --review-mobile true --review-selector "#studio-pan-delay-tempo-bpm" test-rig-studio-delay
+	RIG_LEGACY_NUMERIC_KEYBOARD_REVIEW=1 $(PYTHON) scripts/web.py --capture-test-review --review-output "$(RIG_LEGACY_NUMERIC_KEYBOARD_REVIEW_OUTPUT_DIR)/studio-delay-1280x900.png" --review-width 1280 --review-height 900 --review-mobile false --review-selector "#studio-pan-delay-tempo-bpm" test-rig-studio-delay
+	RIG_LEGACY_NUMERIC_KEYBOARD_REVIEW=1 $(PYTHON) scripts/web.py --capture-test-review --review-output "$(RIG_LEGACY_NUMERIC_KEYBOARD_REVIEW_OUTPUT_DIR)/diatonic-390x844.png" --review-width 390 --review-height 844 --review-mobile true --review-selector "#diatonic-harmonizer-custom-note-6" test-rig-diatonic
+	RIG_LEGACY_NUMERIC_KEYBOARD_REVIEW=1 $(PYTHON) scripts/web.py --capture-test-review --review-output "$(RIG_LEGACY_NUMERIC_KEYBOARD_REVIEW_OUTPUT_DIR)/diatonic-1280x900.png" --review-width 1280 --review-height 900 --review-mobile false --review-selector "#diatonic-harmonizer-custom-note-6" test-rig-diatonic
+
 .PHONY: web-test-rig-swell
 web-test-rig-swell: web-js-check
 	$(PYTHON) scripts/web.py test-rig-swell
