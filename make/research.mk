@@ -247,6 +247,20 @@ apply-ui14f48-local-source-output-play-checkpoint:
 verify-ui14f48-local-source-output-play-checkpoint:
 	$(PYTHON) scripts/record_ui14f48_local_source_output_play_checkpoint.py verify
 
+# Compact effect discovery/category/search and mapped-editor crosswalk/research closeout.
+.PHONY: plan-ui14f49-compact-discovery-checkpoint test-ui14f49-compact-discovery-checkpoint apply-ui14f49-compact-discovery-checkpoint verify-ui14f49-compact-discovery-checkpoint
+plan-ui14f49-compact-discovery-checkpoint:
+	$(PYTHON) scripts/record_ui14f49_compact_discovery_checkpoint.py plan
+
+test-ui14f49-compact-discovery-checkpoint:
+	$(PYTHON) scripts/record_ui14f49_compact_discovery_checkpoint.py test
+
+apply-ui14f49-compact-discovery-checkpoint:
+	$(PYTHON) scripts/record_ui14f49_compact_discovery_checkpoint.py apply
+
+verify-ui14f49-compact-discovery-checkpoint:
+	$(PYTHON) scripts/record_ui14f49_compact_discovery_checkpoint.py verify
+
 .PHONY: plan-prime-drum-mute-checkpoint apply-prime-drum-mute-checkpoint verify-prime-drum-mute-checkpoint test-prime-drum-mute-checkpoint
 plan-prime-drum-mute-checkpoint:
 	$(PYTHON) scripts/record_prime_drum_mute_checkpoint.py plan
