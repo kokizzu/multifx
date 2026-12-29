@@ -727,6 +727,13 @@ web-test-rig-handoff: web-js-check
 web-test-rig-handoff-review: web-js-check
 	$(PYTHON) scripts/web.py --capture-test-review --review-output "$(UI_REVIEW_OUTPUT)" --review-width "$(UI_REVIEW_WIDTH)" --review-height "$(UI_REVIEW_HEIGHT)" --review-mobile "$(UI_REVIEW_MOBILE)" --review-selector "$(UI_REVIEW_SELECTOR)" test-rig-handoff
 
+# Review phone-width keyboard navigation from effect discovery into a live-rig editor.
+RIG_KEYBOARD_REVIEW_OUTPUT_DIR ?= /tmp/multifx-rig-keyboard-mobile-review
+.PHONY: web-test-rig-keyboard-edit-mobile-review
+web-test-rig-keyboard-edit-mobile-review: web-js-check
+	mkdir -p "$(RIG_KEYBOARD_REVIEW_OUTPUT_DIR)"
+	RIG_KEYBOARD_EDIT_REVIEW=1 $(PYTHON) scripts/web.py --capture-test-review --review-output "$(RIG_KEYBOARD_REVIEW_OUTPUT_DIR)/rig-keyboard-edit-390x844.png" --review-width 390 --review-height 844 --review-mobile true --review-selector "#rig-editor" test-rig-handoff
+
 .PHONY: web-test-rig-inline
 web-test-rig-inline: web-js-check
 	$(PYTHON) scripts/web.py test-rig-inline

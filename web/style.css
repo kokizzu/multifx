@@ -485,6 +485,8 @@ h2 { margin-bottom: 0; font-size: 1.12rem; letter-spacing: -0.02em; }
 .effect-scene-file-controls .button { min-width: 110px; }
 .catalog-jump, .catalog-back { display: flex; align-items: center; gap: 8px; min-height: 44px; color: #8fe2cb; font-size: .84rem; }
 .catalog-back { flex: none; }
+.catalog-jump:focus-visible, .catalog-back:focus-visible { border-radius: 6px; outline: 2px solid #6ad7bd; outline-offset: 3px; }
+.catalog-filters :is(input, .button):focus-visible { outline: 2px solid #6ad7bd; outline-offset: 2px; }
 .rig-shortcuts .effect-count { align-self: center; }
 .effect-catalog-panel .effect-row:focus-within { outline: 2px solid #6ad7bd; outline-offset: 2px; }
 .effect-catalog-panel input::placeholder { color: #9bacbf; }
@@ -626,6 +628,7 @@ h2 { margin-bottom: 0; font-size: 1.12rem; letter-spacing: -0.02em; }
 #rig-editor .mix-control.has-exact-value input[type="range"] { margin-inline: 0; width: 100%; }
 #rig-editor .help-text { color: #b3c4d6; line-height: 1.5; font-size: .82rem; margin-top: 12px; }
 #rig-editor .mix-control :is(input[type="range"], select, .effect-exact-value) { min-width: 0; max-width: 100%; min-height: 44px; }
+#rig-editor :is(input, select, button, textarea):focus-visible { outline: 2px solid #6ad7bd; outline-offset: 3px; }
 .rig-change-tool { display: grid; gap: 10px; margin-top: 12px; padding-top: 12px; border-top: 1px solid #293442; }
 .rig-change-tool h4 { scroll-margin-top: 88px; margin: 0; color: #dce5ef; font-size: 0.78rem; }
 .rig-change-tool p { margin: 5px 0 0; color: #92a0b2; font-size: 0.7rem; line-height: 1.45; }

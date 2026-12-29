@@ -1299,6 +1299,24 @@ def run_chrome_page(chrome: str, profile: Path, url: str,
                         "waiting-share-import-enter": ("Enter", "Enter", 13),
                         "waiting-share-apply-tab": ("Tab", "Tab", 9),
                         "waiting-share-apply-enter": ("Enter", "Enter", 13),
+                        "rig-keyboard-browse-enter": ("Enter", "Enter", 13),
+                        "rig-keyboard-back-tab": ("Tab", "Tab", 9),
+                        "rig-keyboard-category-tab": ("Tab", "Tab", 9),
+                        "rig-keyboard-drive-enter": ("Enter", "Enter", 13),
+                        "rig-keyboard-search-tab": ("Tab", "Tab", 9),
+                        "rig-keyboard-search-enter": ("Enter", "Enter", 13),
+                        "rig-keyboard-enable-space": (" ", "Space", 32),
+                        "rig-keyboard-back-shift-1": ("Tab", "Tab", 9),
+                        "rig-keyboard-back-shift-2": ("Tab", "Tab", 9),
+                        "rig-keyboard-back-shift-3": ("Tab", "Tab", 9),
+                        "rig-keyboard-back-shift-4": ("Tab", "Tab", 9),
+                        "rig-keyboard-back-shift-5": ("Tab", "Tab", 9),
+                        "rig-keyboard-back-enter": ("Enter", "Enter", 13),
+                        "rig-keyboard-active-nav-tab": ("Tab", "Tab", 9),
+                        "rig-keyboard-scenes-tab": ("Tab", "Tab", 9),
+                        "rig-keyboard-first-active-effect-tab": ("Tab", "Tab", 9),
+                        "rig-keyboard-open-enter": ("Enter", "Enter", 13),
+                        "rig-keyboard-cutoff-right": ("ArrowRight", "ArrowRight", 39),
                         "waiting-for-tab": ("Tab", "Tab", 9),
                         "waiting-for-escape": ("Escape", "Escape", 27),
                         "rig-home": ("Home", "Home", 36),
@@ -1327,19 +1345,49 @@ def run_chrome_page(chrome: str, profile: Path, url: str,
                             status == file_input_steps[file_input_index][0]):
                         select_file(file_input_steps[file_input_index][1])
                         file_input_index += 1
-                    if (drive_keyboard_waits and status in keyboard
-                            and status not in sent_keyboard_statuses):
+                    if (drive_keyboard_waits and status == "rig-keyboard-search-text" and
+                            status not in sent_keyboard_statuses):
+                        cdp_call(sock, stream, command_id, "Input.insertText", {
+                            "text": "treble booster",
+                        })
+                        command_id += 1
+                        sent_keyboard_statuses.add(status)
+                    keyboard_steps = 0
+                    if status == "rig-keyboard-drive-down":
+                        keyboard_steps = 6
+                        key, code, virtual_key = "ArrowDown", "ArrowDown", 40
+                    elif (isinstance(status, str) and
+                          status.startswith("rig-keyboard-target-") and
+                          status.removeprefix("rig-keyboard-target-").isdecimal()):
+                        keyboard_steps = int(status.removeprefix("rig-keyboard-target-"))
+                        key, code, virtual_key = "ArrowRight", "ArrowRight", 39
+                    if (drive_keyboard_waits and status in keyboard and
+                            status not in sent_keyboard_statuses):
                         key, code, virtual_key = keyboard[status]
-                        for event_type in ("keyDown", "keyUp"):
-                            cdp_call(sock, stream, command_id, "Input.dispatchKeyEvent", {
-                                "type": event_type,
-                                "key": key,
-                                "code": code,
-                                "text": "\r" if key == "Enter" and event_type == "keyDown" else "",
-                                "windowsVirtualKeyCode": virtual_key,
-                                "nativeVirtualKeyCode": virtual_key,
-                            })
-                            command_id += 1
+                        keyboard_steps = 1
+                    if (drive_keyboard_waits and keyboard_steps and
+                            status not in sent_keyboard_statuses):
+                        shifted = status in {
+                            "rig-keyboard-back-shift-1",
+                            "rig-keyboard-back-shift-2",
+                            "rig-keyboard-back-shift-3",
+                            "rig-keyboard-back-shift-4",
+                            "rig-keyboard-back-shift-5",
+                        }
+                        for _ in range(keyboard_steps):
+                            for event_type in ("keyDown", "keyUp"):
+                                parameters = {
+                                    "type": event_type,
+                                    "key": key,
+                                    "code": code,
+                                    "text": "\r" if key == "Enter" and event_type == "keyDown" else "",
+                                    "windowsVirtualKeyCode": virtual_key,
+                                    "nativeVirtualKeyCode": virtual_key,
+                                }
+                                if shifted:
+                                    parameters["modifiers"] = 8
+                                cdp_call(sock, stream, command_id, "Input.dispatchKeyEvent", parameters)
+                                command_id += 1
                         sent_keyboard_statuses.add(status)
                     if result.get("status") in ("passed", "failed"):
                         break
@@ -3411,6 +3459,8 @@ def switch_browser_test(mode: str, review_output: Path | None = None,
                 url += f"&importReview=1&phase={phase}"
             if mode == "rig-export" and os.environ.get("PRESET_SHARE_KEYBOARD_EXPORT_REVIEW") == "1":
                 url += "&keyboardExport=1"
+            if mode == "rig-handoff" and os.environ.get("RIG_KEYBOARD_EDIT_REVIEW") == "1":
+                url += "&keyboardEdit=1"
             if mode == "rig-monosynth":
                 voice = os.environ.get("SYNTH_VOICE", "fm-keys")
                 choices = {
@@ -3433,7 +3483,9 @@ def switch_browser_test(mode: str, review_output: Path | None = None,
                     (mode == "rig-export" and
                      os.environ.get("PRESET_SHARE_KEYBOARD_REVIEW") == "1") or
                     (mode == "rig-export" and
-                     os.environ.get("PRESET_SHARE_KEYBOARD_EXPORT_REVIEW") == "1")
+                     os.environ.get("PRESET_SHARE_KEYBOARD_EXPORT_REVIEW") == "1") or
+                    (mode == "rig-handoff" and
+                        os.environ.get("RIG_KEYBOARD_EDIT_REVIEW") == "1")
                 ),
                 review_output=review_output,
                 review_width=review_width,

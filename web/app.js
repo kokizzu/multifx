@@ -97753,6 +97753,226 @@ async function runCatalogHandoffReview() {
   }
 }
 
+async function runCatalogKeyboardEditReview() {
+  testResult.hidden = false;
+  let playbackStarted = false;
+  try {
+    await processorReady;
+    const jump = document.querySelector(".catalog-jump");
+    const catalogTitle = document.getElementById("effect-catalog-title");
+    const back = document.querySelector(".catalog-back");
+    const activeTitle = document.getElementById("active-rig-title");
+    const reset = document.getElementById("catalog-reset");
+    const presetOnly = document.getElementById("catalog-preset-only");
+    const box = effectsList.querySelector('input[data-effect="161"]');
+    const row = box?.closest(".effect-row");
+    const waitForKeyboard = async (status, predicate, failure) => {
+      testResult.dataset.status = status;
+      const deadline = performance.now() + 3000;
+      while (!predicate() && performance.now() < deadline) {
+        await new Promise(resolve => setTimeout(resolve, 10));
+      }
+      if (!predicate()) {
+        const active = document.activeElement;
+        throw new Error(
+          `${failure} (focused ${active?.tagName?.toLowerCase() || "none"}#${active?.id || ""}).`,
+        );
+      }
+    };
+    const assertKeyboardFocus = (element, label, visibleTarget = element) => {
+      if (document.activeElement !== element || !element.matches(":focus-visible")) {
+        throw new Error(`${label} did not receive keyboard-visible focus.`);
+      }
+      const outline = getComputedStyle(visibleTarget);
+      if (outline.outlineStyle === "none" || Number.parseFloat(outline.outlineWidth) < 2) {
+        throw new Error(
+          `${label} has no visible keyboard focus outline ` +
+          `(${outline.outlineStyle}/${outline.outlineWidth}, ` +
+          `focus-within=${visibleTarget.matches(":focus-within")}).`,
+        );
+      }
+    };
+    if (!jump || !catalogTitle || !back || !activeTitle || !reset || !presetOnly ||
+        !box || !row || box.checked) {
+      throw new Error("The isolated catalog-to-rig keyboard fixture is not ready.");
+    }
+    const review = await startRigAudioReview();
+    playbackStarted = review.live;
+    if (!review.live || !review.source || !review.node ||
+        audioStatus.textContent.trim() !== "Playing processed chain") {
+      throw new Error("The local Guitar-TECHS playback fixture did not start.");
+    }
+    const verifyLiveAudio = async label => {
+      if (activeSource !== review.source || workletNode !== review.node ||
+          audioStatus.textContent.trim() !== "Playing processed chain") {
+        throw new Error(`${label} restarted or stopped local guitar playback.`);
+      }
+      const startFrame = Atomics.load(review.counts, 0);
+      await waitForCapture(review.counts, startFrame + 4096);
+      for (let offset = startFrame; offset < startFrame + 4096; offset += 256) {
+        let energy = 0;
+        for (let index = offset; index < offset + 256; index += 1) {
+          const sample = review.samples[index];
+          if (!Number.isFinite(sample)) throw new Error(`${label} produced an invalid sample.`);
+          energy += sample * sample;
+        }
+        if (!(energy > 0)) throw new Error(`${label} produced a silent 128-frame block.`);
+      }
+    };
+
+    jump.focus();
+    await waitForKeyboard(
+      "rig-keyboard-browse-enter",
+      () => location.hash === "#effect-catalog-title" && document.activeElement === catalogTitle,
+      "Enter did not move into the effect catalog.",
+    );
+    await waitForKeyboard(
+      "rig-keyboard-back-tab",
+      () => document.activeElement === back,
+      "Tab did not reach Back to rig.",
+    );
+    assertKeyboardFocus(back, "Back to rig");
+    await waitForKeyboard(
+      "rig-keyboard-category-tab",
+      () => document.activeElement === effectCategoryFilter,
+      "Tab did not reach the effect category selector.",
+    );
+    assertKeyboardFocus(effectCategoryFilter, "Effect category selector");
+    await waitForKeyboard(
+      "rig-keyboard-drive-down",
+      () => effectCategoryFilter.value === "drive",
+      "ArrowDown did not select Drive & fuzz.",
+    );
+    await waitForKeyboard(
+      "rig-keyboard-drive-enter",
+      () => effectCategoryFilter.value === "drive" && !row.hidden,
+      "Enter did not apply the Drive & fuzz category.",
+    );
+    await waitForKeyboard(
+      "rig-keyboard-search-tab",
+      () => document.activeElement === effectSearch,
+      "Tab did not reach effect search.",
+    );
+    assertKeyboardFocus(effectSearch, "Effect search");
+    await waitForKeyboard(
+      "rig-keyboard-search-text",
+      () => effectSearch.value === "treble booster" && !row.hidden,
+      "Search text did not narrow the catalog to Treble Booster.",
+    );
+    const visible = rigChangeEffectRows().filter(item => !item.row.hidden);
+    if (visible.length !== 1 || visible[0].index !== 161) {
+      throw new Error("Category and search did not identify exactly Treble Booster.");
+    }
+    await waitForKeyboard(
+      "rig-keyboard-search-enter",
+      () => document.activeElement === box,
+      "Enter did not focus the matching effect switch.",
+    );
+    assertKeyboardFocus(box, "Treble Booster switch", row);
+    await waitForKeyboard(
+      "rig-keyboard-enable-space",
+      () => box.checked && activeRigEffects.querySelector('[data-focus-effect="161"]'),
+      "Space did not add Treble Booster to the current rig.",
+    );
+    await verifyLiveAudio("Enabling Treble Booster");
+
+    await waitForKeyboard(
+      "rig-keyboard-back-shift-1",
+      () => document.activeElement === reset,
+      "Shift+Tab did not reach Clear filters.",
+    );
+    assertKeyboardFocus(reset, "Clear filters");
+    await waitForKeyboard(
+      "rig-keyboard-back-shift-2",
+      () => document.activeElement === presetOnly,
+      "Shift+Tab did not reach the Save rig filter.",
+    );
+    assertKeyboardFocus(presetOnly, "Save rig filter");
+    await waitForKeyboard(
+      "rig-keyboard-back-shift-3",
+      () => document.activeElement === effectSearch,
+      "Shift+Tab did not return from the Save rig filter to search.",
+    );
+    await waitForKeyboard(
+      "rig-keyboard-back-shift-4",
+      () => document.activeElement === effectCategoryFilter,
+      "Shift+Tab did not return to the category selector.",
+    );
+    await waitForKeyboard(
+      "rig-keyboard-back-shift-5",
+      () => document.activeElement === back,
+      "Shift+Tab did not return to Back to rig.",
+    );
+    await waitForKeyboard(
+      "rig-keyboard-back-enter",
+      () => location.hash === "#active-rig-title" && document.activeElement === activeTitle,
+      "Enter did not return focus to the current-rig heading.",
+    );
+    await waitForKeyboard(
+      "rig-keyboard-active-nav-tab",
+      () => document.activeElement === document.querySelector(".active-rig-heading .catalog-jump"),
+      "Tab did not reach Browse effects in the current rig.",
+    );
+    await waitForKeyboard(
+      "rig-keyboard-scenes-tab",
+      () => document.activeElement === document.querySelector('.active-rig-heading a[href="#effect-scene-title"]'),
+      "Tab did not reach Scene switches.",
+    );
+    const activeButtons = [...activeRigEffects.querySelectorAll("[data-focus-effect]")];
+    const targetIndex = activeButtons.findIndex(button => button.dataset.focusEffect === "161");
+    if (targetIndex < 0) throw new Error("Treble Booster is missing from the active rig.");
+    await waitForKeyboard(
+      "rig-keyboard-first-active-effect-tab",
+      () => document.activeElement === activeButtons[0],
+      "Tab did not enter the enabled effect blocks.",
+    );
+    if (targetIndex > 0) {
+      await waitForKeyboard(
+        `rig-keyboard-target-${targetIndex}`,
+        () => document.activeElement === activeButtons[targetIndex],
+        "ArrowRight did not reach Treble Booster in signal order.",
+      );
+    }
+    await waitForKeyboard(
+      "rig-keyboard-open-enter",
+      () => !rigEditor.hidden && document.activeElement === trebleBoosterControls[0],
+      "Enter did not open the selected effect editor and focus its first control.",
+    );
+    assertKeyboardFocus(trebleBoosterControls[0], "Treble Booster cutoff");
+    const editorRect = rigEditor.getBoundingClientRect();
+    if (editorRect.width < 300 || rigEditor.scrollWidth > rigEditor.clientWidth + 1 ||
+        document.documentElement.scrollWidth > window.innerWidth + 1) {
+      throw new Error("The phone-width effect editor is clipped or causes horizontal overflow.");
+    }
+    await waitForKeyboard(
+      "rig-keyboard-cutoff-right",
+      () => trebleBoosterControls[0].value === "510" &&
+        trebleBoosterControls[0].parentElement.querySelector("output").value === "510 Hz",
+      "ArrowRight did not apply the next 10 Hz cutoff step.",
+    );
+    if (DEFAULT_PARAMETERS.trebleBooster[0] !== 510 || activeSource !== review.source ||
+        workletNode !== review.node || audioStatus.textContent.trim() !== "Playing processed chain") {
+      throw new Error("The live parameter edit restarted playback or missed its applied value.");
+    }
+    await verifyLiveAudio("Editing Treble Booster");
+    testResult.textContent = JSON.stringify({
+      effect: "Treble Booster",
+      category: "Drive & fuzz",
+      keyboard: "category → search → enable → return to rig → open editor → adjust cutoff",
+      cutoffHz: 510,
+      focusOutline: "2 px",
+      viewport: `${window.innerWidth}x${window.innerHeight}`,
+      localAudio: "same source and Worklet; enable and edit retain 16 adjacent finite, non-silent blocks each",
+    });
+    testResult.dataset.status = "passed";
+  } catch (error) {
+    testResult.dataset.status = "failed";
+    testResult.textContent = error instanceof Error ? error.message : String(error);
+  } finally {
+    if (playbackStarted) await stopBrowserSmokePlaybackAndWait().catch(() => {});
+  }
+}
+
 async function runInlineRigReview() {
   testResult.hidden = false;
   try {
@@ -101043,7 +101263,11 @@ if (selftestMode === "practice-position") {
 } else if (selftestMode === "rig-catalog") {
   void runCatalogPresetReview();
 } else if (selftestMode === "rig-handoff") {
-  void runCatalogHandoffReview();
+  if (new URLSearchParams(location.search).has("keyboardEdit")) {
+    void runCatalogKeyboardEditReview();
+  } else {
+    void runCatalogHandoffReview();
+  }
 } else if (selftestMode === "rig-inline") {
   void runInlineRigReview();
 } else if (selftestMode === "rig-texture") {
