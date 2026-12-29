@@ -59,7 +59,8 @@ PYTHON ?= python3
 	plan-ui14f44-compact-preset-checkpoint test-ui14f44-compact-preset-checkpoint apply-ui14f44-compact-preset-checkpoint verify-ui14f44-compact-preset-checkpoint \
 	plan-ui14f45-compact-scene-checkpoint test-ui14f45-compact-scene-checkpoint apply-ui14f45-compact-scene-checkpoint verify-ui14f45-compact-scene-checkpoint \
 	plan-ui14f46-compact-scene-library-checkpoint test-ui14f46-compact-scene-library-checkpoint apply-ui14f46-compact-scene-library-checkpoint verify-ui14f46-compact-scene-library-checkpoint \
-	plan-ui14f47-compact-scene-save-load-checkpoint test-ui14f47-compact-scene-save-load-checkpoint apply-ui14f47-compact-scene-save-load-checkpoint verify-ui14f47-compact-scene-save-load-checkpoint
+	plan-ui14f47-compact-scene-save-load-checkpoint test-ui14f47-compact-scene-save-load-checkpoint apply-ui14f47-compact-scene-save-load-checkpoint verify-ui14f47-compact-scene-save-load-checkpoint \
+	plan-ui14f48-local-source-output-play-checkpoint test-ui14f48-local-source-output-play-checkpoint apply-ui14f48-local-source-output-play-checkpoint verify-ui14f48-local-source-output-play-checkpoint
 
 DATA_DIR ?= auto
 FIXTURE_LINK ?= testdata/reference_audio
