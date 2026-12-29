@@ -336,6 +336,14 @@ web-test-rig-replace-keyboard-review: web-js-check
 	RIG_CHANGE_KEYBOARD_REVIEW=1 $(PYTHON) scripts/web.py --capture-test-review --review-output "$(RIG_REPLACE_KEYBOARD_REVIEW_BASE)-mobile.png" --review-width 390 --review-height 844 --review-mobile true --review-selector ".rig-change-tool" test-rig-replace
 	RIG_CHANGE_KEYBOARD_REVIEW=1 $(PYTHON) scripts/web.py --capture-test-review --review-output "$(RIG_REPLACE_KEYBOARD_REVIEW_BASE)-desktop.png" --review-width 1280 --review-height 900 --review-mobile false --review-selector ".rig-change-tool" test-rig-replace
 
+# Review compact categorized Add/Replace, cancellation, keyboard focus, and local playback.
+UI14F51_COMPACT_ADD_REPLACE_REVIEW_OUTPUT_DIR ?= /tmp/multifx-ui14f51-compact-add-replace-review
+.PHONY: web-test-ui14f51-compact-add-replace-review
+web-test-ui14f51-compact-add-replace-review: web-js-check
+	mkdir -p "$(UI14F51_COMPACT_ADD_REPLACE_REVIEW_OUTPUT_DIR)"
+	$(PYTHON) scripts/web.py --review-width 320 --review-height 700 --review-mobile true test-rig-replace
+	RIG_CHANGE_KEYBOARD_REVIEW=1 $(PYTHON) scripts/web.py --capture-test-review --review-output "$(UI14F51_COMPACT_ADD_REPLACE_REVIEW_OUTPUT_DIR)/categorized-add-replace-cancel-320x700.png" --review-width 320 --review-height 700 --review-mobile true --review-selector ".rig-change-tool" test-rig-replace
+
 # Review live-rig movement controls at phone, tablet, and desktop widths.
 RIG_REORDER_REVIEW_BASE ?= /tmp/multifx-rig-reorder-review
 .PHONY: web-test-rig-reorder-review
