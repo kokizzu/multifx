@@ -177,6 +177,20 @@ apply-ui14f43-compact-loop-route-checkpoint:
 verify-ui14f43-compact-loop-route-checkpoint:
 	$(PYTHON) scripts/record_ui14f43_compact_loop_route_checkpoint.py verify
 
+# Compact saved-preset review and research crosswalk checkpoint.
+.PHONY: plan-ui14f44-compact-preset-checkpoint test-ui14f44-compact-preset-checkpoint apply-ui14f44-compact-preset-checkpoint verify-ui14f44-compact-preset-checkpoint
+plan-ui14f44-compact-preset-checkpoint:
+	$(PYTHON) scripts/record_ui14f44_compact_preset_checkpoint.py plan
+
+test-ui14f44-compact-preset-checkpoint:
+	$(PYTHON) scripts/record_ui14f44_compact_preset_checkpoint.py test
+
+apply-ui14f44-compact-preset-checkpoint:
+	$(PYTHON) scripts/record_ui14f44_compact_preset_checkpoint.py apply
+
+verify-ui14f44-compact-preset-checkpoint:
+	$(PYTHON) scripts/record_ui14f44_compact_preset_checkpoint.py verify
+
 .PHONY: plan-prime-drum-mute-checkpoint apply-prime-drum-mute-checkpoint verify-prime-drum-mute-checkpoint test-prime-drum-mute-checkpoint
 plan-prime-drum-mute-checkpoint:
 	$(PYTHON) scripts/record_prime_drum_mute_checkpoint.py plan
