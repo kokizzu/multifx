@@ -345,6 +345,20 @@ apply-ui14f55-touch-bypass-checkpoint:
 verify-ui14f55-touch-bypass-checkpoint:
 	$(PYTHON) scripts/record_ui14f55_touch_bypass_checkpoint.py verify
 
+# Compact touch live-rig reorder crosswalk and research closeout.
+.PHONY: plan-ui14f56-touch-rig-reorder-checkpoint test-ui14f56-touch-rig-reorder-checkpoint apply-ui14f56-touch-rig-reorder-checkpoint verify-ui14f56-touch-rig-reorder-checkpoint
+plan-ui14f56-touch-rig-reorder-checkpoint:
+	$(PYTHON) scripts/record_ui14f56_compact_touch_rig_reorder_checkpoint.py plan
+
+test-ui14f56-touch-rig-reorder-checkpoint:
+	$(PYTHON) scripts/record_ui14f56_compact_touch_rig_reorder_checkpoint.py test
+
+apply-ui14f56-touch-rig-reorder-checkpoint:
+	$(PYTHON) scripts/record_ui14f56_compact_touch_rig_reorder_checkpoint.py apply
+
+verify-ui14f56-touch-rig-reorder-checkpoint:
+	$(PYTHON) scripts/record_ui14f56_compact_touch_rig_reorder_checkpoint.py verify
+
 .PHONY: plan-prime-drum-mute-checkpoint apply-prime-drum-mute-checkpoint verify-prime-drum-mute-checkpoint test-prime-drum-mute-checkpoint
 plan-prime-drum-mute-checkpoint:
 	$(PYTHON) scripts/record_prime_drum_mute_checkpoint.py plan

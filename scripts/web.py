@@ -3700,8 +3700,11 @@ def drive_rig_drag(sock, stream, command_id: int, status: str) -> int:
         return result
 
     if status == "drag-edge":
+        compact_touch_review = os.environ.get("UI14F56_COMPACT_TOUCH_RIG_REORDER_REVIEW") == "1"
         call("Emulation.setDeviceMetricsOverride", {
-            "width": 390, "height": 690, "mobile": True, "deviceScaleFactor": 1,
+            "width": 320 if compact_touch_review else 390,
+            "height": 700 if compact_touch_review else 690,
+            "mobile": True, "deviceScaleFactor": 1,
         })
         call("Runtime.evaluate", {
             "expression": "document.getElementById('active-rig-title').scrollIntoView({block:'start'})",
@@ -3723,6 +3726,52 @@ def drive_rig_drag(sock, stream, command_id: int, status: str) -> int:
         call("Emulation.setTouchEmulationEnabled", {"enabled": True})
         call("Input.dispatchTouchEvent", {"type": "touchStart", "touchPoints": [start]})
         call("Input.dispatchTouchEvent", {"type": "touchMove", "touchPoints": [end]})
+        if status == "drag-touch" and os.environ.get("UI14F56_COMPACT_TOUCH_RIG_REORDER_REVIEW") == "1":
+            feedback = call("Runtime.evaluate", {
+                "expression": """(()=>{const drop=document.querySelector('[data-focus-effect="9"]');
+                  const grip=document.querySelector('[data-focus-effect="10"] .rig-grip');
+                  const rect=drop?.getBoundingClientRect();
+                  const nav=document.querySelector('.workspace-nav')?.getBoundingClientRect();
+                  const value={dropAfter:drop?.classList.contains('drop-after')||false,
+                    dragTarget:drop?.classList.contains('drag-target')||false,
+                    shadow:drop?getComputedStyle(drop).boxShadow:'none',
+                    background:drop?getComputedStyle(drop).backgroundColor:'',
+                    viewportWidth:innerWidth,viewportHeight:innerHeight,
+                    pageWidth:document.documentElement.scrollWidth,
+                    targetLeft:rect?.left??-1,targetRight:rect?.right??-1,
+                    targetTop:rect?.top??-1,targetBottom:rect?.bottom??-1,
+                    navigationBottom:nav?.bottom??-1,
+                    gripWidth:grip?.getBoundingClientRect().width??0,
+                    gripHeight:grip?.getBoundingClientRect().height??0};
+                  window.__ui14f56TouchFeedback=value;return value})()""",
+                "returnByValue": True,
+            }).get("result", {}).get("result", {}).get("value", {})
+            if (feedback.get("viewportWidth") != 320 or feedback.get("viewportHeight") != 700 or
+                    feedback.get("pageWidth", 0) > 321 or not feedback.get("dragTarget") or
+                    not feedback.get("dropAfter") or feedback.get("shadow") == "none" or
+                    "inset" not in feedback.get("shadow", "") or
+                    feedback.get("background") != "rgb(36, 88, 73)" or
+                    feedback.get("targetLeft", -1) < 0 or feedback.get("targetRight", 321) > 320 or
+                    feedback.get("targetTop", -1) < feedback.get("navigationBottom", 701) or
+                    feedback.get("targetBottom", 701) > 700 or
+                    feedback.get("gripWidth", 0) < 44 or feedback.get("gripHeight", 0) < 44):
+                raise RuntimeError("Compact touch drag did not show a visible, in-viewport signal-order insertion marker: "
+                                   + json.dumps(feedback))
+            screenshot_path_text = os.environ.get("UI14F56_TOUCH_INSERTION_SCREENSHOT", "")
+            if screenshot_path_text:
+                screenshot_path = Path(screenshot_path_text).expanduser().resolve()
+                if (screenshot_path.is_relative_to(ROOT) or screenshot_path.exists() or
+                        not screenshot_path.parent.is_dir()):
+                    raise RuntimeError("Compact touch insertion screenshot path is not a new external file: "
+                                       + str(screenshot_path))
+                screenshot = call("Page.captureScreenshot", {
+                    "format": "png", "fromSurface": True, "captureBeyondViewport": False,
+                }).get("result", {}).get("data")
+                if not isinstance(screenshot, str):
+                    raise RuntimeError("Chrome did not return the compact touch insertion screenshot.")
+                screenshot_bytes = write_review_screenshot(screenshot_path, screenshot, 320, 700)
+                print(f"UI review screenshot captured during touch reorder: {screenshot_path} "
+                      f"(320x700, {screenshot_bytes} bytes)", flush=True)
         if status == "drag-edge":
             time.sleep(0.25)
             edge_end = call("Runtime.evaluate", {"expression": "scrollY"})["result"]["result"]["value"]
@@ -4081,6 +4130,8 @@ def switch_browser_test(mode: str, review_output: Path | None = None,
         with tempfile.TemporaryDirectory(prefix=f"multifx-{mode}-test-") as temp_name:
             temp_dir = Path(temp_name)
             url = f"http://127.0.0.1:{server.server_port}/web/index.html?selftest={mode}&review=1"
+            if mode == "rig-drag" and os.environ.get("UI14F56_COMPACT_TOUCH_RIG_REORDER_REVIEW") == "1":
+                url += "&compactTouchReview=1"
             if mode == "practice-loop-route" and os.environ.get("UI14F43_COMPACT_REVIEW") == "1":
                 url += "&compactRouteReview=1"
             if mode == "rig-phrase":

@@ -372,6 +372,13 @@ web-test-ui14f55-compact-touch-bypass-review: web-js-check
 	mkdir -p "$(UI14F55_TOUCH_BYPASS_REVIEW_OUTPUT_DIR)"
 	RIG_TOUCH_BYPASS_REVIEW=1 $(PYTHON) scripts/web.py --capture-test-review --review-output "$(UI14F55_TOUCH_BYPASS_REVIEW_OUTPUT_DIR)/bypass-enable-320x700.png" --review-width 320 --review-height 700 --review-mobile true --review-selector ".active-rig-overview" test-rig-handoff
 
+# Review compact touch drag ordering and its visible signal-order feedback with live playback.
+UI14F56_COMPACT_TOUCH_RIG_REORDER_REVIEW_OUTPUT_DIR ?= /tmp/multifx-ui14f56-compact-touch-reorder-review
+.PHONY: web-test-ui14f56-compact-touch-rig-reorder-review
+web-test-ui14f56-compact-touch-rig-reorder-review: web-js-check
+	mkdir -p "$(UI14F56_COMPACT_TOUCH_RIG_REORDER_REVIEW_OUTPUT_DIR)"
+	UI14F56_COMPACT_TOUCH_RIG_REORDER_REVIEW=1 UI14F56_TOUCH_INSERTION_SCREENSHOT="$(UI14F56_COMPACT_TOUCH_RIG_REORDER_REVIEW_OUTPUT_DIR)/touch-insertion-marker-320x700.png" $(PYTHON) scripts/web.py --capture-test-review --review-output "$(UI14F56_COMPACT_TOUCH_RIG_REORDER_REVIEW_OUTPUT_DIR)/touch-rig-reorder-320x700.png" --review-width 320 --review-height 700 --review-mobile true --review-selector "#active-rig-title" test-rig-drag
+
 # Review live-rig movement controls at phone, tablet, and desktop widths.
 RIG_REORDER_REVIEW_BASE ?= /tmp/multifx-rig-reorder-review
 .PHONY: web-test-rig-reorder-review

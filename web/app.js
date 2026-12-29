@@ -92138,6 +92138,15 @@ async function runDragRigReview() {
   testResult.hidden = false;
   try {
     await processorReady;
+    const compactTouchReview = new URLSearchParams(location.search).has("compactTouchReview");
+    const touchPointerEvents = [];
+    if (compactTouchReview) {
+      for (const type of ["pointerdown", "pointerup"]) {
+        activeRigEffects.addEventListener(type, event => {
+          if (event.pointerType === "touch") touchPointerEvents.push({ type, trusted: event.isTrusted });
+        }, true);
+      }
+    }
     for (const id of [9, 10]) effectsList.querySelector('input[data-effect="' + id + '"]').click();
     const review = await startRigAudioReview();
     const order = () => [...activeRigEffects.querySelectorAll("[data-focus-effect]")].map(b => b.dataset.focusEffect).join();
@@ -92154,6 +92163,23 @@ async function runDragRigReview() {
         ["touch", 9, "0,1,6,9,10,94,95"],
       ]) {
         activeRigEffects.scrollIntoView({ block: "center", behavior: "instant" });
+        if (compactTouchReview) {
+          const currentGrip = activeRigEffects.querySelector('[data-focus-effect="10"] .rig-grip');
+          const gripBounds = currentGrip?.getBoundingClientRect();
+          const navBottom = document.querySelector(".workspace-nav").getBoundingClientRect().bottom;
+          if (!gripBounds || innerWidth !== 320 || innerHeight !== 700 || document.documentElement.scrollWidth > innerWidth + 1 ||
+              gripBounds.left < 0 || gripBounds.right > innerWidth || gripBounds.top < navBottom ||
+              gripBounds.bottom > innerHeight || gripBounds.width < 44 || gripBounds.height < 44)
+            throw new Error("Compact drag handle is clipped, undersized, or outside the visible viewport: " +
+              JSON.stringify({ viewport: [innerWidth, innerHeight], pageWidth: document.documentElement.scrollWidth,
+                navigationBottom: navBottom, grip: gripBounds ? { left: gripBounds.left, right: gripBounds.right,
+                  top: gripBounds.top, bottom: gripBounds.bottom, width: gripBounds.width,
+                  height: gripBounds.height } : null }));
+        }
+        if (compactTouchReview && gesture === "touch") {
+          touchPointerEvents.length = 0;
+          window.__ui14f56TouchFeedback = null;
+        }
         const previous = rigChangeTask;
         testResult.dataset.status = "drag-" + gesture;
         const deadline = performance.now() + 3000;
@@ -92176,7 +92202,17 @@ async function runDragRigReview() {
             minimum = Math.min(minimum, Math.sqrt(energy / 256));
           }
           if (!(minimum > 1e-6 && Number.isFinite(minimum))) throw new Error("Silent drag transition");
-          results.push({ gesture, target, minimum });
+          const result = { gesture, target, minimum };
+          if (compactTouchReview && gesture === "touch") {
+            const feedback = window.__ui14f56TouchFeedback;
+            if (!feedback?.dragTarget || !feedback.dropAfter || feedback.shadow === "none" ||
+                !touchPointerEvents.some(event => event.type === "pointerdown" && event.trusted) ||
+                !touchPointerEvents.some(event => event.type === "pointerup" && event.trusted))
+              throw new Error("Compact reorder did not receive trusted touch events with visible insertion feedback.");
+            result.touchFeedback = feedback;
+            result.pointerEvents = touchPointerEvents;
+          }
+          results.push(result);
         }
         checkDisplayedSignalOrder();
         if (order() !== expected || activeRigEffects.querySelector(".drag-source, .drag-target") ||
@@ -92195,6 +92231,17 @@ async function runDragRigReview() {
       if (testResult.dataset.status !== "released" || rigDrag || order() !== before)
         throw new Error("Edge scroll or cancel failed");
       results.push({ edgeCancelled: true });
+      if (compactTouchReview) {
+        for (let id = 11; id <= 25; id++) {
+          const box = effectsList.querySelector('input[data-effect="' + id + '"]');
+          if (!box?.checked) throw new Error("Compact review fixture lost effect " + id);
+          box.click();
+        }
+        checkDisplayedSignalOrder();
+        if (order() !== "0,1,6,9,10,94,95" || document.documentElement.scrollWidth > innerWidth + 1)
+          throw new Error("Compact review did not restore its original rig and viewport.");
+        results.push({ compactRigRestored: true, order: order() });
+      }
     } else if (review.params.has("marker")) {
       const source = grip.closest("button");
       const target = activeRigEffects.querySelector('[data-focus-effect="6"]');
