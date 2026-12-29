@@ -1965,6 +1965,20 @@ verify-celestial-reverb-save-rig-checkpoint:
 test-celestial-reverb-save-rig-checkpoint:
 	$(PYTHON) scripts/record_celestial_reverb_save_rig_checkpoint.py test
 
+# Browser Note Generator Save Rig, scene and local Play review checkpoint.
+.PHONY: plan-note-generator-ui-checkpoint apply-note-generator-ui-checkpoint verify-note-generator-ui-checkpoint test-note-generator-ui-checkpoint
+plan-note-generator-ui-checkpoint:
+	$(PYTHON) scripts/record_note_generator_ui_checkpoint.py plan
+
+apply-note-generator-ui-checkpoint:
+	$(PYTHON) scripts/record_note_generator_ui_checkpoint.py apply
+
+verify-note-generator-ui-checkpoint:
+	$(PYTHON) scripts/record_note_generator_ui_checkpoint.py verify
+
+test-note-generator-ui-checkpoint:
+	$(PYTHON) scripts/record_note_generator_ui_checkpoint.py test
+
 # Source-qualified Zoom B1on/B1Xon unmatched-role scope checkpoint.
 .PHONY: plan-zoom-special-roles-scope-checkpoint apply-zoom-special-roles-scope-checkpoint verify-zoom-special-roles-scope-checkpoint test-zoom-special-roles-scope-checkpoint
 plan-zoom-special-roles-scope-checkpoint:

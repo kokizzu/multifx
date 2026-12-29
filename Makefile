@@ -24,7 +24,8 @@ PYTHON ?= python3
 	plan-flagship-ui-preset-navigation-checkpoint apply-flagship-ui-preset-navigation-checkpoint verify-flagship-ui-preset-navigation-checkpoint test-flagship-ui-preset-navigation-checkpoint \
 	plan-monosynth-save-rig-checkpoint apply-monosynth-save-rig-checkpoint verify-monosynth-save-rig-checkpoint test-monosynth-save-rig-checkpoint \
 	plan-celestial-reverb-save-rig-checkpoint apply-celestial-reverb-save-rig-checkpoint verify-celestial-reverb-save-rig-checkpoint test-celestial-reverb-save-rig-checkpoint \
-	web-test-multi-delay-echo-drive web-test-multi-delay-kill-dry web-test-pre-pedal-pitch-engine test-pre-pedal-pitch-engine bench-pre-pedal-pitch-engine web-capture-ui-review web-mark-ui-artifact-reviewed test-ui-review-artifact web-test-ui-workspace web-test-preset-navigation web-test-rig-monosynth-review web-test-rig-celestial-review \
+	plan-note-generator-ui-checkpoint apply-note-generator-ui-checkpoint verify-note-generator-ui-checkpoint test-note-generator-ui-checkpoint \
+	web-test-multi-delay-echo-drive web-test-multi-delay-kill-dry web-test-pre-pedal-pitch-engine test-pre-pedal-pitch-engine bench-pre-pedal-pitch-engine web-capture-ui-review web-mark-ui-artifact-reviewed test-ui-review-artifact web-test-ui-workspace web-test-preset-navigation web-test-rig-monosynth-review web-test-rig-note-review web-test-rig-celestial-review \
 	web-test-prime-block-mix-cached \
 	web-test-mercator-distortion web-serve diff-check bench-pitch-ring-mod \
 	test-mercator-distortion bench-mercator-distortion bench-muff-fuzz bench-multi-delay-echo-drive plan-stadium-tap-modulation-wasapi-checkpoint apply-stadium-tap-modulation-wasapi-checkpoint verify-stadium-tap-modulation-wasapi-checkpoint test-stadium-tap-modulation-wasapi-checkpoint \

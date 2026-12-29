@@ -217,6 +217,11 @@ web-test-rig-monosynth-review: web-js-check
 web-test-rig-note: web-js-check
 	$(PYTHON) scripts/web.py test-rig-note
 
+# Run the Note Generator Save Rig flow and capture its selected editor viewport.
+.PHONY: web-test-rig-note-review
+web-test-rig-note-review: web-js-check
+	$(PYTHON) scripts/web.py --capture-test-review --review-output "$(UI_REVIEW_OUTPUT)" --review-width "$(UI_REVIEW_WIDTH)" --review-height "$(UI_REVIEW_HEIGHT)" --review-mobile "$(UI_REVIEW_MOBILE)" --review-selector "$(UI_REVIEW_SELECTOR)" test-rig-note
+
 .PHONY: web-test-rig-grain
 web-test-rig-grain: web-js-check
 	$(PYTHON) scripts/web.py test-rig-grain

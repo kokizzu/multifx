@@ -3293,6 +3293,19 @@ def switch_browser_test(mode: str, review_output: Path | None = None,
             "const panel=document.querySelector('#mono-guitar-synth-fm-controls');"
             "if(!panel||panel.hidden)return false;panel.open=true;return true})()"
         )
+    elif review_output is not None and mode == "rig-note":
+        review_prepare_expression = (
+            "(()=>{const box=[...document.querySelectorAll('.effect-row input[data-effect]')]"
+            ".find(input=>input.dataset.effect==='53');if(!box)return false;"
+            "if(!box.checked)box.click();"
+            "const block=[...document.querySelectorAll('[data-focus-effect]')]"
+            ".find(button=>button.dataset.focusEffect==='53');if(!block)return false;block.click();"
+            "const mix=[...document.querySelectorAll('#rig-editor [aria-controls]')]"
+            ".find(button=>button.getAttribute('aria-controls')==='note-mix');"
+            "if(!mix)return false;mix.click();"
+            "return !document.querySelector('#rig-editor').hidden&&"
+            "Boolean(document.querySelector('#note-generator-voice-count'))})()"
+        )
 
     LocalWebHandler.request_paths = []
     server = ThreadingHTTPServer(("127.0.0.1", 0), LocalWebHandler)

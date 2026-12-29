@@ -4,42 +4,70 @@
   "repository": "https://github.com/kokizzu/multifx",
   "primary_branch": "main",
   "workflow": "flagship-effects-categorized",
-  "previous_checkpoint_commit": "80c863d169fb62e6ca8e531ea681e0f9f841a0da",
+  "previous_checkpoint_commit": "805edf09a27185c987b7f79e50fc8357046af99c",
   "latest_audit": {
-    "name": "Celestial Reverb Save Rig persistence",
+    "name": "Flagship browser Note Generator Save Rig and Play review — UI-14d89",
     "date": "2026-12-29",
-    "category": "flagship browser preset persistence and local-audio review",
+    "category": "flagship browser preset, scene and local Play flow review",
     "source_revision": {
-      "implementation_commit": "805edf09a27185c987b7f79e50fc8357046af99c",
-      "effect": "Existing project-authored Celestial Reverb ID 77. This checkpoint adds saved-rig persistence and does not import vendor DSP or add an effect.",
-      "runtime": "HeadlessChrome 151; local prerecorded stereo Guitar-TECHS DI; 48 kHz stereo, 128-frame callbacks."
+      "reviewed_base_commit": "314ed278719bd68d863b2f0619bc895ae2b56e68",
+      "behavior_commit": "42f345448fda109f184852271b26867c50cd7aac",
+      "effect": "Existing project-authored Note Generator, catalogue index 53. No effect implementation, ID, category or default was changed.",
+      "runtime": "HeadlessChrome 151; local 48 kHz stereo Guitar-TECHS DI; 128-frame browser callbacks."
     },
-    "scope_resolution": "This is a separate per-effect Save Rig persistence checkpoint, not the sequential UI-14d89 browser-flow review. UI-14d89 remains the Note Generator (catalogue index 53) flow.",
-    "feature": "Save Celestial Reverb's eight controls in browser and native preset graphs, retain scene overrides and portable sharing, and restore values only on explicit Apply after opening a local copy for review.",
+    "feature": "Recheck Note Generator Save Rig, preset scene state, the replacement warning and local Play after newer preset-schema changes. Add a reusable desktop/mobile browser review target that leaves the tested editor visible.",
     "verification": {
-      "native": "`make -s test-preset-document test-preset-graph-runtime test-preset-share` passes all three CTests. Coverage checks exact eight-value schema and step/range rejection, native graph creation and scene parameter restoration, and portable share round-trip.",
-      "browser": "`make -s web-test-preset-process-order web-test-preset-share web-test-rig-celestial` passes. The rig test saves all eight values, opens the IndexedDB copy without changing the live chain, requires explicit Apply, and verifies subsequent Play has finite audible output. The process-order suite passes 57/57; share tests make zero audio-context, network, or device requests.",
-      "catalogue_and_visual": "`make -s web-test-rig-capture web-test-rig-catalog` passes with 80 of 168 effect types supported by Save current rig; active model membership is unchanged. Fresh 1280x900 desktop and 390x844 mobile-emulated captures were inspected, marked `-revied`, and removed by exact reviewed scratch selection. No screenshot or video is tracked.",
-      "windows": "`make -s windows-cross-build` passes all 136 MinGW targets. Previously recorded Windows preset-host MinGW/Wine smoke results were reused; no Wine test was rerun and no physical Windows endpoint was tested.",
-      "resources": "The existing effect reports 1,136,808 B browser state; this persistence change adds no DSP, processor state, callback work, buffer, endpoint conversion, or fixed latency. Short HeadlessChrome captures varied from 36.0% to 44.2% average callback budget and 75% to 112.5% peak. These noisy host observations include a sample above deadline and do not establish sustained or target-device timing.",
-      "publication": "Implementation and focused regression tests are published on main in 805edf09a27185c987b7f79e50fc8357046af99c; this ledger update records that verified commit."
+      "browser": "`make -s web-test-rig-note` and `make -s web-test-rig-note-review` pass. The local generated tone measures 440 Hz and 0.141421 RMS; stereo channels match exactly and recalled pitch is 440 Hz. The existing Note Generator test also checks the pre-Apply input-replacement warning, one- and three-voice preset recall, bypass, and dry restoration.",
+      "preset_scene_and_share": "`make -s web-test-preset-share web-test-preset-process-order` passes; the process-order suite is 57/57 and the Note Generator share fixture includes a scene override for voice count. UI-14d64's published native graph, browser scene, Linux interchange and Windows checks remain the verified baseline; no Wine or device test was repeated.",
+      "visual_review": "Fresh 1280x900 desktop and 390x844 phone-width captures were inspected. The Note Generator heading, three voice tabs, output control, guidance and editor actions fit; the phone view has no horizontal overflow. Each image was renamed with the exact `-revied` suffix and removed through reviewed-scratch plan/apply. No screenshot or video is tracked.",
+      "resources": "The existing browser test reports 160 B of stage state. Its short-run timer values rounded to 0%; no CPU percentage or sustained timing claim is made. No DSP, endpoint conversion, algorithmic latency or callback path changed in this review-target update.",
+      "repository_checks": "The review target's `web-js-check`, `make -s test-ui-review-artifact`, desktop and phone-width browser captures, and preset share/process-order checks pass."
     },
     "remaining": [
-      "UI-14d89 Note Generator (catalogue index 53) remains the next browser Save Rig, scene, and local Play flow review.",
-      "Human listening, physical processor/firmware comparison, and sustained Android/Linux/Windows device timing remain manual.",
-      "Physical Windows WASAPI and Linux JACK/PipeWire endpoint acceptance and Android app/device integration remain unverified."
+      "UI-14f14 phone-width local-file, output, Play/Stop and focus-return review is next.",
+      "The broad UI-14 browser crosswalk remains open; graphical Linux/Windows and Android app UI follow browser acceptance.",
+      "Human listening, physical processor/firmware comparison and sustained Android/Linux/Windows device timing remain manual.",
+      "Keep the previously gated quiet-host and device checks deferred."
     ],
-    "qualification": "The saved-rig pipeline is now compatible with Celestial Reverb. Short browser callback measurements are host-specific and noisy; no effect DSP, latency, sound, or device-performance claim is made by this persistence change.",
-    "implementation_commit": "805edf09a27185c987b7f79e50fc8357046af99c",
-    "status": "Celestial Reverb's eight values save, reopen for review, and restore on explicit Apply through browser and native preset paths. Local-guitar Play, portable sharing, all 136 MinGW targets, and visual desktop/mobile review pass. Save current rig now covers 80/168 effect types; UI-14d89 Note Generator remains the next sequential flow."
+    "qualification": "The free-running tone replaces input and its 1–3 generated voices do not establish guitar tracking or input-note polyphony. ASD.4OP-inspired Four-op FM is already implemented separately as waveform 9 inside Mono Guitar Synth ID 52; no ASD.4OP code or assets are imported and no parity is claimed.",
+    "implementation_commit": "42f345448fda109f184852271b26867c50cd7aac",
+    "status": "The Note Generator's current-main browser flow passes: local 440 Hz output, preset save/reopen/apply and dry restoration remain intact, and the tested controls fit desktop and phone-width captures. Note Generator stays a project-authored free-running 1–3 oscillator source that replaces input; this is not a vendor-parity, sustained-timing or device claim."
   },
   "continuation_cursor": {
     "task": "Flagship UI and flow fidelity",
     "next_device": "Browser/WASM flow review first; graphical Linux/Windows only after browser acceptance, then Android app UI",
-    "next_feature": "UI-14d89 Note Generator (catalogue index 53) remains the next unreviewed browser Save Rig, scene, and local Play flow after Mono Guitar Synth. The Celestial Reverb persistence work is a separate useful checkpoint and does not close or reorder that flow. Continue UI-14d one browser flow at a time; preserve the independent research, expression-volume, footswitch-display, and gated quiet-host/device queues.",
+    "next_feature": "UI-14f14: review the browser local-file, output, Play/Stop and focus-return flow at 390x844 against the flagship crosswalk. Keep the complete UI-14 browser parent open; preserve the quiet-host, physical-device and independent research, expression-volume and footswitch-display gates.",
     "qualification": "The crosswalk records manufacturer interaction patterns and source/version limits; it does not claim TabletFX already matches any flagship UI or prove installed hardware firmware. UI-14a, UI-14b1–b3, and UI-14c1–c5 have desktop evidence only; UI-14f1/f2 add one selected-effect tablet-width sample at 800x900 and one mobile-emulated sample at 390x844, and UI-14f3 adds focused accessible-name and Enter-commit evidence for that selected block. Other phone-width flows, complete keyboard-only use/focus, contrast, touch-size, screen-reader, and remaining browser-flow checks remain open. The broad `web-test-ui-workspace` attempt timed out before assertions while host load was 30.77/20.63/17.67 with active FFmpeg/gopls work; it was not retried. UI-14c1 selects and edits an existing fixed audio block. UI-14c2 changes only a loaded preset copy, cannot cross processing-pass boundaries, and does not reorder active-rig blocks. UI-14c3a resets only the staged loaded copy; UI-14c3b adds bounded undo/redo for that copy, with at most 12 entries and 4 MiB serialized UTF-8 payload; JavaScript heap overhead and browser control-path CPU are unmeasured. UI-14c4 is limited to visible descriptor-backed continuous/range parameters on the selected active-rig block; native choice controls and legacy/non-descriptor controls do not gain numeric fields. UI-14c5 adds a browser-only Bypass control through the existing effect enable message; the focused local-guitar test sees no silent 128-frame block, while browser control-path CPU and UI memory remain unmeasured. Apply remains separate, and no DSP, callback work, or fixed latency changed. Browser callback percentages and state bytes are project measurements on this browser/host, not vendor DSP percentages or target-device guarantees. SYN-05/PitchEngine gates remain unrun, and no failed request was retried. Android callback capture commit a3c045dec27cbd06455b24c5647240d527a6886c and Linux/JACK capture commit 9880afd84d74311b3ffd3ba28e372b73e6759921 remain published; Android app/device integration, physical JACK/PipeWire and Windows endpoints, full tone-graph restore, human listening, hardware comparison, exact FM9 Mark II Turbo applicability, installed firmware, and sustained target-device timing remain open."
   },
   "completed_checkpoints": [
+    {
+      "name": "Flagship browser Note Generator Save Rig and Play review — UI-14d89",
+      "date": "2026-12-29",
+      "category": "flagship browser preset, scene and local Play flow review",
+      "source_revision": {
+        "reviewed_base_commit": "314ed278719bd68d863b2f0619bc895ae2b56e68",
+        "behavior_commit": "42f345448fda109f184852271b26867c50cd7aac",
+        "effect": "Existing project-authored Note Generator, catalogue index 53. No effect implementation, ID, category or default was changed.",
+        "runtime": "HeadlessChrome 151; local 48 kHz stereo Guitar-TECHS DI; 128-frame browser callbacks."
+      },
+      "feature": "Recheck Note Generator Save Rig, preset scene state, the replacement warning and local Play after newer preset-schema changes. Add a reusable desktop/mobile browser review target that leaves the tested editor visible.",
+      "verification": {
+        "browser": "`make -s web-test-rig-note` and `make -s web-test-rig-note-review` pass. The local generated tone measures 440 Hz and 0.141421 RMS; stereo channels match exactly and recalled pitch is 440 Hz. The existing Note Generator test also checks the pre-Apply input-replacement warning, one- and three-voice preset recall, bypass, and dry restoration.",
+        "preset_scene_and_share": "`make -s web-test-preset-share web-test-preset-process-order` passes; the process-order suite is 57/57 and the Note Generator share fixture includes a scene override for voice count. UI-14d64's published native graph, browser scene, Linux interchange and Windows checks remain the verified baseline; no Wine or device test was repeated.",
+        "visual_review": "Fresh 1280x900 desktop and 390x844 phone-width captures were inspected. The Note Generator heading, three voice tabs, output control, guidance and editor actions fit; the phone view has no horizontal overflow. Each image was renamed with the exact `-revied` suffix and removed through reviewed-scratch plan/apply. No screenshot or video is tracked.",
+        "resources": "The existing browser test reports 160 B of stage state. Its short-run timer values rounded to 0%; no CPU percentage or sustained timing claim is made. No DSP, endpoint conversion, algorithmic latency or callback path changed in this review-target update.",
+        "repository_checks": "The review target's `web-js-check`, `make -s test-ui-review-artifact`, desktop and phone-width browser captures, and preset share/process-order checks pass."
+      },
+      "remaining": [
+        "UI-14f14 phone-width local-file, output, Play/Stop and focus-return review is next.",
+        "The broad UI-14 browser crosswalk remains open; graphical Linux/Windows and Android app UI follow browser acceptance.",
+        "Human listening, physical processor/firmware comparison and sustained Android/Linux/Windows device timing remain manual.",
+        "Keep the previously gated quiet-host and device checks deferred."
+      ],
+      "qualification": "The free-running tone replaces input and its 1–3 generated voices do not establish guitar tracking or input-note polyphony. ASD.4OP-inspired Four-op FM is already implemented separately as waveform 9 inside Mono Guitar Synth ID 52; no ASD.4OP code or assets are imported and no parity is claimed.",
+      "implementation_commit": "42f345448fda109f184852271b26867c50cd7aac",
+      "status": "The Note Generator's current-main browser flow passes: local 440 Hz output, preset save/reopen/apply and dry restoration remain intact, and the tested controls fit desktop and phone-width captures. Note Generator stays a project-authored free-running 1–3 oscillator source that replaces input; this is not a vendor-parity, sustained-timing or device claim."
+    },
     {
       "name": "Celestial Reverb Save Rig persistence",
       "date": "2026-12-29",
@@ -19653,16 +19681,16 @@
     }
   ],
   "previous_checkpoint": {
-    "name": "Flagship browser Mono Guitar Synth v3 Save rig review — UI-14d88",
-    "date": "2026-12-29",
-    "category": "Browser Mono Guitar Synth v3 Save rig review",
-    "status": "The Four-op FM v3 current-rig Save/Open/Apply browser flow passes with all 44 values and legacy state compatibility; schema-v13 diagnostics and preset sharing pass. The Save current rig regression reports 79 supported types of 168. At 320x780, 800x900, and 1280x900 the preset panels fit and the one-note/no-chord-tracking qualification stays visible. No processor, endpoint conversion, callback allocation, or fixed latency was added. PitchLab source was rechecked and the README comparison now points to current upstream main. Device timing and physical listening remain open."
-  },
-  "current_checkpoint": {
     "name": "Celestial Reverb Save Rig persistence",
     "date": "2026-12-29",
     "category": "Celestial Reverb saved-rig persistence and browser review",
     "status": "Celestial Reverb's eight values save, reopen for review, and restore on explicit Apply through browser and native preset paths. Local-guitar Play, portable sharing, all 136 MinGW targets, and visual desktop/mobile review pass. Save current rig now covers 80/168 effect types; UI-14d89 Note Generator remains the next sequential flow."
+  },
+  "current_checkpoint": {
+    "name": "Flagship browser Note Generator Save Rig and Play review — UI-14d89",
+    "date": "2026-12-29",
+    "category": "Browser Note Generator UI flow review",
+    "status": "The Note Generator's current-main browser flow passes: local 440 Hz output, preset save/reopen/apply and dry restoration remain intact, and the tested controls fit desktop and phone-width captures. Note Generator stays a project-authored free-running 1–3 oscillator source that replaces input; this is not a vendor-parity, sustained-timing or device claim."
   },
   "next_research": [
     {
@@ -19967,6 +19995,13 @@
     }
   ],
   "active_goal_checkpoints": [
+    {
+      "name": "Flagship browser Note Generator Save Rig and Play review — UI-14d89",
+      "date": "2026-12-29",
+      "category": "flagship browser preset, scene and local Play flow review",
+      "implementation_commit": "42f345448fda109f184852271b26867c50cd7aac",
+      "status": "The Note Generator's current-main browser flow passes: local 440 Hz output, preset save/reopen/apply and dry restoration remain intact, and the tested controls fit desktop and phone-width captures. Note Generator stays a project-authored free-running 1–3 oscillator source that replaces input; this is not a vendor-parity, sustained-timing or device claim."
+    },
     {
       "name": "Celestial Reverb Save Rig persistence",
       "date": "2026-12-29",
