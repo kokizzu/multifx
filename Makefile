@@ -35,7 +35,8 @@ PYTHON ?= python3
 	web-test-prime-block-mix-cached \
 	web-test-mercator-distortion web-serve diff-check bench-pitch-ring-mod \
 	test-mercator-distortion bench-mercator-distortion bench-muff-fuzz bench-multi-delay-echo-drive plan-stadium-tap-modulation-wasapi-checkpoint apply-stadium-tap-modulation-wasapi-checkpoint verify-stadium-tap-modulation-wasapi-checkpoint test-stadium-tap-modulation-wasapi-checkpoint \
-	plan-pick-burst-checkpoint apply-pick-burst-checkpoint verify-pick-burst-checkpoint test-pick-burst-checkpoint
+	plan-pick-burst-checkpoint apply-pick-burst-checkpoint verify-pick-burst-checkpoint test-pick-burst-checkpoint \
+	plan-rig-keyboard-edit-mobile-ui-checkpoint apply-rig-keyboard-edit-mobile-ui-checkpoint verify-rig-keyboard-edit-mobile-ui-checkpoint test-rig-keyboard-edit-mobile-ui-checkpoint
 
 DATA_DIR ?= auto
 FIXTURE_LINK ?= testdata/reference_audio
