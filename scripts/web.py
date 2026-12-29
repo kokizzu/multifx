@@ -1371,6 +1371,16 @@ def run_chrome_page(chrome: str, profile: Path, url: str,
                         "rig-legacy-bpm-shift-tab": ("Tab", "Tab", 9),
                         "rig-legacy-note-tab-next": ("Tab", "Tab", 9),
                         "rig-legacy-note-shift-tab": ("Tab", "Tab", 9),
+                        "practice-loop-play-enter": ("Enter", "Enter", 13),
+                        "practice-loop-mark-a-enter": ("Enter", "Enter", 13),
+                        "practice-loop-mark-b-tab": ("Tab", "Tab", 9),
+                        "practice-loop-mark-b-enter": ("Enter", "Enter", 13),
+                        "practice-loop-stop-enter": ("Enter", "Enter", 13),
+                        "practice-loop-toggle-enter": ("Enter", "Enter", 13),
+                        "practice-loop-loop-play-enter": ("Enter", "Enter", 13),
+                        "practice-loop-stop-resumed-enter": ("Enter", "Enter", 13),
+                        "practice-loop-resume-enter": ("Enter", "Enter", 13),
+                        "practice-loop-stop-final-enter": ("Enter", "Enter", 13),
                         "rig-legacy-editor-back-enter": ("Enter", "Enter", 13),
                         "rig-keyboard-cutoff-right": ("ArrowRight", "ArrowRight", 39),
                         "rig-keyboard-bypass-tab": ("Tab", "Tab", 9),
@@ -3779,6 +3789,18 @@ def switch_browser_test(mode: str, review_output: Path | None = None,
             "return field.value==='10'&&document.activeElement===field&&"
             "category.value==='pitch'&&search.value==='diatonic harmonizer'})()"
         )
+    elif mode == "practice-loop-keyboard" and review_output is not None:
+        review_prepare_expression = (
+            "(()=>{const panel=document.querySelector('.practice-loop-panel');"
+            "const toggle=document.querySelector('#practice-loop-toggle');"
+            "const result=document.querySelector('#browser-test-result');"
+            "if(!panel||!toggle||!result||!panel.isConnected)return false;"
+            "result.hidden=true;toggle.focus();panel.scrollIntoView({block:'start'});"
+            "window.scrollBy(0,-Math.ceil((document.querySelector('.workspace-nav')?.getBoundingClientRect().height||0)+64));"
+            "return result.dataset.status==='passed'&&result.hidden&&"
+            "toggle.getAttribute('aria-pressed')==='true'&&"
+            "document.activeElement===toggle})()"
+        )
 
     LocalWebHandler.request_paths = []
     server = ThreadingHTTPServer(("127.0.0.1", 0), LocalWebHandler)
@@ -3830,6 +3852,7 @@ def switch_browser_test(mode: str, review_output: Path | None = None,
                 temp_dir / "chrome-stderr.log",
                 timeout_seconds=20,
                 drive_keyboard_waits=(
+                    mode == "practice-loop-keyboard" or
                     mode == "scene-keyboard" or
                     mode == "scene-assignment-keyboard" or
                     mode == "scene-library-keyboard" or
@@ -6041,7 +6064,7 @@ def main() -> None:
     parser.add_argument("action", choices=(
         "bootstrap-toolchain", "verify-toolchain", "build", "serve", "test",
         "capture-ui-review", "test-source-keys",
-        "test-practice-loop", "test-ui-workspace", "test-active-rig-switch",
+        "test-practice-loop", "test-practice-loop-keyboard", "test-ui-workspace", "test-active-rig-switch",
         "test-preset-navigation", "test-scene-switches", "test-scene-performance", "test-scene-mapping", "test-scene-keyboard", "test-scene-assignment-keyboard", "test-scene-library-keyboard", "test-scene-save-load-keyboard",
         "test-practice-position", "test-rig-trim", "test-rig-volume", "test-rig-gate", "test-rig-pedal-comp", "test-rig-studio", "test-rig-optical", "test-rig-fet",
         "test-rig-swell", "test-rig-rotary", "test-rig-ring", "test-rig-slicer", "test-rig-step-filter", "test-rig-notch", "test-rig-spectral", "test-rig-chamber", "test-rig-dattorro", "test-rig-formant", "test-rig-resonator", "test-rig-crusher", "test-rig-mbc", "test-rig-reverse", "test-rig-ducking", "test-rig-modulated", "test-rig-memory", "test-rig-small-hall", "test-rig-large-hall", "test-rig-studio-delay", "test-rig-texture", "test-rig-inline", "test-rig-catalog", "test-rig-handoff", "test-rig-load", "test-rig-tuner", "test-rig-boost", "test-rig-treble", "test-rig-mice", "test-rig-overdrive", "test-rig-mid-overdrive", "test-rig-high-gain", "test-rig-round-fuzz", "test-rig-soft-drive", "test-rig-tremolo", "test-rig-chorus", "test-rig-flanger", "test-rig-phaser", "test-rig-vibrato", "test-rig-peq", "test-rig-digital-delay", "test-rig-poly-pitch", "test-rig-guitar-eq", "test-rig-bass-eq", "test-rig-shelf-tilt", "test-rig-room", "test-rig-hall-reverb", "test-rig-plate", "test-rig-spring", "test-rig-filtered", "test-rig-sweep", "test-rig-dimension", "test-rig-triple", "test-rig-fourband", "test-rig-diatonic", "test-rig-arp", "test-rig-monosynth", "test-rig-note", "test-rig-grain", "test-rig-pitch-feedback", "test-rig-sustain", "test-rig-shimmer", "test-rig-convolution", "test-rig-five-eq", "test-rig-phrase", "test-rig-enhancer", "test-rig-resonant-delay", "test-rig-harmonic", "test-rig-autoswell", "test-rig-shuffle", "test-rig-tentap", "test-rig-autopan", "test-rig-megatap", "test-rig-deesser", "test-rig-dual", "test-rig-vibe", "test-rig-multidelay", "test-rig-porta", "test-rig-pseq", "test-rig-rhythm", "test-rig-plex", "test-rig-celestial", "test-rig-tri", "test-rig-cloud", "test-rig-merc", "test-rig-tzf", "test-rig-octo", "test-rig-am", "test-rig-tape", "test-rig-ofuzz", "test-rig-xvr", "test-rig-ash", "test-rig-pan", "test-rig-hold", "test-rig-sfd", "test-rig-vp", "test-rig-outgain", "test-rig-peak", "test-rig-sf", "test-rig-strem", "test-rig-dlp", "test-rig-cpd", "test-rig-cir", "test-rig-odiv", "test-rig-dtake", "test-rig-eqfive", "test-rig-optrem", "test-rig-btrem", "test-rig-vibra", "test-rig-uvibe", "test-rig-osc4", "test-rig-pdet", "test-rig-heel", "test-rig-mutant", "test-rig-fchr", "test-rig-xeq", "test-rig-speq", "test-rig-fdh", "test-rig-c3d", "test-rig-fsd", "test-rig-prm", "test-rig-frs", "test-rig-ess", "test-rig-euc", "test-rig-drm", "test-rig-flr", "test-rig-tsf", "test-rig-tlp", "test-rig-ldr", "test-rig-rat", "test-rig-nlr", "test-rig-hsp", "test-rig-dbl", "test-rig-cex", "test-rig-ccx", "test-rig-tes", "test-rig-acs", "test-rig-pbx", "test-rig-elv", "test-rig-rrv", "test-rig-bpp", "test-rig-csh", "test-rig-pbd", "test-rig-fbk", "test-rig-shv", "test-rig-tsd", "test-rig-tbt", "test-rig-mbd", "test-rig-bas", "test-rig-cuts", "test-rig-wah", "test-rig-replace", "test-rig-order", "test-rig-copy-order", "test-rig-export", "test-rig-recovery", "test-rig-saved", "test-rig-drive-preset", "test-rig-capture-fir", "test-rig-capture", "test-rig-scene-share", "test-rig-scene-drives", "test-rig-move", "test-rig-drag", "test-rig-scene-order", "test-source-level", "test-source-stereo",
@@ -6239,6 +6262,15 @@ def main() -> None:
         browser_test()
     elif action == "test-practice-loop":
         practice_loop_browser_test()
+    elif action == "test-practice-loop-keyboard":
+        switch_browser_test(
+            "practice-loop-keyboard",
+            review_output=args.review_output if args.capture_test_review else None,
+            review_width=args.review_width,
+            review_height=args.review_height,
+            review_mobile=args.review_mobile == "true",
+            review_selector=args.review_selector,
+        )
     elif action == "test-ui-workspace":
         ui_workspace_browser_test()
     elif action in ("test-active-rig-switch", "test-scene-switches", "test-scene-performance", "test-scene-keyboard", "test-scene-assignment-keyboard", "test-scene-library-keyboard", "test-scene-save-load-keyboard",

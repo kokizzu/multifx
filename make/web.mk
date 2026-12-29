@@ -947,6 +947,13 @@ web-test-practice-loop: web-build
 web-smoke-practice-loop:
 	$(PYTHON) scripts/web.py test-practice-loop
 
+# Review keyboard A–B practice on local guitar at mobile and desktop widths.
+PRACTICE_LOOP_REVIEW_BASE ?= /tmp/multifx-practice-loop-review
+.PHONY: web-test-practice-loop-keyboard-review
+web-test-practice-loop-keyboard-review: web-js-check
+	$(PYTHON) scripts/web.py test-practice-loop-keyboard --capture-test-review --review-output "$(PRACTICE_LOOP_REVIEW_BASE)-mobile.png" --review-width 390 --review-height 844 --review-mobile true --review-selector "#practice-loop-title"
+	$(PYTHON) scripts/web.py test-practice-loop-keyboard --capture-test-review --review-output "$(PRACTICE_LOOP_REVIEW_BASE)-desktop.png" --review-width 1280 --review-height 900 --review-mobile false --review-selector "#practice-loop-title"
+
 # Optional local-only DeFormer bridge. The supplied Python must already have
 # DeFormer's user-installed dependencies; these targets never install them.
 DEFORMER_ROOT ?=

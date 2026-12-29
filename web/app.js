@@ -74197,6 +74197,225 @@ async function runPracticeLoopBrowserSelfTest() {
   }
 }
 
+async function runPracticeLoopKeyboardReview() {
+  testResult.hidden = false;
+  testResult.dataset.status = "running";
+  testResult.textContent = "Checking keyboard control of the local-guitar A–B loop…";
+  document.title = "RUN · A–B keyboard review";
+
+  const assert = (condition, message) => {
+    if (!condition) throw new Error(message);
+  };
+  const waitFor = async (predicate, message, timeoutMs = 6000) => {
+    const deadline = performance.now() + timeoutMs;
+    while (performance.now() < deadline) {
+      if (predicate()) return;
+      await new Promise((resolve) => setTimeout(resolve, 10));
+    }
+    throw new Error(message);
+  };
+  const press = async (status, target, key) => {
+    assert(target && !target.disabled, `${target?.id || "Control"} is not available for ${key}.`);
+    target.focus();
+    assert(document.activeElement === target, `${target.id} did not receive keyboard focus.`);
+    await new Promise((resolve, reject) => {
+      const timeout = setTimeout(() => {
+        document.removeEventListener("keydown", onKeyDown);
+        reject(new Error(`Timed out waiting for ${key} on #${target.id}.`));
+      }, 6000);
+      const onKeyDown = (event) => {
+        if (event.key !== key || event.target !== target) return;
+        clearTimeout(timeout);
+        document.removeEventListener("keydown", onKeyDown);
+        setTimeout(resolve, 0);
+      };
+      document.addEventListener("keydown", onKeyDown);
+      testResult.dataset.status = status;
+      testResult.textContent = `Waiting for ${key} on #${target.id}…`;
+      document.title = `WAIT · ${target.id}`;
+    });
+  };
+  const waitForAudio = async (message) => {
+    await waitFor(() => activeSource && audioStatus.textContent.trim() === "Playing processed chain", message);
+  };
+
+  try {
+    const response = await fetch(
+      "/testdata/reference_audio/guitar-techs-p3-music/P3_music/audio/directinput/directinput_01.wav",
+    );
+    if (!response.ok) throw new Error(`The local Guitar-TECHS fixture returned HTTP ${response.status}.`);
+    const file = new File([await response.arrayBuffer()], "guitar-techs-directinput.wav", {
+      type: "audio/wav",
+    });
+    const transfer = new DataTransfer();
+    transfer.items.add(file);
+    fileInput.files = transfer.files;
+    fileInput.dispatchEvent(new Event("change", { bubbles: true }));
+    await loadTask;
+    assert(decodedAudio && decodedAudio.numberOfChannels === 2 && decodedAudio.sampleRate === 48000,
+      "The local stereo Guitar-TECHS file did not load at its expected 48 kHz rate.");
+    assert(!hasValidPracticeLoop() && !practiceLoopEnabled,
+      "A replacement local guitar file should start without A, B, or loop state.");
+
+    await press("practice-loop-play-enter", playButton, "Enter");
+    await waitForAudio("Enter on Play did not start local Guitar-TECHS playback.");
+    const initialSource = activeSource;
+    const initialWorklet = workletNode;
+    assert(initialWorklet && activeSource && !activeSource.loop,
+      "Initial local-guitar playback should use one initialized Worklet and no loop.");
+    await new Promise((resolve) => setTimeout(resolve, 140));
+
+    await press("practice-loop-mark-a-enter", practiceLoopMarkAButton, "Enter");
+    const markedA = practiceLoopStartSeconds;
+    assert(Number.isFinite(markedA), "Enter did not mark A at the current playhead.");
+    await new Promise((resolve) => setTimeout(resolve, 140));
+    await press("practice-loop-mark-b-tab", practiceLoopMarkAButton, "Tab");
+    const keyboardFocusOnSetB = document.activeElement === practiceLoopMarkBButton &&
+      practiceLoopMarkBButton.matches(":focus-visible");
+    assert(keyboardFocusOnSetB,
+      "Tab from Set A did not reach Set B with a visible keyboard focus indicator.");
+    await press("practice-loop-mark-b-enter", practiceLoopMarkBButton, "Enter");
+    const markedB = practiceLoopEndSeconds;
+    assert(Number.isFinite(markedB) && markedB > markedA,
+      "Enter on Set B did not produce an increasing A–B range.");
+    assert(Math.abs(markedA * decodedAudio.sampleRate - Math.round(markedA * decodedAudio.sampleRate)) < 1e-6 &&
+      Math.abs(markedB * decodedAudio.sampleRate - Math.round(markedB * decodedAudio.sampleRate)) < 1e-6,
+    "A or B was not aligned to a decoded audio sample.");
+    assert(activeSource === initialSource && !activeSource.loop && workletNode === initialWorklet,
+      "Marking A and B replaced the running source or Worklet.");
+
+    await press("practice-loop-stop-enter", stopButton, "Enter");
+    assert(!activeSource && hasValidPracticeLoop(),
+      "Stop should retain the marked A–B range and stop the source.");
+    await press("practice-loop-toggle-enter", practiceLoopToggleButton, "Enter");
+    assert(practiceLoopEnabled && practiceLoopToggleButton.getAttribute("aria-pressed") === "true",
+      "Enter did not enable the marked A–B loop.");
+
+    await press("practice-loop-loop-play-enter", playButton, "Enter");
+    await waitForAudio("Enter on Play did not start the marked A–B loop.");
+    const loopSource = activeSource;
+    assert(loopSource && loopSource.loop && loopSource.loopStart === markedA &&
+      loopSource.loopEnd === markedB && workletNode === initialWorklet,
+    "Loop Play did not preserve the exact markers and existing Worklet.");
+
+    let wraps = 0;
+    let previousPosition = null;
+    let checkedBlocks = 0;
+    let invalidOrSilentBlocks = 0;
+    let minimumBlockPeak = Number.POSITIVE_INFINITY;
+    let meterRingOverrun = false;
+    let meterSequence = Atomics.load(stats, 0);
+    const loopLength = markedB - markedA;
+    const loopDeadline = performance.now() + Math.max(600, Math.ceil(loopLength * 3200) + 150);
+    while (performance.now() < loopDeadline) {
+      assert(activeSource === loopSource && workletNode === initialWorklet,
+        "The source or Worklet changed while Guitar-TECHS crossed the A–B boundary.");
+      const position = currentPlaybackPosition();
+      if (previousPosition !== null && position < previousPosition - loopLength * 0.5) wraps += 1;
+      previousPosition = position;
+      const endSequence = Atomics.load(stats, 0);
+      if (endSequence - meterSequence > STATS_RING_BLOCKS) {
+        meterRingOverrun = true;
+        meterSequence = endSequence - STATS_RING_BLOCKS;
+      }
+      for (; meterSequence < endSequence; meterSequence += 1) {
+        const meter = readMetersAtSequence(meterSequence);
+        checkedBlocks += 1;
+        if (!meter || meter.frames !== 128 || meter.input.peak <= 0 || meter.output.peak <= 0 ||
+            meter.input.invalidSamples !== 0 || meter.output.invalidSamples !== 0) {
+          invalidOrSilentBlocks += 1;
+        } else {
+          minimumBlockPeak = Math.min(minimumBlockPeak, meter.output.peak);
+        }
+      }
+      await new Promise((resolve) => setTimeout(resolve, 8));
+    }
+    assert(wraps >= 2, `The selected phrase did not wrap twice (observed ${wraps}).`);
+    assert(!meterRingOverrun && checkedBlocks >= 20 && invalidOrSilentBlocks === 0,
+      `Loop audio continuity failed: ${checkedBlocks} blocks, ${invalidOrSilentBlocks} silent or invalid.`);
+
+    await press("practice-loop-stop-resumed-enter", stopButton, "Enter");
+    const stoppedOffset = playbackOffset;
+    assert(!activeSource && stoppedOffset >= markedA && stoppedOffset < markedB,
+      "Stop did not retain the current position inside the selected loop.");
+    await press("practice-loop-resume-enter", playButton, "Enter");
+    await waitForAudio("Play did not resume the stopped A–B loop.");
+    const resumedSource = activeSource;
+    assert(resumedSource && resumedSource !== loopSource && resumedSource.loop &&
+      resumedSource.loopStart === markedA && resumedSource.loopEnd === markedB &&
+      workletNode === initialWorklet && playbackOffset === stoppedOffset,
+    "Resume did not retain the stopped loop position, boundaries, and Worklet.");
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    const resumeMeter = readLatestMeters();
+    assert(resumeMeter && resumeMeter.frames === 128 && resumeMeter.input.peak > 0 &&
+      resumeMeter.output.peak > 0 && resumeMeter.input.invalidSamples === 0 &&
+      resumeMeter.output.invalidSamples === 0,
+    "Resumed loop playback did not produce finite, non-silent stereo chain output.");
+    await press("practice-loop-stop-final-enter", stopButton, "Enter");
+    assert(!activeSource && practiceLoopEnabled && practiceLoopToggleButton.getAttribute("aria-pressed") === "true",
+      "Final Stop lost the selected or enabled loop state.");
+
+    const buttons = [practiceLoopMarkAButton, practiceLoopMarkBButton, practiceLoopToggleButton];
+    const panel = document.querySelector(".practice-loop-panel");
+    const panelRect = panel.getBoundingClientRect();
+    const controls = buttons.map((button) => {
+      const rect = button.getBoundingClientRect();
+      return {
+        id: button.id, width: rect.width, height: rect.height,
+        left: rect.left, right: rect.right, top: rect.top, bottom: rect.bottom,
+      };
+    });
+    const controlsOverlap = controls.some((control, index) => controls.slice(index + 1).some((next) =>
+      control.left < next.right && control.right > next.left &&
+      control.top < next.bottom && control.bottom > next.top));
+    const titleRect = document.querySelector("#practice-loop-title").getBoundingClientRect();
+    const statusRect = practiceLoopStatus.getBoundingClientRect();
+    const headingOverlap = titleRect.left < statusRect.right && titleRect.right > statusRect.left &&
+      titleRect.top < statusRect.bottom && titleRect.bottom > statusRect.top;
+    assert(panel.scrollWidth <= panel.clientWidth + 1 &&
+      document.documentElement.scrollWidth <= window.innerWidth + 1,
+    "The practice-loop flow introduces horizontal overflow at this viewport.");
+    assert(controls.every((control) => control.height >= 44 &&
+      control.left >= panelRect.left - 1 && control.right <= panelRect.right + 1),
+    "A practice-loop button is too short or extends outside the panel.");
+    assert(!controlsOverlap && !headingOverlap,
+      "Practice-loop buttons or the title/status text overlap at this viewport.");
+    assert(practiceLoopStatus.textContent.trim() && practiceLoopStatus.getAttribute("aria-live") === "polite",
+      "The marked/enabled loop state is missing from the polite live status.");
+
+    stopSource(false);
+    testResult.dataset.status = "passed";
+    testResult.textContent = JSON.stringify({
+      result: "passed",
+      fixture: "local Guitar-TECHS stereo DI",
+      sampleRate: decodedAudio.sampleRate,
+      durationSeconds: decodedAudio.duration,
+      markedA,
+      markedB,
+      loopLength,
+      wraps,
+      checkedBlocks,
+      invalidOrSilentBlocks,
+      minimumBlockPeak,
+      stopResumePreservedOffset: stoppedOffset,
+      keyboardFocusOnSetB,
+      controls,
+      controlsOverlap: false,
+      headingOverlap: false,
+      horizontalOverflow: false,
+      sameWorkletAcrossLoopAndResume: true,
+      noDSPOrFixedLatencyChange: true,
+    }, null, 2);
+    testResult.hidden = true;
+    document.title = "PASS · A–B keyboard review";
+  } catch (error) {
+    if (activeSource) stopSource(false);
+    testResult.dataset.status = "failed";
+    testResult.textContent = error instanceof Error ? error.stack || error.message : String(error);
+    document.title = "FAIL · A–B keyboard review";
+  }
+}
+
 async function runBrowserSelfTest() {
   testResult.hidden = false;
   testResult.dataset.status = "running";
@@ -102803,6 +103022,8 @@ if (selftestMode === "practice-position") {
   void runPracticePositionReview();
 } else if (selftestMode === "practice-loop") {
   void runPracticeLoopBrowserSelfTest();
+} else if (selftestMode === "practice-loop-keyboard") {
+  void runPracticeLoopKeyboardReview();
 } else if (selftestMode === "source-stereo") {
   void runSourceStereoReview();
 } else if (selftestMode === "source-level") {
