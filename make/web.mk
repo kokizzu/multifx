@@ -47,6 +47,13 @@ web-test-source-level: web-js-check
 web-test-source-keys:
 	$(PYTHON) scripts/web.py test-source-keys --review-output "$(UI_REVIEW_OUTPUT)" --review-width "$(UI_REVIEW_WIDTH)" --review-height "$(UI_REVIEW_HEIGHT)" --review-mobile "$(UI_REVIEW_MOBILE)"
 
+# Review local source, output level, Play/Stop/resume, and nav focus at phone width.
+UI14F48_LOCAL_SOURCE_OUTPUT_PLAY_REVIEW_OUTPUT_DIR ?= /tmp/multifx-ui14f48-local-source-output-play-review
+.PHONY: web-test-ui14f48-local-source-output-play-review
+web-test-ui14f48-local-source-output-play-review: web-js-check
+	mkdir -p "$(UI14F48_LOCAL_SOURCE_OUTPUT_PLAY_REVIEW_OUTPUT_DIR)"
+	$(PYTHON) scripts/web.py test-source-keys --review-output "$(UI14F48_LOCAL_SOURCE_OUTPUT_PLAY_REVIEW_OUTPUT_DIR)/source-output-play-320x700.png" --review-width 320 --review-height 700 --review-mobile true
+
 web-mark-ui-artifact-reviewed:
 	$(PYTHON) scripts/mark_ui_reviewed_artifact.py "$(UI_REVIEW_INPUT)"
 

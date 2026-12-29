@@ -1943,6 +1943,15 @@ def source_keyboard_review(sock, stream, command_id: int) -> int:
     focus("play-button")
     wait_for("document.activeElement.matches(':focus-visible')")
     check_transport("After resume")
+    source_tab = evaluate("""(() => {
+      const nav = document.querySelector('.workspace-nav').getBoundingClientRect();
+      const link = document.querySelector('.workspace-nav a[href="#source-panel"]').getBoundingClientRect();
+      return {navLeft: nav.left, navRight: nav.right, linkLeft: link.left, linkRight: link.right,
+              scrollLeft: document.querySelector('.workspace-nav').scrollLeft};
+    })()""")
+    if (source_tab["linkLeft"] < source_tab["navLeft"] + 3 or
+            source_tab["linkRight"] > source_tab["navRight"] - 3):
+        raise RuntimeError(f"Source workspace tab is clipped after keyboard playback: {source_tab}")
     call("Network.disable")
     served = SourceReviewHandler.traffic[first_request:]
     if any(method != "GET" or path not in assets or body for method, path, body in served):

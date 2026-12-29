@@ -1364,6 +1364,13 @@ if (workspaceNavigation) {
     if (!link || !workspaceNavigation.contains(link)) return;
     link.scrollIntoView({ behavior: "instant", block: "nearest", inline: "nearest" });
   });
+  workspaceNavigation.addEventListener("focusout", () => {
+    requestAnimationFrame(() => {
+      if (!workspaceNavigation.contains(document.activeElement)) {
+        workspaceNavigation.scrollTo({ left: 0, behavior: "instant" });
+      }
+    });
+  });
   workspaceNavigation.addEventListener("click", (event) => {
     if (event.defaultPrevented || event.metaKey ||
         event.ctrlKey || event.shiftKey || event.altKey) return;
