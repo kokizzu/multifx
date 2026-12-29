@@ -904,6 +904,16 @@ web-test-preset-save-open-keyboard-mobile-review: web-js-check
 	mkdir -p "$(PRESET_LIBRARY_KEYBOARD_REVIEW_OUTPUT_DIR)"
 	PRESET_LIBRARY_KEYBOARD_REVIEW=1 $(PYTHON) scripts/web.py --capture-test-review --review-output "$(PRESET_LIBRARY_KEYBOARD_REVIEW_OUTPUT_DIR)/preset-save-open-apply-390x844.png" --review-width 390 --review-height 844 --review-mobile true --review-selector "#browser-preset-apply" test-rig-saved
 
+# Review unsupported-stage feedback and supported stage order through the saved preset flow.
+PRESET_UNSUPPORTED_ORDER_REVIEW_OUTPUT_DIR ?= /tmp/multifx-preset-unsupported-order-review
+.PHONY: web-test-preset-unsupported-order-review
+web-test-preset-unsupported-order-review: web-js-check
+	mkdir -p "$(PRESET_UNSUPPORTED_ORDER_REVIEW_OUTPUT_DIR)"
+	PRESET_LIBRARY_KEYBOARD_REVIEW=1 PRESET_UNSUPPORTED_ORDER_REVIEW=1 $(PYTHON) scripts/web.py --capture-test-review --review-output "$(PRESET_UNSUPPORTED_ORDER_REVIEW_OUTPUT_DIR)/preset-unsupported-order-390x844.png" --review-width 390 --review-height 844 --review-mobile true --review-selector "#browser-preset-status" test-rig-saved
+	PRESET_LIBRARY_KEYBOARD_REVIEW=1 PRESET_UNSUPPORTED_ORDER_REVIEW=1 $(PYTHON) scripts/web.py --capture-test-review --review-output "$(PRESET_UNSUPPORTED_ORDER_REVIEW_OUTPUT_DIR)/preset-unsupported-order-1280x900.png" --review-width 1280 --review-height 900 --review-mobile false --review-selector "#browser-preset-status" test-rig-saved
+	PRESET_LIBRARY_KEYBOARD_REVIEW=1 PRESET_UNSUPPORTED_ORDER_REVIEW=1 $(PYTHON) scripts/web.py --capture-test-review --review-output "$(PRESET_UNSUPPORTED_ORDER_REVIEW_OUTPUT_DIR)/preset-supported-order-390x844.png" --review-width 390 --review-height 844 --review-mobile true --review-selector "#browser-preset-stage-order" test-rig-saved
+	PRESET_LIBRARY_KEYBOARD_REVIEW=1 PRESET_UNSUPPORTED_ORDER_REVIEW=1 $(PYTHON) scripts/web.py --capture-test-review --review-output "$(PRESET_UNSUPPORTED_ORDER_REVIEW_OUTPUT_DIR)/preset-supported-order-1280x900.png" --review-width 1280 --review-height 900 --review-mobile false --review-selector "#browser-preset-stage-order" test-rig-saved
+
 # Capture the actual preset-share review/download state after the production flow test.
 PRESET_SHARE_REVIEW_OUTPUT_DIR ?= /tmp/multifx-preset-share-mobile-review
 .PHONY: web-test-preset-share-mobile-review

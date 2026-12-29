@@ -92713,10 +92713,15 @@ async function runSavedRigKeyboardReview() {
     const savedGain = savedPreset?.stages
       .find(stage => stage.effect_id === "clean-boost")?.parameters
       .find(parameter => parameter.id === "gain_db")?.value;
-    if (savedGain !== 8 || document.activeElement !== saveButton) {
+    const savedStageIds = savedPreset?.stages.map(stage => stage.id) ?? [];
+    const expectedStageIds = initialPreset.stages.map(stage => stage.id);
+    if (savedGain !== 8 || savedStageIds.join(",") !== expectedStageIds.join(",") ||
+        document.activeElement !== saveButton) {
       throw new Error("Saved preset value or keyboard focus did not persist: " +
         JSON.stringify({
           savedGain,
+          savedStageIds,
+          expectedStageIds,
           selectedId: records.value,
           focused: document.activeElement?.id || document.activeElement?.tagName || "none",
           expectedFocus: saveButton.id,
@@ -92757,6 +92762,12 @@ async function runSavedRigKeyboardReview() {
         activeSource !== review.source || workletNode !== review.node) {
       throw new Error("Open applied the saved preset before explicit Apply or changed playback.");
     }
+    const openedStageIds = [...browserPresetStageOrderList.children]
+      .map(item => item.dataset.presetStageId);
+    if (openedStageIds.join(",") !== expectedStageIds.join(",")) {
+      throw new Error("Opening the saved preset changed its visible supported stage order: " +
+        openedStageIds.join(","));
+    }
     assertKeyboardFocus(browserPresetApplyButton, "Apply preset after saved-preset Open");
     await verifyLiveAudio("Opening the saved preset for review");
 
@@ -92781,6 +92792,64 @@ async function runSavedRigKeyboardReview() {
         energy += sample * sample;
       }
       if (!(energy > 0)) throw new Error("Apply produced a silent 128-frame block.");
+    }
+    let unsupportedImportStatus = "not requested";
+    if (params.has("unsupportedOrderReview")) {
+      if (browserPresetEditState.dataset.dirty !== "false") {
+        throw new Error("Preset must be clean after explicit Apply before the unsupported-stage check.");
+      }
+      const currentPreset = browserPresetDocument;
+      const currentPresetJson = JSON.stringify(currentPreset);
+      const currentStageIds = [...browserPresetStageOrderList.children]
+        .map(item => item.dataset.presetStageId);
+      const currentEnabled = JSON.stringify(enabledEffects());
+      const currentGain = DEFAULT_PARAMETERS.cleanBoostDb;
+      const currentScene = browserPresetScene.value;
+      const currentApplyDisabled = browserPresetApplyButton.disabled;
+      const currentSource = activeSource;
+      const currentWorklet = workletNode;
+      const unsupportedPreset = structuredClone(currentPreset);
+      const unsupportedIndex = Math.min(1, unsupportedPreset.stages.length - 1);
+      if (unsupportedIndex < 0) throw new Error("The supported-order fixture has no stages.");
+      unsupportedPreset.stages[unsupportedIndex].effect_id = "unsupported-review-effect";
+      const originalFileList = Object.getOwnPropertyDescriptor(browserPresetFile, "files");
+      try {
+        Object.defineProperty(browserPresetFile, "files", {
+          configurable: true,
+          value: [new File([JSON.stringify(unsupportedPreset)],
+            "unsupported-stage-review.json", { type: "application/json" })],
+        });
+        browserPresetFile.dispatchEvent(new Event("change", { bubbles: true }));
+        const expectedRejection = "Unsupported preset effect 'unsupported-review-effect' " +
+          `at stage ${unsupportedIndex + 1}`;
+        const rejectionDeadline = performance.now() + 3000;
+        while (!browserPresetStatus.value.includes(expectedRejection) &&
+            performance.now() < rejectionDeadline) {
+          await new Promise(resolve => setTimeout(resolve, 10));
+        }
+        unsupportedImportStatus = browserPresetStatus.value;
+        const stageIdsAfterReject = [...browserPresetStageOrderList.children]
+          .map(item => item.dataset.presetStageId);
+        if (!unsupportedImportStatus.startsWith(
+          "Preset rejected; the active preset is unchanged:") ||
+            !unsupportedImportStatus.includes(expectedRejection) ||
+            browserPresetDocument !== currentPreset ||
+            JSON.stringify(browserPresetDocument) !== currentPresetJson ||
+            stageIdsAfterReject.join(",") !== currentStageIds.join(",") ||
+            JSON.stringify(enabledEffects()) !== currentEnabled ||
+            DEFAULT_PARAMETERS.cleanBoostDb !== currentGain ||
+            browserPresetScene.value !== currentScene ||
+            browserPresetApplyButton.disabled !== currentApplyDisabled ||
+            activeSource !== currentSource || workletNode !== currentWorklet ||
+            browserPresetEditState.dataset.dirty !== "false") {
+          throw new Error("Rejected unsupported stage changed the reviewed order, preset, or active audio: " +
+            JSON.stringify({ unsupportedImportStatus, stageIdsAfterReject, currentStageIds }));
+        }
+        await verifyLiveAudio("Rejecting an unsupported preset stage");
+      } finally {
+        if (originalFileList === undefined) delete browserPresetFile.files;
+        else Object.defineProperty(browserPresetFile, "files", originalFileList);
+      }
     }
     const presetControls = [
       presetWorkspaceLink, nameInput, saveButton, records, openButton, browserPresetApplyButton,
@@ -92810,7 +92879,9 @@ async function runSavedRigKeyboardReview() {
       confirmedDirtyReplacement: true,
       sameSource: activeSource === review.source,
       sameWorklet: workletNode === review.node,
-      checkedBlocksAfterActions: 64,
+      savedStageOrder: expectedStageIds,
+      unsupportedImportStatus,
+      checkedBlocksAfterActions: params.has("unsupportedOrderReview") ? 80 : 64,
       viewport: window.innerWidth + "x" + window.innerHeight,
     });
     testResult.dataset.status = "passed";
