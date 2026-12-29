@@ -18384,7 +18384,7 @@ function renderCatalogRigContext(enabledRows) {
   for (const [position, row] of enabledRows.entries()) {
     const checkbox = row.querySelector("input[data-effect]");
     const item = document.createElement("li");
-    item.dataset.effect = checkbox.dataset.effect;
+    item.dataset.rigEffect = checkbox.dataset.effect;
     const number = document.createElement("span");
     number.className = "catalog-rig-position";
     number.textContent = String(position + 1);
@@ -82828,6 +82828,7 @@ async function checkLiveSceneSwitch(button, perform = false) {
         button.getAttribute("aria-current") !== "true" || enabledEffects()[9]) {
       throw new Error("Scene switch failed " + JSON.stringify({
         accepted: result.accepted, changed: result.changedCount, offset,
+        failedField: result.failedField, failedIndex: result.failedIndex,
         source: Boolean(source && source === activeSource), node: node === workletNode,
         current: button.getAttribute("aria-current"), lead: enabledEffects()[9], busy: sceneRecallBusy,
       }));
@@ -97257,7 +97258,7 @@ async function runCatalogHandoffReview() {
     const expectedChain = () => rigSignalOrder.filter(index =>
       effectsList.querySelector(`input[data-effect="${index}"]`)?.checked);
     const actualChain = () => [...chain.querySelectorAll("li")]
-      .map(item => Number(item.dataset.effect));
+      .map(item => Number(item.dataset.rigEffect));
     const verifyContext = () => {
       if (visible().join() !== "161" || effectCategoryFilter.value !== "drive" ||
           effectSearch.value !== "treble booster" ||
@@ -99145,6 +99146,24 @@ async function runRigTrimReview() {
   }
 }
 
+async function waitForSceneRecallReview() {
+  const deadline = performance.now() + 5000;
+  while (sceneRecallBusy) {
+    if (performance.now() >= deadline) {
+      throw new Error("Scene recall did not settle within five seconds.");
+    }
+    await new Promise(resolve => setTimeout(resolve, 10));
+  }
+}
+
+function captureSceneSwitchReviewScene(name) {
+  return {
+    ...captureCurrentEffectScene(name),
+    rigOrder: rigSignalOrder.slice(),
+    drives: captureDriveScene(),
+  };
+}
+
 async function runSceneMappingReview() {
   testResult.hidden = false;
   const previous = localStorage.getItem(switchMapKey);
@@ -99155,7 +99174,7 @@ async function runSceneMappingReview() {
     switchMap = defaultSwitchMap();
     const slots = emptyEffectSceneSlots();
     ["Clean", "Verse", "Chorus", "Lead", "Ambient delay", "Clean with tremolo"].forEach((name, i) => {
-      slots[i] = captureCurrentEffectScene(name);
+      slots[i] = captureSceneSwitchReviewScene(name);
     });
     slots[3].enabled[9] = true;
     effectSceneStorage = { slots, error: "" };
@@ -99183,7 +99202,7 @@ async function runSceneMappingReview() {
         readSwitchMap()[0] !== 3 || editor.scrollWidth > editor.clientWidth + 1 ||
         [...selects].some(field => field.offsetHeight < 44)) throw new Error("Invalid switch layout or swap.");
     buttons[0].click();
-    await Promise.resolve();
+    await waitForSceneRecallReview();
     if (!enabledEffects()[9] || lastRecalledScene !== slots[3] || effectSceneName.value !== "Draft" ||
         effectSceneSlot.value !== "0" || slots[0].name !== "Clean") throw new Error("Mapped recall changed editor.");
     const live = new URLSearchParams(location.search).has("review")
@@ -99208,7 +99227,7 @@ async function runScenePerformanceReview() {
     if (!open || !dialog) throw new Error("Missing performance lock.");
     const slots = emptyEffectSceneSlots();
     ["Clean", "Verse", "Chorus", "Lead", "Ambient delay", "Clean with tremolo"].forEach((name, i) => {
-      slots[i] = captureCurrentEffectScene(name);
+      slots[i] = captureSceneSwitchReviewScene(name);
     });
     slots[3].enabled[9] = true;
     effectSceneStorage = { slots, error: "" };
@@ -99225,7 +99244,7 @@ async function runScenePerformanceReview() {
     if (panicMute.getAttribute("aria-pressed") !== "true") throw new Error("Mute unavailable.");
     panicMute.click();
     buttons[3].click();
-    await Promise.resolve();
+    await waitForSceneRecallReview();
     if (!enabledEffects()[9] || !effectSceneStatus.value.includes("Lead") ||
         dialog.scrollWidth > dialog.clientWidth + 1) throw new Error("Performance recall or layout failed.");
     document.querySelector("#perform-close").click();
@@ -99259,9 +99278,15 @@ async function runSceneSwitchReview() {
   testResult.hidden = false;
   try {
     await processorReady;
+    const effectElements = [...document.querySelectorAll("[data-effect]")];
+    if (effectElements.length !== EFFECT_NAMES.length || effectElements.some(element =>
+      !(element instanceof HTMLInputElement && element.type === "checkbox"))) {
+      throw new Error(`Scene controls found ${effectElements.length} [data-effect] nodes; ` +
+        `expected ${EFFECT_NAMES.length} effect checkboxes and no summary nodes.`);
+    }
     const slots = emptyEffectSceneSlots();
     for (const [index, name] of ["Clean", "Verse", "Chorus", "Lead", "Ambient delay"].entries()) {
-      slots[index] = captureCurrentEffectScene(name);
+      slots[index] = captureSceneSwitchReviewScene(name);
     }
     slots[3].enabled[9] = true;
     effectSceneStorage = { slots, error: "" };
@@ -99275,11 +99300,21 @@ async function runSceneSwitchReview() {
     effectSceneName.value = "Draft";
     buttons[3].focus();
     buttons[3].click();
-    await Promise.resolve();
+    await waitForSceneRecallReview();
+    const recallState = {
+      synthEnabled: enabledEffects()[9],
+      current: buttons[3].getAttribute("aria-current"),
+      status: effectSceneStatus.value,
+      focusRetained: document.activeElement === buttons[3],
+      draft: effectSceneName.value,
+      selectedSlot: effectSceneSlot.value,
+      busy: sceneRecallBusy,
+    };
     if (!enabledEffects()[9] || buttons[3].getAttribute("aria-current") !== "true" ||
         !effectSceneStatus.value.includes("Lead") || document.activeElement !== buttons[3] ||
         effectSceneName.value !== "Draft" || effectSceneSlot.value !== "0") {
-      throw new Error("Recall must switch the mask, retain focus and preserve the draft.");
+      throw new Error("Recall must switch the mask, retain focus and preserve the draft: " +
+        JSON.stringify(recallState));
     }
     buttons[7].click();
     rigChangeBusy = true;
@@ -99297,10 +99332,10 @@ async function runSceneSwitchReview() {
     if (!prompt.includes("1 · Clean") || effectSceneStorage.slots[0] !== slots[0] ||
         effectSceneName.value !== "Draft") throw new Error("Wrong-slot overwrite was not guarded.");
     effectSceneLoadButton.click();
-    await Promise.resolve();
+    await waitForSceneRecallReview();
     if (enabledEffects()[9] || lastRecalledScene !== slots[0]) throw new Error("Editor load did not restore Clean.");
     buttons[3].click();
-    await Promise.resolve();
+    await waitForSceneRecallReview();
     if (sceneSwitches.scrollWidth > sceneSwitches.clientWidth + 1 ||
         editor.scrollWidth > editor.clientWidth + 1 ||
         [...buttons].some(button => button.offsetHeight < 44)) throw new Error("Scene layout overflow.");

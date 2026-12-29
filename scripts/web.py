@@ -3320,6 +3320,14 @@ def switch_browser_test(mode: str, review_output: Path | None = None,
             "matches[0].querySelector('input[data-effect]')?.dataset.effect==='161'&&"
             "category.value==='drive'&&search.value==='treble booster'})()"
         )
+    elif review_output is not None and mode == "scene-performance":
+        review_prepare_expression = (
+            "(()=>{const open=document.querySelector('#perform-open');"
+            "const dialog=document.querySelector('#perform-dialog');"
+            "if(!open||!dialog||dialog.open)return false;open.click();"
+            "return dialog.matches(':modal')&&"
+            "dialog.contains(document.querySelector('#scene-switches'))})()"
+        )
 
     LocalWebHandler.request_paths = []
     server = ThreadingHTTPServer(("127.0.0.1", 0), LocalWebHandler)

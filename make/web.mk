@@ -783,6 +783,15 @@ web-test-scene-performance: web-js-check
 web-test-scene-switches: web-js-check
 	$(PYTHON) scripts/web.py test-scene-switches
 
+# Capture the production scene, assignment, and Perform flows at phone width.
+SCENE_REVIEW_OUTPUT_DIR ?= /tmp/multifx-scene-mobile-review
+.PHONY: web-test-scene-mobile-review
+web-test-scene-mobile-review: web-js-check
+	mkdir -p "$(SCENE_REVIEW_OUTPUT_DIR)"
+	$(PYTHON) scripts/web.py test-scene-switches --capture-test-review --review-output "$(SCENE_REVIEW_OUTPUT_DIR)/scene-bank-390x844.png" --review-width 390 --review-height 844 --review-mobile true --review-selector "#effect-scene-title"
+	$(PYTHON) scripts/web.py test-scene-mapping --capture-test-review --review-output "$(SCENE_REVIEW_OUTPUT_DIR)/switch-assignment-390x844.png" --review-width 390 --review-height 844 --review-mobile true --review-selector "#switch-editor"
+	$(PYTHON) scripts/web.py test-scene-performance --capture-test-review --review-output "$(SCENE_REVIEW_OUTPUT_DIR)/perform-mode-390x844.png" --review-width 390 --review-height 844 --review-mobile true --review-selector "#perform-dialog"
+
 web-test-active-rig-switch:
 	$(PYTHON) scripts/web.py test-active-rig-switch
 
