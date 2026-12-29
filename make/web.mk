@@ -1004,6 +1004,13 @@ web-test-ui14f65-tablet-preset-open-review: web-js-check
 	mkdir -p "$(UI14F65_TABLET_PRESET_REVIEW_OUTPUT_DIR)"
 	PRESET_LIBRARY_KEYBOARD_REVIEW=1 $(PYTHON) scripts/web.py --capture-test-review --review-output "$(UI14F65_TABLET_PRESET_REVIEW_OUTPUT_DIR)/preset-library-800x900.png" --review-width 800 --review-height 900 --review-mobile false --review-selector "#preset-library-title" test-rig-saved
 
+# Review categorized keyboard Add/Replace, cancel restoration, and live playback at tablet width.
+UI14F66_TABLET_ADD_REPLACE_REVIEW_OUTPUT_DIR ?= /tmp/multifx-ui14f66-tablet-add-replace-review
+.PHONY: web-test-ui14f66-tablet-add-replace-review
+web-test-ui14f66-tablet-add-replace-review: web-js-check
+	mkdir -p "$(UI14F66_TABLET_ADD_REPLACE_REVIEW_OUTPUT_DIR)"
+	RIG_CHANGE_KEYBOARD_REVIEW=1 $(PYTHON) scripts/web.py --capture-test-review --review-output "$(UI14F66_TABLET_ADD_REPLACE_REVIEW_OUTPUT_DIR)/categorized-add-replace-800x900.png" --review-width 800 --review-height 900 --review-mobile false --review-selector ".rig-change-tool" test-rig-replace
+
 # Review the phone-width keyboard path for assigning, saving and resetting scenes.
 SCENE_ASSIGNMENT_KEYBOARD_REVIEW_OUTPUT_DIR ?= /tmp/multifx-scene-assignment-keyboard-mobile-review
 .PHONY: web-test-scene-assignment-keyboard-mobile-review
