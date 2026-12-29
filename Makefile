@@ -46,7 +46,8 @@ PYTHON ?= python3
 	plan-monosynth-preset-review-780-ui-checkpoint apply-monosynth-preset-review-780-ui-checkpoint verify-monosynth-preset-review-780-ui-checkpoint test-monosynth-preset-review-780-ui-checkpoint \
 	plan-ui14f32-keyboard-summary-checkpoint test-ui14f32-keyboard-summary-checkpoint apply-ui14f32-keyboard-summary-checkpoint verify-ui14f32-keyboard-summary-checkpoint \
 	plan-ui14f33-chain-first-editor-checkpoint test-ui14f33-chain-first-editor-checkpoint apply-ui14f33-chain-first-editor-checkpoint verify-ui14f33-chain-first-editor-checkpoint \
-	plan-ui14f34-legacy-numeric-checkpoint test-ui14f34-legacy-numeric-checkpoint apply-ui14f34-legacy-numeric-checkpoint verify-ui14f34-legacy-numeric-checkpoint
+	plan-ui14f34-legacy-numeric-checkpoint test-ui14f34-legacy-numeric-checkpoint apply-ui14f34-legacy-numeric-checkpoint verify-ui14f34-legacy-numeric-checkpoint \
+	plan-ui14f35-legacy-numeric-keyboard-checkpoint test-ui14f35-legacy-numeric-keyboard-checkpoint apply-ui14f35-legacy-numeric-keyboard-checkpoint verify-ui14f35-legacy-numeric-keyboard-checkpoint
 
 DATA_DIR ?= auto
 FIXTURE_LINK ?= testdata/reference_audio
