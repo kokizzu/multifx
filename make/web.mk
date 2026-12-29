@@ -325,9 +325,9 @@ web-test-rig-replace-keyboard-review: web-js-check
 RIG_REORDER_REVIEW_BASE ?= /tmp/multifx-rig-reorder-review
 .PHONY: web-test-rig-reorder-review
 web-test-rig-reorder-review: web-js-check
-	$(PYTHON) scripts/web.py --capture-test-review --review-output "$(RIG_REORDER_REVIEW_BASE)-390x844.png" --review-width 390 --review-height 844 --review-mobile true --review-selector "#rig-editor" test-rig-move
-	$(PYTHON) scripts/web.py --capture-test-review --review-output "$(RIG_REORDER_REVIEW_BASE)-800x900.png" --review-width 800 --review-height 900 --review-mobile false --review-selector "#rig-editor" test-rig-move
-	$(PYTHON) scripts/web.py --capture-test-review --review-output "$(RIG_REORDER_REVIEW_BASE)-1280x900.png" --review-width 1280 --review-height 900 --review-mobile false --review-selector "#rig-editor" test-rig-move
+	RIG_REORDER_KEYBOARD_REVIEW=1 $(PYTHON) scripts/web.py --capture-test-review --review-output "$(RIG_REORDER_REVIEW_BASE)-390x844.png" --review-width 390 --review-height 844 --review-mobile true --review-selector "#rig-editor" test-rig-move
+	RIG_REORDER_KEYBOARD_REVIEW=1 $(PYTHON) scripts/web.py --capture-test-review --review-output "$(RIG_REORDER_REVIEW_BASE)-800x900.png" --review-width 800 --review-height 900 --review-mobile false --review-selector "#rig-editor" test-rig-move
+	RIG_REORDER_KEYBOARD_REVIEW=1 $(PYTHON) scripts/web.py --capture-test-review --review-output "$(RIG_REORDER_REVIEW_BASE)-1280x900.png" --review-width 1280 --review-height 900 --review-mobile false --review-selector "#rig-editor" test-rig-move
 
 .PHONY: web-test-rig-wah
 web-test-rig-wah: web-js-check

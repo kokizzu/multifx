@@ -1355,6 +1355,8 @@ def run_chrome_page(chrome: str, profile: Path, url: str,
                         "rig-keyboard-scenes-tab": ("Tab", "Tab", 9),
                         "rig-keyboard-first-active-effect-tab": ("Tab", "Tab", 9),
                         "rig-keyboard-open-enter": ("Enter", "Enter", 13),
+                        "rig-move-earlier-enter": ("Enter", "Enter", 13),
+                        "rig-move-later-enter": ("Enter", "Enter", 13),
                         "rig-keyboard-summary-tab-away": ("Tab", "Tab", 9),
                         "rig-keyboard-summary-tab-back": ("Tab", "Tab", 9),
                         "rig-keyboard-summary-enter": ("Enter", "Enter", 13),
@@ -3843,6 +3845,8 @@ def switch_browser_test(mode: str, review_output: Path | None = None,
                 url += "&slotReview=1"
             if mode == "rig-replace" and os.environ.get("RIG_CHANGE_KEYBOARD_REVIEW") == "1":
                 url += "&keyboard=1"
+            if mode == "rig-move" and os.environ.get("RIG_REORDER_KEYBOARD_REVIEW") == "1":
+                url += "&keyboardMove=1"
             if mode == "rig-saved" and os.environ.get("PRESET_LIBRARY_KEYBOARD_REVIEW") == "1":
                 url += "&keyboard=1"
             if keyboard_review and mode in {"rig-studio-delay", "rig-diatonic"}:
@@ -3885,6 +3889,8 @@ def switch_browser_test(mode: str, review_output: Path | None = None,
                     mode == "practice-loop-keyboard" or
                     (mode == "rig-replace" and
                      os.environ.get("RIG_CHANGE_KEYBOARD_REVIEW") == "1") or
+                    (mode == "rig-move" and
+                     os.environ.get("RIG_REORDER_KEYBOARD_REVIEW") == "1") or
                     mode == "scene-keyboard" or
                     mode == "scene-assignment-keyboard" or
                     mode == "scene-library-keyboard" or

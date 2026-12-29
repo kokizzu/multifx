@@ -91467,6 +91467,30 @@ async function runMoveRigReview() {
     if (!earlier?.offsetWidth || earlier.disabled || !later.disabled)
       throw new Error("Missing live move controls or unlocked output");
     const metrics = [];
+    if (new URLSearchParams(location.search).get("keyboardMove") === "1") {
+      const assertKeyboardFocus = button => {
+        if (document.activeElement !== button || !button.matches(":focus-visible") ||
+            getComputedStyle(button).outlineStyle === "none")
+          throw new Error("Real keyboard movement lost its visible button focus.");
+      };
+      const moveByKeyboard = async (button, status, expected) => {
+        button.focus({ preventScroll: true });
+        testResult.dataset.status = status;
+        const deadline = performance.now() + 2000;
+        while (ids() !== expected && performance.now() < deadline)
+          await new Promise(resolve => setTimeout(resolve, 10));
+        if (ids() !== expected) throw new Error("Enter did not reorder the active rig: " + status);
+        const result = await rigChangeTask;
+        assertKeyboardFocus(document.activeElement);
+        if (!result?.accepted || result.transitionFrames !== 512 ||
+            activeSource !== review.source || workletNode !== review.node ||
+            !rigEditor.contains(document.activeElement))
+          throw new Error("Keyboard movement restarted audio or lost its prepared transition.");
+        metrics.push({ keyboardMove: status, transitionFrames: result.transitionFrames });
+      };
+      await moveByKeyboard(earlier, "rig-move-earlier-enter", "0,1,9,6,94,95");
+      await moveByKeyboard(later, "rig-move-later-enter", "0,1,6,9,94,95");
+    }
     for (const button of [earlier, later]) {
       button.click();
       const result = await rigChangeTask;
