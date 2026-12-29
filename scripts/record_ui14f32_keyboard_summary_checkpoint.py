@@ -233,6 +233,11 @@ def main(action: str) -> None:
         return
     if action not in {"plan", "test", "apply"}:
         raise ValueError(f"unknown action: {action}")
+    current = json.loads(STATE_PATH.read_text(encoding="utf-8"))
+    if current.get("current_checkpoint", {}).get("name") == NAME:
+        verify_published()
+        print(f"UI-14f32 {action}: checkpoint is already published and current.")
+        return
     base, base_text = base_state()
     expected = updated_state(base)
     planned_text = render_state_text(base_text, expected)
