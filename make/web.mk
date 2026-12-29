@@ -983,6 +983,13 @@ web-test-ui14f62-tablet-scene-library-review: web-js-check
 	mkdir -p "$(UI14F62_TABLET_SCENE_LIBRARY_REVIEW_OUTPUT_DIR)"
 	$(PYTHON) scripts/web.py test-scene-library-keyboard --capture-test-review --review-output "$(UI14F62_TABLET_SCENE_LIBRARY_REVIEW_OUTPUT_DIR)/scene-library-restore-preview-800x900.png" --review-width 800 --review-height 900 --review-mobile false --review-selector "#scene-restore"
 
+# Review the complete scene Save/Load and overwrite-confirmation keyboard route at tablet size.
+UI14F63_TABLET_SCENE_SAVE_LOAD_REVIEW_OUTPUT_DIR ?= /tmp/multifx-ui14f63-tablet-scene-save-load-review
+.PHONY: web-test-ui14f63-tablet-scene-save-load-review
+web-test-ui14f63-tablet-scene-save-load-review: web-js-check
+	mkdir -p "$(UI14F63_TABLET_SCENE_SAVE_LOAD_REVIEW_OUTPUT_DIR)"
+	$(PYTHON) scripts/web.py test-scene-save-load-keyboard --capture-test-review --review-output "$(UI14F63_TABLET_SCENE_SAVE_LOAD_REVIEW_OUTPUT_DIR)/scene-save-load-keyboard-800x900.png" --review-width 800 --review-height 900 --review-mobile false --review-selector "#scene-editor"
+
 # Review the phone-width keyboard path for assigning, saving and resetting scenes.
 SCENE_ASSIGNMENT_KEYBOARD_REVIEW_OUTPUT_DIR ?= /tmp/multifx-scene-assignment-keyboard-mobile-review
 .PHONY: web-test-scene-assignment-keyboard-mobile-review
