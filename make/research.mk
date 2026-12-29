@@ -2007,6 +2007,20 @@ verify-effect-discovery-mobile-ui-checkpoint:
 test-effect-discovery-mobile-ui-checkpoint:
 	$(PYTHON) scripts/record_effect_discovery_mobile_ui_checkpoint.py test
 
+# Phone-width browser catalog-to-live-rig handoff review checkpoint.
+.PHONY: plan-catalog-rig-handoff-mobile-ui-checkpoint apply-catalog-rig-handoff-mobile-ui-checkpoint verify-catalog-rig-handoff-mobile-ui-checkpoint test-catalog-rig-handoff-mobile-ui-checkpoint
+plan-catalog-rig-handoff-mobile-ui-checkpoint:
+	$(PYTHON) scripts/record_catalog_rig_handoff_mobile_ui_checkpoint.py plan
+
+apply-catalog-rig-handoff-mobile-ui-checkpoint:
+	$(PYTHON) scripts/record_catalog_rig_handoff_mobile_ui_checkpoint.py apply
+
+verify-catalog-rig-handoff-mobile-ui-checkpoint:
+	$(PYTHON) scripts/record_catalog_rig_handoff_mobile_ui_checkpoint.py verify
+
+test-catalog-rig-handoff-mobile-ui-checkpoint:
+	$(PYTHON) scripts/record_catalog_rig_handoff_mobile_ui_checkpoint.py test
+
 # Source-qualified Zoom B1on/B1Xon unmatched-role scope checkpoint.
 .PHONY: plan-zoom-special-roles-scope-checkpoint apply-zoom-special-roles-scope-checkpoint verify-zoom-special-roles-scope-checkpoint test-zoom-special-roles-scope-checkpoint
 plan-zoom-special-roles-scope-checkpoint:
