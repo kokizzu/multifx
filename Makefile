@@ -48,7 +48,8 @@ PYTHON ?= python3
 	plan-ui14f33-chain-first-editor-checkpoint test-ui14f33-chain-first-editor-checkpoint apply-ui14f33-chain-first-editor-checkpoint verify-ui14f33-chain-first-editor-checkpoint \
 	plan-ui14f34-legacy-numeric-checkpoint test-ui14f34-legacy-numeric-checkpoint apply-ui14f34-legacy-numeric-checkpoint verify-ui14f34-legacy-numeric-checkpoint \
 	plan-ui14f35-legacy-numeric-keyboard-checkpoint test-ui14f35-legacy-numeric-keyboard-checkpoint apply-ui14f35-legacy-numeric-keyboard-checkpoint verify-ui14f35-legacy-numeric-keyboard-checkpoint \
-	plan-ui14f36-practice-loop-keyboard-checkpoint test-ui14f36-practice-loop-keyboard-checkpoint apply-ui14f36-practice-loop-keyboard-checkpoint verify-ui14f36-practice-loop-keyboard-checkpoint
+	plan-ui14f36-practice-loop-keyboard-checkpoint test-ui14f36-practice-loop-keyboard-checkpoint apply-ui14f36-practice-loop-keyboard-checkpoint verify-ui14f36-practice-loop-keyboard-checkpoint \
+	plan-ui14f37-rig-replace-keyboard-checkpoint test-ui14f37-rig-replace-keyboard-checkpoint apply-ui14f37-rig-replace-keyboard-checkpoint verify-ui14f37-rig-replace-keyboard-checkpoint
 
 DATA_DIR ?= auto
 FIXTURE_LINK ?= testdata/reference_audio
