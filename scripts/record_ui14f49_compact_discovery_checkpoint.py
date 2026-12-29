@@ -19,6 +19,7 @@ CROSSWALK_PATH = ROOT / "FLAGSHIP_EFFECT_COMPARISON.md"
 IMPLEMENTATION_PATH = ROOT / "IMPLEMENTATION_CHECKLIST.md"
 DATE = "2026-12-30"
 BASE_COMMIT = "c3051df978bab366ff3a050027cbba15d25faa52"
+PARTIAL_CLOSEOUT_COMMIT = "318223ca99e3c3efe009ec4a89db84b425a4d448"
 PREVIOUS_NAME = "Flagship compact local source/output/Play browser review — UI-14f48"
 NAME = "Flagship compact effect discovery and mapped-editor review — UI-14f49"
 NEXT_FEATURE = (
@@ -160,7 +161,7 @@ def append_table_evidence(text: str, row_start: str, evidence: str, label: str) 
     return "".join(lines)
 
 
-def update_crosswalk(text: str) -> str:
+def update_crosswalk_rows(text: str) -> str:
     text = append_table_evidence(
         text,
         "| Build a rig and discover effects |",
@@ -181,6 +182,16 @@ def update_crosswalk(text: str) -> str:
     )
 
 
+def update_crosswalk(text: str) -> str:
+    text = update_crosswalk_rows(text)
+    return replace_once(
+        text,
+        "\n" + PREVIOUS_VISUAL_ITEM,
+        "\n" + PREVIOUS_VISUAL_ITEM + "\n" + VISUAL_ITEM,
+        "visual checklist insertion after UI-14f48",
+    )
+
+
 def update_implementation(text: str) -> str:
     return replace_once(
         text,
@@ -196,11 +207,12 @@ def base_inputs() -> tuple[dict[str, object], str, str, str]:
     if git("rev-parse", "--abbrev-ref", "HEAD") != "main":
         raise ValueError("expected verified primary branch main")
     head = git("rev-parse", "HEAD")
-    if head != BASE_COMMIT or head != git("rev-parse", "FETCH_HEAD") or head != git("rev-parse", "origin/main"):
-        raise ValueError("fetch and synchronize the published UI-14f49 implementation first")
-    state_text = read_at(head, "research-state.json")
-    crosswalk_text = read_at(head, "FLAGSHIP_EFFECT_COMPARISON.md")
-    implementation_text = read_at(head, "IMPLEMENTATION_CHECKLIST.md")
+    if head not in (BASE_COMMIT, PARTIAL_CLOSEOUT_COMMIT) or \
+            head != git("rev-parse", "FETCH_HEAD") or head != git("rev-parse", "origin/main"):
+        raise ValueError("fetch and synchronize the UI-14f49 implementation or its recorded partial closeout")
+    state_text = read_at(BASE_COMMIT, "research-state.json")
+    crosswalk_text = read_at(BASE_COMMIT, "FLAGSHIP_EFFECT_COMPARISON.md")
+    implementation_text = read_at(BASE_COMMIT, "IMPLEMENTATION_CHECKLIST.md")
     state = json.loads(state_text)
     counts = (
         len(state.get("completed_checkpoints", [])),
@@ -225,6 +237,8 @@ def base_inputs() -> tuple[dict[str, object], str, str, str]:
             raise ValueError(f"published flagship crosswalk is missing {row}")
     if "UI-14f49" in crosswalk_text or "UI-14f49" in implementation_text:
         raise ValueError("UI-14f49 is already present in a comparison checklist")
+    if PREVIOUS_VISUAL_ITEM not in crosswalk_text:
+        raise ValueError("published crosswalk does not contain the UI-14f48 visual item")
     if PREVIOUS_VISUAL_ITEM not in implementation_text:
         raise ValueError("implementation checklist does not contain the UI-14f48 visual item")
     return state, state_text, crosswalk_text, implementation_text
@@ -323,6 +337,7 @@ def main(action: str) -> None:
     expected = updated_state(base)
     state_text = render_state_text(base_state_text, expected)
     crosswalk = update_crosswalk(base_crosswalk)
+    previous_crosswalk = update_crosswalk_rows(base_crosswalk)
     implementation = update_implementation(base_implementation)
     current_state = STATE_PATH.read_text(encoding="utf-8")
     current_crosswalk = CROSSWALK_PATH.read_text(encoding="utf-8")
@@ -337,11 +352,16 @@ def main(action: str) -> None:
             raise ValueError("serialized checkpoint or independent research queue failed validation")
         if current_state not in (base_state_text, state_text):
             raise ValueError("research-state changed outside the guarded UI-14f49 plan")
-        if current_crosswalk not in (base_crosswalk, crosswalk):
+        if current_crosswalk not in (base_crosswalk, previous_crosswalk, crosswalk):
             raise ValueError("flagship crosswalk changed outside the guarded UI-14f49 plan")
         if current_implementation not in (base_implementation, implementation):
             raise ValueError("implementation checklist changed outside the guarded UI-14f49 plan")
         print("UI-14f49 crosswalk, state insertion, round-trip, and 19-item queue checks pass.")
+        return
+    if current_state == state_text and current_crosswalk == previous_crosswalk and \
+            current_implementation == implementation:
+        write_atomic(CROSSWALK_PATH, crosswalk)
+        print("Applied the missing UI-14f49 visual item to the existing guarded closeout.")
         return
     if current_state != base_state_text or current_crosswalk != base_crosswalk or \
             current_implementation != base_implementation:
