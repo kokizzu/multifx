@@ -37,7 +37,8 @@ PYTHON ?= python3
 	test-mercator-distortion bench-mercator-distortion bench-muff-fuzz bench-multi-delay-echo-drive plan-stadium-tap-modulation-wasapi-checkpoint apply-stadium-tap-modulation-wasapi-checkpoint verify-stadium-tap-modulation-wasapi-checkpoint test-stadium-tap-modulation-wasapi-checkpoint \
 	plan-pick-burst-checkpoint apply-pick-burst-checkpoint verify-pick-burst-checkpoint test-pick-burst-checkpoint \
 	plan-rig-keyboard-edit-mobile-ui-checkpoint apply-rig-keyboard-edit-mobile-ui-checkpoint verify-rig-keyboard-edit-mobile-ui-checkpoint test-rig-keyboard-edit-mobile-ui-checkpoint \
-	plan-rig-keyboard-bypass-mobile-ui-checkpoint apply-rig-keyboard-bypass-mobile-ui-checkpoint verify-rig-keyboard-bypass-mobile-ui-checkpoint test-rig-keyboard-bypass-mobile-ui-checkpoint
+	plan-rig-keyboard-bypass-mobile-ui-checkpoint apply-rig-keyboard-bypass-mobile-ui-checkpoint verify-rig-keyboard-bypass-mobile-ui-checkpoint test-rig-keyboard-bypass-mobile-ui-checkpoint \
+	plan-scene-keyboard-mobile-ui-checkpoint apply-scene-keyboard-mobile-ui-checkpoint verify-scene-keyboard-mobile-ui-checkpoint test-scene-keyboard-mobile-ui-checkpoint
 
 DATA_DIR ?= auto
 FIXTURE_LINK ?= testdata/reference_audio

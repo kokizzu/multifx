@@ -4,42 +4,70 @@
   "repository": "https://github.com/kokizzu/multifx",
   "primary_branch": "main",
   "workflow": "flagship-effects-categorized",
-  "previous_checkpoint_commit": "8d6e3acff73219b9976ef639fed9c7d43eb2def5",
+  "previous_checkpoint_commit": "cb39e2b12f03074d26ec85c58b6e31295afb1a1a",
   "latest_audit": {
-    "name": "Flagship browser phone-width keyboard bypass and resume — UI-14f24",
+    "name": "Flagship browser phone-width keyboard scenes and Perform — UI-14f25",
     "date": "2026-12-29",
-    "category": "Browser phone-width keyboard live-rig bypass and re-enable review",
+    "category": "Browser phone-width keyboard scene and Perform review",
     "source_revision": {
-      "implementation_commit": "cb39e2b12f03074d26ec85c58b6e31295afb1a1a",
-      "ui": "Production current-rig block bypass buttons and Bypassed-list Enable action.",
-      "runtime": "HeadlessChrome 151 at 390x844 with local prerecorded stereo Guitar-TECHS DI."
+      "implementation_commit": "102b85f877b943e428bda24b3cb1aeb3972a5d6a",
+      "ui": "Production local eight-slot scene bank and locked Perform dialog with Stop and Panic mute.",
+      "runtime": "HeadlessChrome 151 at 390x844 with local prerecorded stereo Guitar-TECHS DI; browser output muted."
     },
-    "feature": "Review keyboard access to direct live-rig bypass, focus recovery, and re-enable while local processed guitar playback remains active.",
+    "feature": "Review real keyboard access to phone-width scene recall and safe Perform controls against the flagship switch crosswalk while local processed guitar playback remains active.",
     "verification": {
-      "automated": "`make -s web-test-rig-keyboard-bypass-mobile-review` passes. Tab reaches the Clean Boost Bypass button and Enter bypasses it; focus advances to Studio Compressor. The Bypassed area visibly contains an Enable action. Two further Tab events reach Enable, and Enter restores Clean Boost at its applied signal-order slot. The focused Bypass and Enable actions expose visible 2 px outlines. After both changes, the same local Guitar-TECHS source and Worklet retain 16 adjacent finite, non-silent 128-frame blocks.",
-      "visual_review": "Inspected the fresh 390x844 production view after re-enable. Both current-rig blocks, separate Bypass controls, the focused block outline, and the surrounding rig actions are readable without horizontal overflow. During the same tested flow, the intermediate bypassed state was asserted to show one active block and an Enable action for Clean Boost. The screenshot was marked with exact `-revied` and removed through reviewed-scratch plan/apply; its empty output directory was also reviewed and removed. No screenshot or video is tracked.",
-      "regression": "`make -s test-localization test-ui-review-artifact web-test-active-rig-switch` passes (18/18 locale and 3/3 artifact checks). The existing direct-switch suite also verifies catalog state synchronization, focus after middle/last bypass, re-enable, same source/Worklet, and non-silent local guitar output. The focused mobile target runs `web-js-check` as a prerequisite.",
-      "resources": "This adds browser keyboard regression and screenshot coverage; it changes no audio effect, DSP state, callback processing, conversion boundary, or algorithmic latency. No new DSP percentage applies.",
-      "repository_checks": "The focused mobile browser target, the existing active-rig switch regression, localization and review-artifact tests pass; `git diff --check`, `make -s test-docs`, and `make -s research-verify` pass after ledger application.",
-      "publication": "Implementation commit cb39e2b12f03074d26ec85c58b6e31295afb1a1a is published on upstream main."
+      "automated": "`make -s web-test-scene-keyboard-mobile-review` passes. Real Tab/Enter/Shift+Tab/Escape opens Perform, recalls Clean and Lead with current-scene feedback, reaches Stop and Panic mute, mutes and releases audio, stops playback, restores focus, and reopens. After each scene recall and mute release, the same Guitar-TECHS source and Worklet retain 16 adjacent finite, non-silent 128-frame blocks; the captured muted tail peak is zero. The viewport has no horizontal overflow and controls are at least 44 px tall.",
+      "visual_review": "Inspected the fresh 390x844 production Perform screenshot. Exit has a visible focus ring, Clean and Lead labels fit, Lead is visibly the last recalled scene, six empty slots are disabled, recall status is readable, and Stop and Panic mute fit together. The first run exposed missing focus rings on dialog buttons; the follow-up exposed the same gap on the restored Perform opener. Both now have visible focus styling. The screenshot was marked with exact `-revied` and removed through reviewed-scratch plan/apply; its empty output directory was also removed. No screenshot or video is tracked.",
+      "regressions": "`make -s test-localization test-ui-review-artifact web-test-scene-switches web-test-scene-performance web-test-scene-mapping` passes (18/18 locale and 3/3 artifact checks); all three existing production scene regressions pass. The new mobile target runs `web-js-check` as a prerequisite.",
+      "resources": "Only browser UI focus styling and automated review coverage changed. No DSP algorithm, effect state, audio callback, buffer, conversion boundary, or fixed latency changed; no new DSP percentage applies.",
+      "repository_checks": "The focused keyboard browser target and existing scene, Perform, and assignment regressions pass; `make -s test-docs`, `make -s research-verify`, JSON validation, and `git diff --check` pass after ledger application.",
+      "publication": "Implementation commit 102b85f877b943e428bda24b3cb1aeb3972a5d6a is pushed and verified on upstream main; this ledger records its review result."
     },
     "remaining": [
-      "UI-14f25: review phone-width keyboard scene recall and safe Perform controls against the flagship switch crosswalk; verify scene feedback, Stop and Panic mute with local guitar audio.",
-      "Native screen-reader announcements and physical switch feedback remain unverified.",
+      "UI-14f26: review the phone-width keyboard scene-assignment flow, including slot changes and reset/save feedback, against the flagship switch crosswalk; keep physical controller feedback gated on device access.",
+      "Physical switch labels, LEDs, screen-reader announcements, and controller feedback remain unverified.",
       "Physical output, human listening, and sustained target-device timing remain manual.",
-      "The browser's fixed effect slots and controls are not a claim of flagship hardware parity."
+      "The browser's fixed effect slots and controls do not establish flagship hardware UI parity."
     ],
-    "qualification": "HeadlessChrome output is muted. Non-silent captured blocks verify continuity and state changes, not human listening, physical endpoint behavior, or target-device timing.",
-    "implementation_commit": "cb39e2b12f03074d26ec85c58b6e31295afb1a1a",
-    "status": "At 390x844, Tab and Enter bypass Clean Boost, move focus to the remaining Studio Compressor, then reach Enable and restore Clean Boost to its signal-order slot. The Bypassed list and Enable action are visible while off, focus is visible at both actions, and the same local source and Worklet produce finite non-silent audio after bypass and re-enable."
+    "qualification": "HeadlessChrome output is muted. Finite non-silent captured blocks verify state and continuity, not human listening, physical endpoints, controller behavior, or target-device timing.",
+    "implementation_commit": "102b85f877b943e428bda24b3cb1aeb3972a5d6a",
+    "status": "At 390x844, real Tab/Enter/Shift+Tab/Escape actions open Perform, recall Clean then Lead with current-scene feedback, reach Stop and Panic mute, mute/release the same local guitar playback, stop, restore focus to Perform, and reopen. The same source and Worklet retain 16 adjacent finite non-silent 128-frame blocks after scene recall and mute release; the muted tail peak is zero. Visible focus rings and layout pass."
   },
   "continuation_cursor": {
     "task": "Flagship UI and flow fidelity",
     "next_device": "Browser/WASM flow review first; graphical Linux/Windows only after browser acceptance, then Android app UI",
-    "next_feature": "UI-14f25: review phone-width keyboard scene recall and safe Perform controls against the flagship switch crosswalk; verify scene feedback, Stop and Panic mute with local guitar audio.",
+    "next_feature": "UI-14f26: review the phone-width keyboard scene-assignment flow, including slot changes and reset/save feedback, against the flagship switch crosswalk; keep physical controller feedback gated on device access.",
     "qualification": "The crosswalk records manufacturer interaction patterns and source/version limits; it does not claim TabletFX already matches any flagship UI or prove installed hardware firmware. UI-14a, UI-14b1–b3, and UI-14c1–c5 have desktop evidence only; UI-14f1/f2 add one selected-effect tablet-width sample at 800x900 and one mobile-emulated sample at 390x844, and UI-14f3 adds focused accessible-name and Enter-commit evidence for that selected block. Other phone-width flows, complete keyboard-only use/focus, contrast, touch-size, screen-reader, and remaining browser-flow checks remain open. The broad `web-test-ui-workspace` attempt timed out before assertions while host load was 30.77/20.63/17.67 with active FFmpeg/gopls work; it was not retried. UI-14c1 selects and edits an existing fixed audio block. UI-14c2 changes only a loaded preset copy, cannot cross processing-pass boundaries, and does not reorder active-rig blocks. UI-14c3a resets only the staged loaded copy; UI-14c3b adds bounded undo/redo for that copy, with at most 12 entries and 4 MiB serialized UTF-8 payload; JavaScript heap overhead and browser control-path CPU are unmeasured. UI-14c4 is limited to visible descriptor-backed continuous/range parameters on the selected active-rig block; native choice controls and legacy/non-descriptor controls do not gain numeric fields. UI-14c5 adds a browser-only Bypass control through the existing effect enable message; the focused local-guitar test sees no silent 128-frame block, while browser control-path CPU and UI memory remain unmeasured. Apply remains separate, and no DSP, callback work, or fixed latency changed. Browser callback percentages and state bytes are project measurements on this browser/host, not vendor DSP percentages or target-device guarantees. SYN-05/PitchEngine gates remain unrun, and no failed request was retried. Android callback capture commit a3c045dec27cbd06455b24c5647240d527a6886c and Linux/JACK capture commit 9880afd84d74311b3ffd3ba28e372b73e6759921 remain published; Android app/device integration, physical JACK/PipeWire and Windows endpoints, full tone-graph restore, human listening, hardware comparison, exact FM9 Mark II Turbo applicability, installed firmware, and sustained target-device timing remain open."
   },
   "completed_checkpoints": [
+    {
+      "name": "Flagship browser phone-width keyboard scenes and Perform — UI-14f25",
+      "date": "2026-12-29",
+      "category": "Browser phone-width keyboard scene and Perform review",
+      "source_revision": {
+        "implementation_commit": "102b85f877b943e428bda24b3cb1aeb3972a5d6a",
+        "ui": "Production local eight-slot scene bank and locked Perform dialog with Stop and Panic mute.",
+        "runtime": "HeadlessChrome 151 at 390x844 with local prerecorded stereo Guitar-TECHS DI; browser output muted."
+      },
+      "feature": "Review real keyboard access to phone-width scene recall and safe Perform controls against the flagship switch crosswalk while local processed guitar playback remains active.",
+      "verification": {
+        "automated": "`make -s web-test-scene-keyboard-mobile-review` passes. Real Tab/Enter/Shift+Tab/Escape opens Perform, recalls Clean and Lead with current-scene feedback, reaches Stop and Panic mute, mutes and releases audio, stops playback, restores focus, and reopens. After each scene recall and mute release, the same Guitar-TECHS source and Worklet retain 16 adjacent finite, non-silent 128-frame blocks; the captured muted tail peak is zero. The viewport has no horizontal overflow and controls are at least 44 px tall.",
+        "visual_review": "Inspected the fresh 390x844 production Perform screenshot. Exit has a visible focus ring, Clean and Lead labels fit, Lead is visibly the last recalled scene, six empty slots are disabled, recall status is readable, and Stop and Panic mute fit together. The first run exposed missing focus rings on dialog buttons; the follow-up exposed the same gap on the restored Perform opener. Both now have visible focus styling. The screenshot was marked with exact `-revied` and removed through reviewed-scratch plan/apply; its empty output directory was also removed. No screenshot or video is tracked.",
+        "regressions": "`make -s test-localization test-ui-review-artifact web-test-scene-switches web-test-scene-performance web-test-scene-mapping` passes (18/18 locale and 3/3 artifact checks); all three existing production scene regressions pass. The new mobile target runs `web-js-check` as a prerequisite.",
+        "resources": "Only browser UI focus styling and automated review coverage changed. No DSP algorithm, effect state, audio callback, buffer, conversion boundary, or fixed latency changed; no new DSP percentage applies.",
+        "repository_checks": "The focused keyboard browser target and existing scene, Perform, and assignment regressions pass; `make -s test-docs`, `make -s research-verify`, JSON validation, and `git diff --check` pass after ledger application.",
+        "publication": "Implementation commit 102b85f877b943e428bda24b3cb1aeb3972a5d6a is pushed and verified on upstream main; this ledger records its review result."
+      },
+      "remaining": [
+        "UI-14f26: review the phone-width keyboard scene-assignment flow, including slot changes and reset/save feedback, against the flagship switch crosswalk; keep physical controller feedback gated on device access.",
+        "Physical switch labels, LEDs, screen-reader announcements, and controller feedback remain unverified.",
+        "Physical output, human listening, and sustained target-device timing remain manual.",
+        "The browser's fixed effect slots and controls do not establish flagship hardware UI parity."
+      ],
+      "qualification": "HeadlessChrome output is muted. Finite non-silent captured blocks verify state and continuity, not human listening, physical endpoints, controller behavior, or target-device timing.",
+      "implementation_commit": "102b85f877b943e428bda24b3cb1aeb3972a5d6a",
+      "status": "At 390x844, real Tab/Enter/Shift+Tab/Escape actions open Perform, recall Clean then Lead with current-scene feedback, reach Stop and Panic mute, mute/release the same local guitar playback, stop, restore focus to Perform, and reopen. The same source and Worklet retain 16 adjacent finite non-silent 128-frame blocks after scene recall and mute release; the muted tail peak is zero. Visible focus rings and layout pass."
+    },
     {
       "name": "Flagship browser phone-width keyboard bypass and resume — UI-14f24",
       "date": "2026-12-29",
@@ -19988,16 +20016,16 @@
     }
   ],
   "previous_checkpoint": {
-    "name": "Flagship browser phone-width keyboard rig edit — UI-14f23",
-    "date": "2026-12-29",
-    "category": "Browser phone-width keyboard rig discovery and edit review",
-    "status": "At 390x844, real keyboard input navigates category and search, selects and enables one Treble Booster, returns to the rig, opens its editor, and changes Cutoff from 500 to 510 Hz. The same prerecorded source and Worklet remain active, with 16 adjacent finite non-silent 128-frame blocks after both enable and edit. Focus indicators and layout pass."
-  },
-  "current_checkpoint": {
     "name": "Flagship browser phone-width keyboard bypass and resume — UI-14f24",
     "date": "2026-12-29",
     "category": "Browser phone-width keyboard live-rig bypass and re-enable review",
     "status": "At 390x844, Tab and Enter bypass Clean Boost, move focus to the remaining Studio Compressor, then reach Enable and restore Clean Boost to its signal-order slot. The Bypassed list and Enable action are visible while off, focus is visible at both actions, and the same local source and Worklet produce finite non-silent audio after bypass and re-enable."
+  },
+  "current_checkpoint": {
+    "name": "Flagship browser phone-width keyboard scenes and Perform — UI-14f25",
+    "date": "2026-12-29",
+    "category": "Browser phone-width keyboard scene and Perform review",
+    "status": "At 390x844, real Tab/Enter/Shift+Tab/Escape actions open Perform, recall Clean then Lead with current-scene feedback, reach Stop and Panic mute, mute/release the same local guitar playback, stop, restore focus to Perform, and reopen. The same source and Worklet retain 16 adjacent finite non-silent 128-frame blocks after scene recall and mute release; the muted tail peak is zero. Visible focus rings and layout pass."
   },
   "next_research": [
     {
@@ -20302,6 +20330,13 @@
     }
   ],
   "active_goal_checkpoints": [
+    {
+      "name": "Flagship browser phone-width keyboard scenes and Perform — UI-14f25",
+      "date": "2026-12-29",
+      "category": "Browser phone-width keyboard scene and Perform review",
+      "implementation_commit": "102b85f877b943e428bda24b3cb1aeb3972a5d6a",
+      "status": "At 390x844, real Tab/Enter/Shift+Tab/Escape actions open Perform, recall Clean then Lead with current-scene feedback, reach Stop and Panic mute, mute/release the same local guitar playback, stop, restore focus to Perform, and reopen. The same source and Worklet retain 16 adjacent finite non-silent 128-frame blocks after scene recall and mute release; the muted tail peak is zero. Visible focus rings and layout pass."
+    },
     {
       "name": "Flagship browser phone-width keyboard bypass and resume — UI-14f24",
       "date": "2026-12-29",
