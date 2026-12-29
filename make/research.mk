@@ -2076,6 +2076,20 @@ verify-scene-save-load-keyboard-mobile-ui-checkpoint:
 test-scene-save-load-keyboard-mobile-ui-checkpoint:
 	$(PYTHON) scripts/record_scene_save_load_keyboard_mobile_ui_checkpoint.py test
 
+# Phone-width keyboard scene library export/import/restore preview review.
+.PHONY: plan-scene-library-keyboard-mobile-ui-checkpoint apply-scene-library-keyboard-mobile-ui-checkpoint verify-scene-library-keyboard-mobile-ui-checkpoint test-scene-library-keyboard-mobile-ui-checkpoint
+plan-scene-library-keyboard-mobile-ui-checkpoint:
+	$(PYTHON) scripts/record_scene_library_keyboard_mobile_ui_checkpoint.py plan
+
+apply-scene-library-keyboard-mobile-ui-checkpoint:
+	$(PYTHON) scripts/record_scene_library_keyboard_mobile_ui_checkpoint.py apply
+
+verify-scene-library-keyboard-mobile-ui-checkpoint:
+	$(PYTHON) scripts/record_scene_library_keyboard_mobile_ui_checkpoint.py verify
+
+test-scene-library-keyboard-mobile-ui-checkpoint:
+	$(PYTHON) scripts/record_scene_library_keyboard_mobile_ui_checkpoint.py test
+
 # Phone-width browser catalog-to-live-rig handoff review checkpoint.
 .PHONY: plan-catalog-rig-handoff-mobile-ui-checkpoint apply-catalog-rig-handoff-mobile-ui-checkpoint verify-catalog-rig-handoff-mobile-ui-checkpoint test-catalog-rig-handoff-mobile-ui-checkpoint
 plan-catalog-rig-handoff-mobile-ui-checkpoint:

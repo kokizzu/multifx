@@ -4,42 +4,70 @@
   "repository": "https://github.com/kokizzu/multifx",
   "primary_branch": "main",
   "workflow": "flagship-effects-categorized",
-  "previous_checkpoint_commit": "e65f739255fe34ea07d4c05620378107e3eb7006",
+  "previous_checkpoint_commit": "6a6ff1450ed37c2d871faeacb9f772a6bb4f9a14",
   "latest_audit": {
-    "name": "Flagship browser phone-width keyboard scene save/load — UI-14f27",
+    "name": "Flagship browser phone-width keyboard scene library — UI-14f28",
     "date": "2026-12-29",
-    "category": "Browser phone-width keyboard scene save/load review",
+    "category": "Browser phone-width keyboard scene library review",
     "source_revision": {
-      "implementation_commit": "6a6ff1450ed37c2d871faeacb9f772a6bb4f9a14",
-      "ui": "Production eight-slot scene bank, Save/Load controls, overwrite confirmation, and scene-switch feedback.",
+      "implementation_commit": "edd1c0f05a18cb66f86addab0c6235156e6d8224",
+      "ui": "Production eight-slot scene export/import buttons and destructive restore comparison dialog.",
       "runtime": "HeadlessChrome 151 at 390x844 with local prerecorded stereo Guitar-TECHS DI; browser output muted."
     },
-    "feature": "Review phone-width keyboard access to save, load, overwrite confirmation, and slot feedback against the flagship scene flow while local processed guitar playback remains active.",
+    "feature": "Review keyboard export, import, restore preview, cancel, and confirmed restore against the flagship scene workflow while local processed guitar playback remains active.",
     "verification": {
-      "automated": "`make -s web-test-scene-save-load-keyboard-mobile-review` passes with `web-js-check` as a prerequisite. Real Enter/Tab/ArrowDown/Ctrl+A keyboard events save Practice to empty slot 3, retain its name and saved status in local storage and the scene switch, then Load it after a live Clean Boost change. The same Guitar-TECHS source and Worklet retain 16 adjacent finite, non-silent 128-frame blocks. The occupied Lead overwrite opens Chromium's real native confirm dialog: DevTools dismisses the first and accepts the second. Dismissal leaves the prior scene and stored JSON unchanged; acceptance writes Replacement and updates the switch label, with 16 more finite non-silent blocks after each decision.",
-      "visual_review": "Inspected the fresh production capture at 390x844. Slot and name fields, Save/Load, Export/Import, scene details, status, and surrounding panel fit without horizontal overflow; controls are at least 44 px and the focused Save button has a visible 2 px outline. The first browser runs exposed the missing scene-editor focus outline and 42 px slot/name fields; both were corrected and the full flow passes. The screenshot was marked `-revied` and removed through exact reviewed-scratch plan/apply; its empty output directory was removed separately. No screenshot or video is tracked.",
-      "regressions": "`make -s test-localization test-ui-review-artifact web-test-scene-mapping web-test-scene-performance web-test-scene-switches web-test-scene-keyboard-mobile-review web-test-scene-assignment-keyboard-mobile-review` passes: localization 18/18, artifact 3/3, and all six browser scene flows. The focused scene target also passes with the actual Chromium confirmation dialog dismissed and accepted through the DevTools harness.",
-      "resources": "Only scene-editor focus/touch styling and browser test coverage changed. Scene save/load metadata does not enter the audio callback; no DSP work, effect state, buffer, conversion boundary, or fixed latency changed, so there is no added DSP percentage.",
-      "repository_checks": "The focused save/load keyboard browser target and adjacent scene regressions pass; `test-docs`, `research-verify`, JSON validation, and `git diff --check` pass after ledger application.",
-      "publication": "Implementation commits 0f4ecf1e2d594ebd4fad750945aa65d0c0a3729c and 6a6ff1450ed37c2d871faeacb9f772a6bb4f9a14 are pushed and verified on upstream main; this ledger records the final dialog coverage commit."
+      "automated": "`make -s web-test-scene-library-keyboard-mobile-review` passes with `web-js-check` as a prerequisite. Real Enter/Tab events export `tabletfx-effect-scenes-v26.json` as a local Blob, reach Import, request the file-selection entry point, and stage an eight-slot backup without changing storage. The preview shows a changed name and one populated slot marked for clearing. Enter on Cancel preserves the prior JSON and returns focus to Import; a second selection plus Tab/Enter on Restore all writes the reviewed canonical schema and updates switch labels. The same Guitar-TECHS source and Worklet retain 16 adjacent finite, non-silent 128-frame blocks after export, cancel, and restore.",
+      "visual_review": "Inspected the fresh production restore dialog at 390x844. All eight saved/backup rows fit; the destructive Clear slot warning is visible in orange; Cancel and Restore all are fully visible, at least 44 px high, and the focused Cancel control has a 3 px outline. No horizontal overflow. The capture was 59,936 bytes, marked `-revied`, and removed through exact reviewed-scratch plan/apply; its empty output directory was removed separately. No screenshot or video is tracked.",
+      "regressions": "`make -s web-test-scene-share test-localization test-ui-review-artifact` passes: local scene-sharing privacy/import checks, localization 18/18, and artifact-helper tests 3/3. The focused scene-library review passes with the production Import request, Cancel focus return, confirmed restore, and live audio.",
+      "resources": "Only browser review coverage and Make/script wiring changed; production scene behavior is unchanged. No DSP callback work, effect state, buffers, conversion boundary, or fixed latency changed, so added DSP usage is 0%. HeadlessChrome callback CPU is not inferred.",
+      "repository_checks": "The focused review and adjacent scene/share tests pass; `git diff --check` passes. `test-docs`, `research-verify`, JSON validation, and the format-preserving checkpoint verifier run after ledger apply.",
+      "publication": "The focused browser-test checkpoint is pushed as `edd1c0f05a18cb66f86addab0c6235156e6d8224` and verified on upstream main; this ledger records the review."
     },
     "remaining": [
-      "UI-14f28: review phone-width keyboard scene library import/export and restore preview against the flagship scene flow while local guitar playback continues; physical file-picker and controller feedback remain device-gated.",
-      "Physical switch labels, LEDs, screen-reader announcements, and controller feedback remain unverified.",
-      "Physical output, human listening, and sustained target-device timing remain manual.",
-      "The browser's fixed effect slots and controls do not establish flagship hardware UI parity."
+      "UI-14f29: review phone-width keyboard preset save/open, dirty-state recovery, and safe Apply against the flagship preset workflow while local guitar playback continues; native file-picker and screen-reader behavior remain device-gated.",
+      "UI-14f30: investigate and fix the already-observed 780 px Mono Guitar Synth preset-review horizontal overflow; the existing run failed its page-fit assertion and was not rerun.",
+      "Native handset file-picker, screen-reader announcements, physical switch feedback, human listening, and sustained target-device timing remain manual.",
+      "Other browser flows and full flagship interaction coverage remain open; this one flow does not establish complete UI/UX parity."
     ],
-    "qualification": "The overwrite branch uses Chromium's real native confirmation dialog, with DevTools accepting and dismissing it; the dialog itself is not captured as page pixels. HeadlessChrome output is muted. Finite non-silent captured blocks verify state and continuity, not human listening, physical endpoints, controller behavior, or target-device timing.",
-    "implementation_commit": "6a6ff1450ed37c2d871faeacb9f772a6bb4f9a14",
-    "status": "At 390x844, keyboard Save creates Practice in empty slot 3 with persistent slot feedback; Load restores it without replacing the same Guitar-TECHS source or Worklet. Recalling Clean, then saving over Lead, opens Chromium's real native confirmation twice: dismiss preserves Lead and its stored JSON, accept saves Replacement and updates the visible switch label. Sixteen adjacent finite, non-silent 128-frame blocks remain after save, load, both confirmation decisions, and overwrite. Scene controls meet 44 px and visible keyboard-focus requirements."
+    "qualification": "The import button's keyboard event and request to open the native picker are checked, then a local in-page fixture supplies the selected file. Native OS picker behavior is not tested. HeadlessChrome output is muted; finite non-silent captured blocks verify state and continuity, not human listening or physical endpoint behavior.",
+    "implementation_commit": "edd1c0f05a18cb66f86addab0c6235156e6d8224",
+    "status": "At 390x844, keyboard navigation exports the full eight-slot schema-v26 scene library to a local JSON Blob, requests Import, and opens a comparison preview before replacement. The preview identifies changed names and warns in orange when a populated saved slot will be cleared. Keyboard Cancel leaves stored scenes unchanged and returns focus to Import; a second import plus Tab/Enter restores all eight reviewed slots and updates scene-switch labels. Export, cancel, and restore preserve the same local Guitar-TECHS source and Worklet, with 16 adjacent finite, non-silent 128-frame blocks after each action."
   },
   "continuation_cursor": {
     "task": "Flagship UI and flow fidelity",
     "next_device": "Browser/WASM flow review first; graphical Linux/Windows only after browser acceptance, then Android app UI",
-    "next_feature": "UI-14f28: review phone-width keyboard scene library import/export and restore preview against the flagship scene flow while local guitar playback continues; physical file-picker and controller feedback remain device-gated.",
+    "next_feature": "UI-14f29: review phone-width keyboard preset save/open, dirty-state recovery, and safe Apply against the flagship preset workflow while local guitar playback continues; native file-picker and screen-reader behavior remain device-gated.",
     "qualification": "The crosswalk records manufacturer interaction patterns and source/version limits; it does not claim TabletFX already matches any flagship UI or prove installed hardware firmware. UI-14a, UI-14b1–b3, and UI-14c1–c5 have desktop evidence only; UI-14f1/f2 add one selected-effect tablet-width sample at 800x900 and one mobile-emulated sample at 390x844, and UI-14f3 adds focused accessible-name and Enter-commit evidence for that selected block. Other phone-width flows, complete keyboard-only use/focus, contrast, touch-size, screen-reader, and remaining browser-flow checks remain open. The broad `web-test-ui-workspace` attempt timed out before assertions while host load was 30.77/20.63/17.67 with active FFmpeg/gopls work; it was not retried. UI-14c1 selects and edits an existing fixed audio block. UI-14c2 changes only a loaded preset copy, cannot cross processing-pass boundaries, and does not reorder active-rig blocks. UI-14c3a resets only the staged loaded copy; UI-14c3b adds bounded undo/redo for that copy, with at most 12 entries and 4 MiB serialized UTF-8 payload; JavaScript heap overhead and browser control-path CPU are unmeasured. UI-14c4 is limited to visible descriptor-backed continuous/range parameters on the selected active-rig block; native choice controls and legacy/non-descriptor controls do not gain numeric fields. UI-14c5 adds a browser-only Bypass control through the existing effect enable message; the focused local-guitar test sees no silent 128-frame block, while browser control-path CPU and UI memory remain unmeasured. Apply remains separate, and no DSP, callback work, or fixed latency changed. Browser callback percentages and state bytes are project measurements on this browser/host, not vendor DSP percentages or target-device guarantees. SYN-05/PitchEngine gates remain unrun, and no failed request was retried. Android callback capture commit a3c045dec27cbd06455b24c5647240d527a6886c and Linux/JACK capture commit 9880afd84d74311b3ffd3ba28e372b73e6759921 remain published; Android app/device integration, physical JACK/PipeWire and Windows endpoints, full tone-graph restore, human listening, hardware comparison, exact FM9 Mark II Turbo applicability, installed firmware, and sustained target-device timing remain open."
   },
   "completed_checkpoints": [
+    {
+      "name": "Flagship browser phone-width keyboard scene library — UI-14f28",
+      "date": "2026-12-29",
+      "category": "Browser phone-width keyboard scene library review",
+      "source_revision": {
+        "implementation_commit": "edd1c0f05a18cb66f86addab0c6235156e6d8224",
+        "ui": "Production eight-slot scene export/import buttons and destructive restore comparison dialog.",
+        "runtime": "HeadlessChrome 151 at 390x844 with local prerecorded stereo Guitar-TECHS DI; browser output muted."
+      },
+      "feature": "Review keyboard export, import, restore preview, cancel, and confirmed restore against the flagship scene workflow while local processed guitar playback remains active.",
+      "verification": {
+        "automated": "`make -s web-test-scene-library-keyboard-mobile-review` passes with `web-js-check` as a prerequisite. Real Enter/Tab events export `tabletfx-effect-scenes-v26.json` as a local Blob, reach Import, request the file-selection entry point, and stage an eight-slot backup without changing storage. The preview shows a changed name and one populated slot marked for clearing. Enter on Cancel preserves the prior JSON and returns focus to Import; a second selection plus Tab/Enter on Restore all writes the reviewed canonical schema and updates switch labels. The same Guitar-TECHS source and Worklet retain 16 adjacent finite, non-silent 128-frame blocks after export, cancel, and restore.",
+        "visual_review": "Inspected the fresh production restore dialog at 390x844. All eight saved/backup rows fit; the destructive Clear slot warning is visible in orange; Cancel and Restore all are fully visible, at least 44 px high, and the focused Cancel control has a 3 px outline. No horizontal overflow. The capture was 59,936 bytes, marked `-revied`, and removed through exact reviewed-scratch plan/apply; its empty output directory was removed separately. No screenshot or video is tracked.",
+        "regressions": "`make -s web-test-scene-share test-localization test-ui-review-artifact` passes: local scene-sharing privacy/import checks, localization 18/18, and artifact-helper tests 3/3. The focused scene-library review passes with the production Import request, Cancel focus return, confirmed restore, and live audio.",
+        "resources": "Only browser review coverage and Make/script wiring changed; production scene behavior is unchanged. No DSP callback work, effect state, buffers, conversion boundary, or fixed latency changed, so added DSP usage is 0%. HeadlessChrome callback CPU is not inferred.",
+        "repository_checks": "The focused review and adjacent scene/share tests pass; `git diff --check` passes. `test-docs`, `research-verify`, JSON validation, and the format-preserving checkpoint verifier run after ledger apply.",
+        "publication": "The focused browser-test checkpoint is pushed as `edd1c0f05a18cb66f86addab0c6235156e6d8224` and verified on upstream main; this ledger records the review."
+      },
+      "remaining": [
+        "UI-14f29: review phone-width keyboard preset save/open, dirty-state recovery, and safe Apply against the flagship preset workflow while local guitar playback continues; native file-picker and screen-reader behavior remain device-gated.",
+        "UI-14f30: investigate and fix the already-observed 780 px Mono Guitar Synth preset-review horizontal overflow; the existing run failed its page-fit assertion and was not rerun.",
+        "Native handset file-picker, screen-reader announcements, physical switch feedback, human listening, and sustained target-device timing remain manual.",
+        "Other browser flows and full flagship interaction coverage remain open; this one flow does not establish complete UI/UX parity."
+      ],
+      "qualification": "The import button's keyboard event and request to open the native picker are checked, then a local in-page fixture supplies the selected file. Native OS picker behavior is not tested. HeadlessChrome output is muted; finite non-silent captured blocks verify state and continuity, not human listening or physical endpoint behavior.",
+      "implementation_commit": "edd1c0f05a18cb66f86addab0c6235156e6d8224",
+      "status": "At 390x844, keyboard navigation exports the full eight-slot schema-v26 scene library to a local JSON Blob, requests Import, and opens a comparison preview before replacement. The preview identifies changed names and warns in orange when a populated saved slot will be cleared. Keyboard Cancel leaves stored scenes unchanged and returns focus to Import; a second import plus Tab/Enter restores all eight reviewed slots and updates scene-switch labels. Export, cancel, and restore preserve the same local Guitar-TECHS source and Worklet, with 16 adjacent finite, non-silent 128-frame blocks after each action."
+    },
     {
       "name": "Flagship browser phone-width keyboard scene save/load — UI-14f27",
       "date": "2026-12-29",
@@ -20072,16 +20100,16 @@
     }
   ],
   "previous_checkpoint": {
-    "name": "Flagship browser phone-width keyboard scene assignment — UI-14f26",
-    "date": "2026-12-29",
-    "category": "Browser phone-width keyboard scene assignment review",
-    "status": "At 390x844, real Enter opens Assign switches, Tab reaches Switch 1, ArrowDown saves a slot swap, and the next ArrowDown exercises failed storage: the previous mapping remains and the failure is announced. Tab x8 reaches Reset; Enter restores and saves the default layout. All eight labels fit, keyboard focus is visible, and original scene slots remain unchanged. The same local Guitar-TECHS source and Worklet retain 16 adjacent finite non-silent 128-frame blocks after save, failed save, and reset."
-  },
-  "current_checkpoint": {
     "name": "Flagship browser phone-width keyboard scene save/load — UI-14f27",
     "date": "2026-12-29",
     "category": "Browser phone-width keyboard scene save/load review",
     "status": "At 390x844, keyboard Save creates Practice in empty slot 3 with persistent slot feedback; Load restores it without replacing the same Guitar-TECHS source or Worklet. Recalling Clean, then saving over Lead, opens Chromium's real native confirmation twice: dismiss preserves Lead and its stored JSON, accept saves Replacement and updates the visible switch label. Sixteen adjacent finite, non-silent 128-frame blocks remain after save, load, both confirmation decisions, and overwrite. Scene controls meet 44 px and visible keyboard-focus requirements."
+  },
+  "current_checkpoint": {
+    "name": "Flagship browser phone-width keyboard scene library — UI-14f28",
+    "date": "2026-12-29",
+    "category": "Browser phone-width keyboard scene library review",
+    "status": "At 390x844, keyboard navigation exports the full eight-slot schema-v26 scene library to a local JSON Blob, requests Import, and opens a comparison preview before replacement. The preview identifies changed names and warns in orange when a populated saved slot will be cleared. Keyboard Cancel leaves stored scenes unchanged and returns focus to Import; a second import plus Tab/Enter restores all eight reviewed slots and updates scene-switch labels. Export, cancel, and restore preserve the same local Guitar-TECHS source and Worklet, with 16 adjacent finite, non-silent 128-frame blocks after each action."
   },
   "next_research": [
     {
@@ -20386,6 +20414,13 @@
     }
   ],
   "active_goal_checkpoints": [
+    {
+      "name": "Flagship browser phone-width keyboard scene library — UI-14f28",
+      "date": "2026-12-29",
+      "category": "Browser phone-width keyboard scene library review",
+      "implementation_commit": "edd1c0f05a18cb66f86addab0c6235156e6d8224",
+      "status": "At 390x844, keyboard navigation exports the full eight-slot schema-v26 scene library to a local JSON Blob, requests Import, and opens a comparison preview before replacement. The preview identifies changed names and warns in orange when a populated saved slot will be cleared. Keyboard Cancel leaves stored scenes unchanged and returns focus to Import; a second import plus Tab/Enter restores all eight reviewed slots and updates scene-switch labels. Export, cancel, and restore preserve the same local Guitar-TECHS source and Worklet, with 16 adjacent finite, non-silent 128-frame blocks after each action."
+    },
     {
       "name": "Flagship browser phone-width keyboard scene save/load — UI-14f27",
       "date": "2026-12-29",
