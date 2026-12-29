@@ -800,6 +800,14 @@ web-test-preset-mobile-review: web-js-check
 	$(PYTHON) scripts/web.py test-rig-saved --capture-test-review --review-output "$(PRESET_REVIEW_OUTPUT_DIR)/saved-library-390x844.png" --review-width 390 --review-height 844 --review-mobile true --review-selector "#preset-library-title"
 	$(PYTHON) scripts/web.py test-rig-recovery --capture-test-review --review-output "$(PRESET_REVIEW_OUTPUT_DIR)/recovery-prompt-390x844.png" --review-width 390 --review-height 844 --review-mobile true --review-selector "#preset-recovery"
 
+# Capture the actual preset-share review/download state after the production flow test.
+PRESET_SHARE_REVIEW_OUTPUT_DIR ?= /tmp/multifx-preset-share-mobile-review
+.PHONY: web-test-preset-share-mobile-review
+web-test-preset-share-mobile-review: web-js-check
+	mkdir -p "$(PRESET_SHARE_REVIEW_OUTPUT_DIR)"
+	$(PYTHON) scripts/web.py test-rig-export --capture-test-review --review-output "$(PRESET_SHARE_REVIEW_OUTPUT_DIR)/preset-share-390x844.png" --review-width 390 --review-height 844 --review-mobile true --review-selector "#browser-preset-share"
+	$(PYTHON) scripts/web.py test-preset-share
+
 web-test-active-rig-switch:
 	$(PYTHON) scripts/web.py test-active-rig-switch
 
