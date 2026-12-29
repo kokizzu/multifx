@@ -18375,6 +18375,28 @@ function renderBypassedRigBlocks(rows) {
   rigBypassed.hidden = rigBypassedList.hidden && undoRemoval.hidden;
 }
 
+function renderCatalogRigContext(enabledRows) {
+  const chain = document.getElementById("catalog-rig-chain");
+  const count = document.getElementById("catalog-rig-count");
+  if (!chain || !count) return;
+  count.textContent = activeRigCount.value;
+  chain.replaceChildren();
+  for (const [position, row] of enabledRows.entries()) {
+    const checkbox = row.querySelector("input[data-effect]");
+    const item = document.createElement("li");
+    item.dataset.effect = checkbox.dataset.effect;
+    const number = document.createElement("span");
+    number.className = "catalog-rig-position";
+    number.textContent = String(position + 1);
+    const name = document.createElement("span");
+    name.className = "catalog-rig-effect-name";
+    name.textContent = (row.querySelector(".effect-name")?.textContent || "Effect block")
+      .split(" · ")[0].trim();
+    item.append(number, name);
+    chain.append(item);
+  }
+}
+
 function renderActiveRigOverview() {
   updateRigSave();
   clearRigDrag();
@@ -18404,6 +18426,7 @@ function renderActiveRigOverview() {
     ? "rig.active.enabled.one"
     : "rig.active.enabled.many";
   activeRigCount.value = `${enabledRows.length} ${appLocaleCatalog.get(countKey)}`;
+  renderCatalogRigContext(enabledRows);
   const focused = activeRigEffects.contains(document.activeElement) ? document.activeElement.dataset : null;
   activeRigEffects.replaceChildren();
   if (!enabledRows.length) {
@@ -97216,6 +97239,95 @@ async function runCatalogPresetReview() {
   }
 }
 
+async function runCatalogHandoffReview() {
+  testResult.hidden = false;
+  let playbackStarted = false;
+  try {
+    await processorReady;
+    const chain = document.getElementById("catalog-rig-chain");
+    const count = document.getElementById("catalog-rig-count");
+    const box = effectsList.querySelector('input[data-effect="161"]');
+    if (!chain || !count || !box) throw new Error("Catalog-to-rig context is missing.");
+    effectCategoryFilter.value = "drive";
+    effectCategoryFilter.dispatchEvent(new Event("change", { bubbles: true }));
+    effectSearch.value = "treble booster";
+    effectSearch.dispatchEvent(new Event("input", { bubbles: true }));
+    const visible = () => rigChangeEffectRows()
+      .filter(item => !item.row.hidden).map(item => item.index);
+    const expectedChain = () => rigSignalOrder.filter(index =>
+      effectsList.querySelector(`input[data-effect="${index}"]`)?.checked);
+    const actualChain = () => [...chain.querySelectorAll("li")]
+      .map(item => Number(item.dataset.effect));
+    const verifyContext = () => {
+      if (visible().join() !== "161" || effectCategoryFilter.value !== "drive" ||
+          effectSearch.value !== "treble booster" ||
+          actualChain().join() !== expectedChain().join() ||
+          count.textContent !== activeRigCount.value) {
+        throw new Error("Catalog filters or live chain summary lost the effect toggle state.");
+      }
+    };
+    verifyContext();
+    const review = await startRigAudioReview();
+    playbackStarted = review.live;
+    if (!review.live || !review.source || !review.node) {
+      throw new Error("Local stereo guitar playback did not start.");
+    }
+    const verifyAudio = async label => {
+      await waitForBrowserSmokeCaptureReset(review.counts, false);
+      await waitForCapture(review.counts, 8192);
+      if (activeSource !== review.source || workletNode !== review.node ||
+          audioStatus.textContent.trim() !== "Playing processed chain") {
+        throw new Error(`${label} restarted or stopped local guitar playback.`);
+      }
+      for (let start = 0; start < 8192; start += 256) {
+        let energy = 0;
+        for (let index = start; index < start + 256; index += 1) {
+          const sample = review.samples[index];
+          if (!Number.isFinite(sample)) throw new Error(`${label} produced invalid audio.`);
+          energy += sample * sample;
+        }
+        if (!(energy > 0)) throw new Error(`${label} produced a silent 128-frame stereo block.`);
+      }
+    };
+    for (const [enabled, label] of [
+      [true, "Enable"],
+      [false, "Bypass"],
+      [true, "Re-enable"],
+    ]) {
+      if (box.checked !== enabled) box.click();
+      verifyContext();
+      await verifyAudio(label);
+    }
+    await stopBrowserSmokePlaybackAndWait();
+    playbackStarted = false;
+    effectCategoryFilter.scrollIntoView({ block: "center" });
+    const context = chain.closest(".catalog-rig-context");
+    const nav = document.querySelector(".workspace-nav");
+    if (window.innerWidth <= 520 && context && nav) {
+      const contextRect = context.getBoundingClientRect();
+      const navBottom = nav.getBoundingClientRect().bottom;
+      const filterRect = effectCategoryFilter.getBoundingClientRect();
+      if (contextRect.height > 110 || contextRect.top < navBottom - 1 ||
+          contextRect.bottom > window.innerHeight || filterRect.top < contextRect.bottom ||
+          context.scrollWidth > context.clientWidth + 1) {
+        throw new Error("Phone-width chain context covers the filter or leaves the viewport.");
+      }
+    }
+    testResult.textContent = JSON.stringify({
+      effect: "Treble Booster",
+      contextEffects: actualChain(),
+      toggles: ["enable", "bypass", "re-enable"],
+      localAudio: "same source and Worklet; no silent 128-frame stereo block",
+    });
+    testResult.dataset.status = "passed";
+  } catch (error) {
+    testResult.dataset.status = "failed";
+    testResult.textContent = error.message;
+  } finally {
+    if (playbackStarted) await stopBrowserSmokePlaybackAndWait().catch(() => {});
+  }
+}
+
 async function runInlineRigReview() {
   testResult.hidden = false;
   try {
@@ -100471,6 +100583,8 @@ if (selftestMode === "practice-position") {
   void runTunerAccessReview();
 } else if (selftestMode === "rig-catalog") {
   void runCatalogPresetReview();
+} else if (selftestMode === "rig-handoff") {
+  void runCatalogHandoffReview();
 } else if (selftestMode === "rig-inline") {
   void runInlineRigReview();
 } else if (selftestMode === "rig-texture") {
