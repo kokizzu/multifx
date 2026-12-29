@@ -4,42 +4,70 @@
   "repository": "https://github.com/kokizzu/multifx",
   "primary_branch": "main",
   "workflow": "flagship-effects-categorized",
-  "previous_checkpoint_commit": "b516b0a8300d1391c4b0905a91075cc7247d02ec",
+  "previous_checkpoint_commit": "8d6e3acff73219b9976ef639fed9c7d43eb2def5",
   "latest_audit": {
-    "name": "Flagship browser phone-width keyboard rig edit — UI-14f23",
+    "name": "Flagship browser phone-width keyboard bypass and resume — UI-14f24",
     "date": "2026-12-29",
-    "category": "Browser phone-width keyboard rig discovery and edit review",
+    "category": "Browser phone-width keyboard live-rig bypass and re-enable review",
     "source_revision": {
-      "implementation_commit": "8d6e3acff73219b9976ef639fed9c7d43eb2def5",
-      "ui": "Production effect catalog, live-rig handoff, and descriptor-backed effect editor.",
+      "implementation_commit": "cb39e2b12f03074d26ec85c58b6e31295afb1a1a",
+      "ui": "Production current-rig block bypass buttons and Bypassed-list Enable action.",
       "runtime": "HeadlessChrome 151 at 390x844 with local prerecorded stereo Guitar-TECHS DI."
     },
-    "feature": "Review keyboard-only navigation from categorized effect discovery through enabling, returning to the live rig, opening an effect editor, and changing a parameter.",
+    "feature": "Review keyboard access to direct live-rig bypass, focus recovery, and re-enable while local processed guitar playback remains active.",
     "verification": {
-      "automated": "`make -s web-test-rig-keyboard-edit-mobile-review` passes. Real keyboard events open the catalog, select Drive & fuzz, type the Treble Booster search, focus the single result, enable it, and traverse Clear filters and Save rig filter. Return to the rig, open the new block editor, and change Cutoff from 500 to 510 Hz. The same local audio source and Worklet remain active; 16 adjacent 128-frame blocks are finite and non-silent after enabling and after editing.",
-      "visual_review": "Inspected a fresh production screenshot at 390x844. The editor controls fit without horizontal overflow and the focused Cutoff slider has a visible 2 px outline. The screenshot was marked with exact `-revied` and removed through the reviewed-scratch plan/apply; the empty task directory was also reviewed and removed. No screenshot or video is tracked.",
-      "accessibility_and_scope": "The tested keyboard sequence covers category, search, result activation, return to rig, editor entry, and one parameter adjustment. It does not establish a complete keyboard-only audit, spoken screen-reader feedback, or physical switch behavior.",
-      "repository_checks": "`make -s test-localization web-test-rig-catalog web-test-rig-handoff test-ui-review-artifact` passes (18/18 locale tests and 3/3 review-artifact tests); the focused target runs `web-js-check` as a prerequisite. `make -s test-docs research-verify` and `git diff --check` pass after this ledger update.",
-      "resources": "This changes browser review coverage and visible keyboard focus styling only. No DSP algorithm, processor state, callback work, buffer, endpoint conversion, or fixed latency changed.",
-      "publication": "Implementation commit 8d6e3acff73219b9976ef639fed9c7d43eb2def5 is published on upstream main."
+      "automated": "`make -s web-test-rig-keyboard-bypass-mobile-review` passes. Tab reaches the Clean Boost Bypass button and Enter bypasses it; focus advances to Studio Compressor. The Bypassed area visibly contains an Enable action. Two further Tab events reach Enable, and Enter restores Clean Boost at its applied signal-order slot. The focused Bypass and Enable actions expose visible 2 px outlines. After both changes, the same local Guitar-TECHS source and Worklet retain 16 adjacent finite, non-silent 128-frame blocks.",
+      "visual_review": "Inspected the fresh 390x844 production view after re-enable. Both current-rig blocks, separate Bypass controls, the focused block outline, and the surrounding rig actions are readable without horizontal overflow. During the same tested flow, the intermediate bypassed state was asserted to show one active block and an Enable action for Clean Boost. The screenshot was marked with exact `-revied` and removed through reviewed-scratch plan/apply; its empty output directory was also reviewed and removed. No screenshot or video is tracked.",
+      "regression": "`make -s test-localization test-ui-review-artifact web-test-active-rig-switch` passes (18/18 locale and 3/3 artifact checks). The existing direct-switch suite also verifies catalog state synchronization, focus after middle/last bypass, re-enable, same source/Worklet, and non-silent local guitar output. The focused mobile target runs `web-js-check` as a prerequisite.",
+      "resources": "This adds browser keyboard regression and screenshot coverage; it changes no audio effect, DSP state, callback processing, conversion boundary, or algorithmic latency. No new DSP percentage applies.",
+      "repository_checks": "The focused mobile browser target, the existing active-rig switch regression, localization and review-artifact tests pass; `git diff --check`, `make -s test-docs`, and `make -s research-verify` pass after ledger application.",
+      "publication": "Implementation commit cb39e2b12f03074d26ec85c58b6e31295afb1a1a is published on upstream main."
     },
     "remaining": [
-      "UI-14f24: review the phone-width keyboard path for bypassing and re-enabling an active effect, including focus recovery and uninterrupted local-guitar playback; compare the visible controls and state feedback with the flagship crosswalk.",
-      "Native handset input/file-picker and screen-reader behavior remain unverified.",
+      "UI-14f25: review phone-width keyboard scene recall and safe Perform controls against the flagship switch crosswalk; verify scene feedback, Stop and Panic mute with local guitar audio.",
+      "Native screen-reader announcements and physical switch feedback remain unverified.",
       "Physical output, human listening, and sustained target-device timing remain manual.",
-      "Catalog and active-rig presentation still differ from the flagship crosswalk; this single keyboard flow is not a parity claim."
+      "The browser's fixed effect slots and controls are not a claim of flagship hardware parity."
     ],
-    "qualification": "This checkpoint verifies one browser/WASM keyboard flow with prerecorded local guitar audio. HeadlessChrome output is muted; finite non-silent callback blocks do not establish human listening or physical endpoint behavior.",
-    "implementation_commit": "8d6e3acff73219b9976ef639fed9c7d43eb2def5",
-    "status": "At 390x844, real keyboard input navigates category and search, selects and enables one Treble Booster, returns to the rig, opens its editor, and changes Cutoff from 500 to 510 Hz. The same prerecorded source and Worklet remain active, with 16 adjacent finite non-silent 128-frame blocks after both enable and edit. Focus indicators and layout pass."
+    "qualification": "HeadlessChrome output is muted. Non-silent captured blocks verify continuity and state changes, not human listening, physical endpoint behavior, or target-device timing.",
+    "implementation_commit": "cb39e2b12f03074d26ec85c58b6e31295afb1a1a",
+    "status": "At 390x844, Tab and Enter bypass Clean Boost, move focus to the remaining Studio Compressor, then reach Enable and restore Clean Boost to its signal-order slot. The Bypassed list and Enable action are visible while off, focus is visible at both actions, and the same local source and Worklet produce finite non-silent audio after bypass and re-enable."
   },
   "continuation_cursor": {
     "task": "Flagship UI and flow fidelity",
     "next_device": "Browser/WASM flow review first; graphical Linux/Windows only after browser acceptance, then Android app UI",
-    "next_feature": "UI-14f24: review the phone-width keyboard path for bypassing and re-enabling an active effect, including focus recovery and uninterrupted local-guitar playback; compare the visible controls and state feedback with the flagship crosswalk.",
+    "next_feature": "UI-14f25: review phone-width keyboard scene recall and safe Perform controls against the flagship switch crosswalk; verify scene feedback, Stop and Panic mute with local guitar audio.",
     "qualification": "The crosswalk records manufacturer interaction patterns and source/version limits; it does not claim TabletFX already matches any flagship UI or prove installed hardware firmware. UI-14a, UI-14b1–b3, and UI-14c1–c5 have desktop evidence only; UI-14f1/f2 add one selected-effect tablet-width sample at 800x900 and one mobile-emulated sample at 390x844, and UI-14f3 adds focused accessible-name and Enter-commit evidence for that selected block. Other phone-width flows, complete keyboard-only use/focus, contrast, touch-size, screen-reader, and remaining browser-flow checks remain open. The broad `web-test-ui-workspace` attempt timed out before assertions while host load was 30.77/20.63/17.67 with active FFmpeg/gopls work; it was not retried. UI-14c1 selects and edits an existing fixed audio block. UI-14c2 changes only a loaded preset copy, cannot cross processing-pass boundaries, and does not reorder active-rig blocks. UI-14c3a resets only the staged loaded copy; UI-14c3b adds bounded undo/redo for that copy, with at most 12 entries and 4 MiB serialized UTF-8 payload; JavaScript heap overhead and browser control-path CPU are unmeasured. UI-14c4 is limited to visible descriptor-backed continuous/range parameters on the selected active-rig block; native choice controls and legacy/non-descriptor controls do not gain numeric fields. UI-14c5 adds a browser-only Bypass control through the existing effect enable message; the focused local-guitar test sees no silent 128-frame block, while browser control-path CPU and UI memory remain unmeasured. Apply remains separate, and no DSP, callback work, or fixed latency changed. Browser callback percentages and state bytes are project measurements on this browser/host, not vendor DSP percentages or target-device guarantees. SYN-05/PitchEngine gates remain unrun, and no failed request was retried. Android callback capture commit a3c045dec27cbd06455b24c5647240d527a6886c and Linux/JACK capture commit 9880afd84d74311b3ffd3ba28e372b73e6759921 remain published; Android app/device integration, physical JACK/PipeWire and Windows endpoints, full tone-graph restore, human listening, hardware comparison, exact FM9 Mark II Turbo applicability, installed firmware, and sustained target-device timing remain open."
   },
   "completed_checkpoints": [
+    {
+      "name": "Flagship browser phone-width keyboard bypass and resume — UI-14f24",
+      "date": "2026-12-29",
+      "category": "Browser phone-width keyboard live-rig bypass and re-enable review",
+      "source_revision": {
+        "implementation_commit": "cb39e2b12f03074d26ec85c58b6e31295afb1a1a",
+        "ui": "Production current-rig block bypass buttons and Bypassed-list Enable action.",
+        "runtime": "HeadlessChrome 151 at 390x844 with local prerecorded stereo Guitar-TECHS DI."
+      },
+      "feature": "Review keyboard access to direct live-rig bypass, focus recovery, and re-enable while local processed guitar playback remains active.",
+      "verification": {
+        "automated": "`make -s web-test-rig-keyboard-bypass-mobile-review` passes. Tab reaches the Clean Boost Bypass button and Enter bypasses it; focus advances to Studio Compressor. The Bypassed area visibly contains an Enable action. Two further Tab events reach Enable, and Enter restores Clean Boost at its applied signal-order slot. The focused Bypass and Enable actions expose visible 2 px outlines. After both changes, the same local Guitar-TECHS source and Worklet retain 16 adjacent finite, non-silent 128-frame blocks.",
+        "visual_review": "Inspected the fresh 390x844 production view after re-enable. Both current-rig blocks, separate Bypass controls, the focused block outline, and the surrounding rig actions are readable without horizontal overflow. During the same tested flow, the intermediate bypassed state was asserted to show one active block and an Enable action for Clean Boost. The screenshot was marked with exact `-revied` and removed through reviewed-scratch plan/apply; its empty output directory was also reviewed and removed. No screenshot or video is tracked.",
+        "regression": "`make -s test-localization test-ui-review-artifact web-test-active-rig-switch` passes (18/18 locale and 3/3 artifact checks). The existing direct-switch suite also verifies catalog state synchronization, focus after middle/last bypass, re-enable, same source/Worklet, and non-silent local guitar output. The focused mobile target runs `web-js-check` as a prerequisite.",
+        "resources": "This adds browser keyboard regression and screenshot coverage; it changes no audio effect, DSP state, callback processing, conversion boundary, or algorithmic latency. No new DSP percentage applies.",
+        "repository_checks": "The focused mobile browser target, the existing active-rig switch regression, localization and review-artifact tests pass; `git diff --check`, `make -s test-docs`, and `make -s research-verify` pass after ledger application.",
+        "publication": "Implementation commit cb39e2b12f03074d26ec85c58b6e31295afb1a1a is published on upstream main."
+      },
+      "remaining": [
+        "UI-14f25: review phone-width keyboard scene recall and safe Perform controls against the flagship switch crosswalk; verify scene feedback, Stop and Panic mute with local guitar audio.",
+        "Native screen-reader announcements and physical switch feedback remain unverified.",
+        "Physical output, human listening, and sustained target-device timing remain manual.",
+        "The browser's fixed effect slots and controls are not a claim of flagship hardware parity."
+      ],
+      "qualification": "HeadlessChrome output is muted. Non-silent captured blocks verify continuity and state changes, not human listening, physical endpoint behavior, or target-device timing.",
+      "implementation_commit": "cb39e2b12f03074d26ec85c58b6e31295afb1a1a",
+      "status": "At 390x844, Tab and Enter bypass Clean Boost, move focus to the remaining Studio Compressor, then reach Enable and restore Clean Boost to its signal-order slot. The Bypassed list and Enable action are visible while off, focus is visible at both actions, and the same local source and Worklet produce finite non-silent audio after bypass and re-enable."
+    },
     {
       "name": "Flagship browser phone-width keyboard rig edit — UI-14f23",
       "date": "2026-12-29",
@@ -19960,16 +19988,16 @@
     }
   ],
   "previous_checkpoint": {
-    "name": "Flagship browser phone-width portable-share keyboard export — UI-14f22",
-    "date": "2026-12-29",
-    "category": "Browser phone-width portable-share keyboard export review",
-    "status": "At 390x844, 19 real keyboard events traverse portable-share disclosure, format help, preview, consent, stale-download rejection, recovery, and final Download. Stale edited preset data produces no file, clears consent and preview with an explicit status; a fresh review then downloads exactly one local blob. Visible focus outlines pass."
-  },
-  "current_checkpoint": {
     "name": "Flagship browser phone-width keyboard rig edit — UI-14f23",
     "date": "2026-12-29",
     "category": "Browser phone-width keyboard rig discovery and edit review",
     "status": "At 390x844, real keyboard input navigates category and search, selects and enables one Treble Booster, returns to the rig, opens its editor, and changes Cutoff from 500 to 510 Hz. The same prerecorded source and Worklet remain active, with 16 adjacent finite non-silent 128-frame blocks after both enable and edit. Focus indicators and layout pass."
+  },
+  "current_checkpoint": {
+    "name": "Flagship browser phone-width keyboard bypass and resume — UI-14f24",
+    "date": "2026-12-29",
+    "category": "Browser phone-width keyboard live-rig bypass and re-enable review",
+    "status": "At 390x844, Tab and Enter bypass Clean Boost, move focus to the remaining Studio Compressor, then reach Enable and restore Clean Boost to its signal-order slot. The Bypassed list and Enable action are visible while off, focus is visible at both actions, and the same local source and Worklet produce finite non-silent audio after bypass and re-enable."
   },
   "next_research": [
     {
@@ -20274,6 +20302,13 @@
     }
   ],
   "active_goal_checkpoints": [
+    {
+      "name": "Flagship browser phone-width keyboard bypass and resume — UI-14f24",
+      "date": "2026-12-29",
+      "category": "Browser phone-width keyboard live-rig bypass and re-enable review",
+      "implementation_commit": "cb39e2b12f03074d26ec85c58b6e31295afb1a1a",
+      "status": "At 390x844, Tab and Enter bypass Clean Boost, move focus to the remaining Studio Compressor, then reach Enable and restore Clean Boost to its signal-order slot. The Bypassed list and Enable action are visible while off, focus is visible at both actions, and the same local source and Worklet produce finite non-silent audio after bypass and re-enable."
+    },
     {
       "name": "Flagship browser phone-width keyboard rig edit — UI-14f23",
       "date": "2026-12-29",

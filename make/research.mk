@@ -2021,6 +2021,19 @@ verify-rig-keyboard-edit-mobile-ui-checkpoint:
 test-rig-keyboard-edit-mobile-ui-checkpoint:
 	$(PYTHON) scripts/record_rig_keyboard_edit_mobile_ui_checkpoint.py test
 
+.PHONY: plan-rig-keyboard-bypass-mobile-ui-checkpoint apply-rig-keyboard-bypass-mobile-ui-checkpoint verify-rig-keyboard-bypass-mobile-ui-checkpoint test-rig-keyboard-bypass-mobile-ui-checkpoint
+plan-rig-keyboard-bypass-mobile-ui-checkpoint:
+	$(PYTHON) scripts/record_rig_keyboard_bypass_mobile_ui_checkpoint.py plan
+
+apply-rig-keyboard-bypass-mobile-ui-checkpoint:
+	$(PYTHON) scripts/record_rig_keyboard_bypass_mobile_ui_checkpoint.py apply
+
+verify-rig-keyboard-bypass-mobile-ui-checkpoint:
+	$(PYTHON) scripts/record_rig_keyboard_bypass_mobile_ui_checkpoint.py verify
+
+test-rig-keyboard-bypass-mobile-ui-checkpoint:
+	$(PYTHON) scripts/record_rig_keyboard_bypass_mobile_ui_checkpoint.py test
+
 # Phone-width browser catalog-to-live-rig handoff review checkpoint.
 .PHONY: plan-catalog-rig-handoff-mobile-ui-checkpoint apply-catalog-rig-handoff-mobile-ui-checkpoint verify-catalog-rig-handoff-mobile-ui-checkpoint test-catalog-rig-handoff-mobile-ui-checkpoint
 plan-catalog-rig-handoff-mobile-ui-checkpoint:
