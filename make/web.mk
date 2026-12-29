@@ -734,6 +734,11 @@ web-test-rig-keyboard-edit-mobile-review: web-js-check
 	mkdir -p "$(RIG_KEYBOARD_REVIEW_OUTPUT_DIR)"
 	RIG_KEYBOARD_EDIT_REVIEW=1 $(PYTHON) scripts/web.py --capture-test-review --review-output "$(RIG_KEYBOARD_REVIEW_OUTPUT_DIR)/rig-keyboard-edit-390x844.png" --review-width 390 --review-height 844 --review-mobile true --review-selector "#rig-editor" test-rig-handoff
 
+.PHONY: web-test-rig-keyboard-bypass-mobile-review
+web-test-rig-keyboard-bypass-mobile-review: web-js-check
+	mkdir -p "$(RIG_KEYBOARD_REVIEW_OUTPUT_DIR)"
+	RIG_KEYBOARD_BYPASS_REVIEW=1 $(PYTHON) scripts/web.py --capture-test-review --review-output "$(RIG_KEYBOARD_REVIEW_OUTPUT_DIR)/rig-keyboard-bypass-390x844.png" --review-width 390 --review-height 844 --review-mobile true --review-selector ".active-rig-overview" test-rig-handoff
+
 .PHONY: web-test-rig-inline
 web-test-rig-inline: web-js-check
 	$(PYTHON) scripts/web.py test-rig-inline

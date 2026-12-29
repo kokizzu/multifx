@@ -97973,6 +97973,155 @@ async function runCatalogKeyboardEditReview() {
   }
 }
 
+async function runActiveRigKeyboardBypassReview() {
+  testResult.hidden = false;
+  testResult.dataset.status = "running";
+  let playbackStarted = false;
+  try {
+    await processorReady;
+    const review = await startRigAudioReview();
+    playbackStarted = review.live;
+    if (!review.live || !review.source || !review.node ||
+        activeSource !== review.source || workletNode !== review.node ||
+        audioStatus.textContent.trim() !== "Playing processed chain") {
+      throw new Error("The local Guitar-TECHS playback fixture did not start.");
+    }
+    const cleanBoost = effectsList.querySelector('input[data-effect="9"]');
+    const studioCompressor = effectsList.querySelector('input[data-effect="10"]');
+    if (!cleanBoost || !studioCompressor) {
+      throw new Error("The two-block keyboard bypass fixture is missing catalog controls.");
+    }
+    const cleanBoostName = cleanBoost.closest(".effect-row")?.querySelector(".effect-name")
+      ?.textContent.split(" · ")[0].trim();
+    if (!cleanBoostName) throw new Error("The Clean Boost catalog label is missing.");
+    for (const checkbox of effectsList.querySelectorAll("input[data-effect]")) {
+      if (!checkbox.checked) continue;
+      checkbox.checked = false;
+      checkbox.dispatchEvent(new Event("change", { bubbles: true }));
+    }
+    clearRigBypasses();
+    activeRigSelectedEffectIndex = null;
+    for (const checkbox of [cleanBoost, studioCompressor]) {
+      checkbox.checked = true;
+      checkbox.dispatchEvent(new Event("change", { bubbles: true }));
+    }
+    const firstBlock = () => activeRigEffects.querySelector('[data-focus-effect="9"]');
+    const secondBlock = () => activeRigEffects.querySelector('[data-focus-effect="10"]');
+    const bypass = () => activeRigEffects.querySelector('[data-bypass-effect="9"]');
+    const resume = () => rigBypassedList.querySelector('[data-resume-block="9"]');
+    if (!firstBlock() || !secondBlock() || !bypass() || !cleanBoost.checked ||
+        !studioCompressor.checked) {
+      throw new Error("The two enabled blocks did not appear in the current-rig overview.");
+    }
+    const waitForKeyboard = async (status, predicate, failure) => {
+      testResult.dataset.status = status;
+      const deadline = performance.now() + 3000;
+      while (!predicate() && performance.now() < deadline) {
+        await new Promise(resolve => setTimeout(resolve, 10));
+      }
+      if (!predicate()) {
+        const active = document.activeElement;
+        throw new Error(
+          `${failure} (focused ${active?.tagName?.toLowerCase() || "none"}#${active?.id || ""}).`,
+        );
+      }
+    };
+    const assertKeyboardFocus = (element, label) => {
+      if (document.activeElement !== element || !element.matches(":focus-visible")) {
+        throw new Error(`${label} did not receive keyboard-visible focus.`);
+      }
+      const style = getComputedStyle(element);
+      if (style.outlineStyle === "none" || Number.parseFloat(style.outlineWidth) < 2) {
+        throw new Error(`${label} has no visible 2 px keyboard outline.`);
+      }
+    };
+    const verifyLiveAudio = async label => {
+      if (activeSource !== review.source || workletNode !== review.node ||
+          audioStatus.textContent.trim() !== "Playing processed chain") {
+        throw new Error(`${label} restarted or stopped local guitar playback.`);
+      }
+      const startFrame = Atomics.load(review.counts, 0);
+      await waitForCapture(review.counts, startFrame + 4096);
+      for (let offset = startFrame; offset < startFrame + 4096; offset += 256) {
+        let energy = 0;
+        for (let index = offset; index < offset + 256; index += 1) {
+          const sample = review.samples[index];
+          if (!Number.isFinite(sample)) throw new Error(`${label} produced an invalid sample.`);
+          energy += sample * sample;
+        }
+        if (!(energy > 0)) throw new Error(`${label} produced a silent 128-frame block.`);
+      }
+    };
+
+    firstBlock().focus({ preventScroll: true });
+    await waitForKeyboard(
+      "rig-keyboard-bypass-tab",
+      () => document.activeElement === bypass(),
+      "Tab did not reach Clean Boost Bypass.",
+    );
+    assertKeyboardFocus(bypass(), "Clean Boost Bypass");
+    await waitForKeyboard(
+      "rig-keyboard-bypass-enter",
+      () => !cleanBoost.checked && !firstBlock() && !!resume() &&
+        document.activeElement === secondBlock(),
+      "Enter did not bypass Clean Boost, show Enable, and return focus to the next block.",
+    );
+    assertKeyboardFocus(secondBlock(), "next enabled block after bypass");
+    const bypassedState = {
+      enableText: resume().textContent.trim(),
+      activeBlocks: activeRigEffects.querySelectorAll("[data-focus-effect]").length,
+      documentWidth: document.documentElement.scrollWidth,
+      viewportWidth: window.innerWidth,
+    };
+    if (bypassedState.enableText !==
+        `${appLocaleCatalog.get("rig.active.resume")} · ${cleanBoostName}` ||
+        bypassedState.activeBlocks !== 1 ||
+        bypassedState.documentWidth > bypassedState.viewportWidth + 1) {
+      throw new Error(`Unexpected bypassed rig state: ${JSON.stringify(bypassedState)}.`);
+    }
+    await verifyLiveAudio("Bypassing Clean Boost");
+
+    await waitForKeyboard(
+      "rig-keyboard-resume-tab-1",
+      () => document.activeElement === activeRigEffects.querySelector('[data-bypass-effect="10"]'),
+      "Tab did not move to the remaining block's Bypass button.",
+    );
+    await waitForKeyboard(
+      "rig-keyboard-resume-tab-2",
+      () => document.activeElement === resume(),
+      "Tab did not reach the bypassed block's Enable action.",
+    );
+    assertKeyboardFocus(resume(), "Clean Boost Enable");
+    await waitForKeyboard(
+      "rig-keyboard-resume-enter",
+      () => cleanBoost.checked && !!firstBlock() && !resume() &&
+        document.activeElement === firstBlock(),
+      "Enter did not re-enable Clean Boost and return focus to its active block.",
+    );
+    assertKeyboardFocus(firstBlock(), "re-enabled Clean Boost");
+    if (activeRigEffects.querySelectorAll("[data-focus-effect]").length !== 2 ||
+        document.documentElement.scrollWidth > window.innerWidth + 1) {
+      throw new Error("The re-enabled rig state is missing a block or overflows the phone viewport.");
+    }
+    await verifyLiveAudio("Re-enabling Clean Boost");
+    testResult.textContent = JSON.stringify({
+      effect: "Clean Boost",
+      keyboard: "Tab to Bypass → Enter → focus next block → Tab to Enable → Enter",
+      bypassedState: "Clean Boost is listed under Bypassed with an Enable action",
+      resumedState: "Clean Boost returns to its signal-order slot and Enable disappears",
+      focusOutline: "2 px",
+      viewport: `${window.innerWidth}x${window.innerHeight}`,
+      localAudio: "same source and Worklet; 16 adjacent finite, non-silent 128-frame blocks after bypass and re-enable",
+    });
+    testResult.dataset.status = "passed";
+  } catch (error) {
+    testResult.dataset.status = "failed";
+    testResult.textContent = error instanceof Error ? error.message : String(error);
+  } finally {
+    if (playbackStarted) await stopBrowserSmokePlaybackAndWait().catch(() => {});
+  }
+}
+
 async function runInlineRigReview() {
   testResult.hidden = false;
   try {
@@ -101263,7 +101412,9 @@ if (selftestMode === "practice-position") {
 } else if (selftestMode === "rig-catalog") {
   void runCatalogPresetReview();
 } else if (selftestMode === "rig-handoff") {
-  if (new URLSearchParams(location.search).has("keyboardEdit")) {
+  if (new URLSearchParams(location.search).has("keyboardBypass")) {
+    void runActiveRigKeyboardBypassReview();
+  } else if (new URLSearchParams(location.search).has("keyboardEdit")) {
     void runCatalogKeyboardEditReview();
   } else {
     void runCatalogHandoffReview();

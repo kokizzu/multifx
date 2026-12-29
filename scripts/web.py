@@ -1317,6 +1317,11 @@ def run_chrome_page(chrome: str, profile: Path, url: str,
                         "rig-keyboard-first-active-effect-tab": ("Tab", "Tab", 9),
                         "rig-keyboard-open-enter": ("Enter", "Enter", 13),
                         "rig-keyboard-cutoff-right": ("ArrowRight", "ArrowRight", 39),
+                        "rig-keyboard-bypass-tab": ("Tab", "Tab", 9),
+                        "rig-keyboard-bypass-enter": ("Enter", "Enter", 13),
+                        "rig-keyboard-resume-tab-1": ("Tab", "Tab", 9),
+                        "rig-keyboard-resume-tab-2": ("Tab", "Tab", 9),
+                        "rig-keyboard-resume-enter": ("Enter", "Enter", 13),
                         "waiting-for-tab": ("Tab", "Tab", 9),
                         "waiting-for-escape": ("Escape", "Escape", 27),
                         "rig-home": ("Home", "Home", 36),
@@ -3461,6 +3466,8 @@ def switch_browser_test(mode: str, review_output: Path | None = None,
                 url += "&keyboardExport=1"
             if mode == "rig-handoff" and os.environ.get("RIG_KEYBOARD_EDIT_REVIEW") == "1":
                 url += "&keyboardEdit=1"
+            if mode == "rig-handoff" and os.environ.get("RIG_KEYBOARD_BYPASS_REVIEW") == "1":
+                url += "&keyboardBypass=1"
             if mode == "rig-monosynth":
                 voice = os.environ.get("SYNTH_VOICE", "fm-keys")
                 choices = {
@@ -3485,7 +3492,9 @@ def switch_browser_test(mode: str, review_output: Path | None = None,
                     (mode == "rig-export" and
                      os.environ.get("PRESET_SHARE_KEYBOARD_EXPORT_REVIEW") == "1") or
                     (mode == "rig-handoff" and
-                        os.environ.get("RIG_KEYBOARD_EDIT_REVIEW") == "1")
+                        os.environ.get("RIG_KEYBOARD_EDIT_REVIEW") == "1") or
+                    (mode == "rig-handoff" and
+                        os.environ.get("RIG_KEYBOARD_BYPASS_REVIEW") == "1")
                 ),
                 review_output=review_output,
                 review_width=review_width,
