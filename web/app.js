@@ -17762,6 +17762,8 @@ function renderActiveRigExactValueEditors(row) {
 const rigEditor = document.getElementById("rig-editor");
 const rigEditorBypass = document.getElementById("rig-editor-bypass");
 let rigEditorHome = null;
+let rigEditorCatalogReturn = null;
+let catalogRigSelectionPending = false;
 const rigLoad = document.getElementById("rig-load");
 
 const previewLoad = document.getElementById("rig-preview-load");
@@ -17813,8 +17815,21 @@ function restoreRigPanel() {
 
 function returnToRig() {
   const id = activeRigSelectedEffectIndex;
+  const catalogReturn = rigEditorCatalogReturn?.id === id ? rigEditorCatalogReturn : null;
+  rigEditorCatalogReturn = null;
   activeRigSelectedEffectIndex = null;
   renderActiveRigOverview();
+  if (catalogReturn) {
+    effectCategoryFilter.value = catalogReturn.category;
+    effectSearch.value = catalogReturn.search;
+    updateEffectBrowser();
+    const control = document.querySelector(
+      `#catalog-rig-chain [data-catalog-rig-edit="${CSS.escape(String(id))}"]`,
+    );
+    control?.focus({ preventScroll: true });
+    control?.scrollIntoView({ behavior: "instant", block: "center" });
+    return;
+  }
   const block = activeRigEffects.querySelector(`[data-focus-effect="${id}"]`);
   block?.focus({ preventScroll: true });
   block?.scrollIntoView({ behavior: "instant", block: "center" });
@@ -18385,17 +18400,54 @@ function renderCatalogRigContext(enabledRows) {
     const checkbox = row.querySelector("input[data-effect]");
     const item = document.createElement("li");
     item.dataset.rigEffect = checkbox.dataset.effect;
+    const effectIndex = Number(checkbox.dataset.effect);
+    const effectName = (row.querySelector(".effect-name")?.textContent || "Effect block")
+      .split(" · ")[0].trim();
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = "catalog-rig-edit";
+    button.dataset.catalogRigEdit = checkbox.dataset.effect;
+    button.disabled = checkbox.disabled || rigChangeBusy || !!rigChangePreview;
+    button.setAttribute("aria-pressed", String(effectIndex === activeRigSelectedEffectIndex));
+    const hasMappedControls = firstVisibleEffectParameterControl(row) !== null;
+    button.setAttribute("aria-label", `${position + 1}/${enabledRows.length} · ${appLocaleCatalog.get(
+      hasMappedControls ? "rig.active.edit" : "rig.active.focus",
+    )}: ${effectName}`);
     const number = document.createElement("span");
     number.className = "catalog-rig-position";
     number.textContent = String(position + 1);
     const name = document.createElement("span");
     name.className = "catalog-rig-effect-name";
-    name.textContent = (row.querySelector(".effect-name")?.textContent || "Effect block")
-      .split(" · ")[0].trim();
-    item.append(number, name);
+    name.textContent = effectName;
+    button.append(number, name);
+    item.append(button);
     chain.append(item);
   }
 }
+
+document.getElementById("catalog-rig-chain")?.addEventListener("click", event => {
+  const edit = event.target.closest("[data-catalog-rig-edit]");
+  if (!edit || edit.disabled || rigChangeBusy || rigChangePreview) return;
+  const id = Number(edit.dataset.catalogRigEdit);
+  const block = activeRigEffects.querySelector(`[data-focus-effect="${CSS.escape(String(id))}"]`);
+  if (!block) return;
+  const row = effectsList.querySelector(
+    `.effect-row input[data-effect="${CSS.escape(String(id))}"]`,
+  )?.closest(".effect-row");
+  if (!row) return;
+  const catalogReturn = {
+    id,
+    category: effectCategoryFilter.value,
+    search: effectSearch.value,
+  };
+  rigEditorCatalogReturn = firstVisibleEffectParameterControl(row) ? catalogReturn : null;
+  catalogRigSelectionPending = true;
+  block.click();
+  catalogRigSelectionPending = false;
+  effectCategoryFilter.value = catalogReturn.category;
+  effectSearch.value = catalogReturn.search;
+  updateEffectBrowser();
+});
 
 function renderActiveRigOverview() {
   updateRigSave();
@@ -18565,6 +18617,9 @@ activeRigEffects?.addEventListener("click", (event) => {
   }
   const button = event.target.closest("[data-focus-effect]");
   if (!button) return;
+  const fromCatalog = catalogRigSelectionPending;
+  catalogRigSelectionPending = false;
+  if (!fromCatalog) rigEditorCatalogReturn = null;
   const effectIndex = Number(button.dataset.focusEffect);
   const row = effectsList.querySelector(
     `.effect-row input[data-effect="${CSS.escape(button.dataset.focusEffect)}"]`,
@@ -97962,6 +98017,44 @@ async function runCatalogHandoffReview() {
       verifyContext();
       await verifyAudio(label);
     }
+    const chainButtons = [...chain.querySelectorAll("button[data-catalog-rig-edit]")];
+    if (chainButtons.length !== actualChain().length || chainButtons.some(button =>
+      button.offsetHeight < 44 || !button.getAttribute("aria-label") ||
+      Number(button.dataset.catalogRigEdit) < 0)) {
+      throw new Error("Current-rig summary entries are incomplete or inaccessible.");
+    }
+    const edit = chainButtons.find(button => {
+      const row = effectsList.querySelector(
+        `.effect-row input[data-effect="${CSS.escape(button.dataset.catalogRigEdit)}"]`,
+      )?.closest(".effect-row");
+      return firstVisibleEffectParameterControl(row) !== null;
+    });
+    if (!(edit instanceof HTMLButtonElement) || edit.offsetHeight < 44) {
+      throw new Error("Sticky current-rig summary has no large, editable item.");
+    }
+    const editIndex = Number(edit.dataset.catalogRigEdit);
+    const editRow = effectsList.querySelector(
+      `.effect-row input[data-effect="${CSS.escape(String(editIndex))}"]`,
+    )?.closest(".effect-row");
+    const editControl = firstVisibleEffectParameterControl(editRow);
+    const editName = editRow.querySelector(".effect-name").textContent.split(" · ")[0].trim();
+    if (!edit.getAttribute("aria-label")?.toLocaleLowerCase().includes(editName.toLocaleLowerCase())) {
+      throw new Error("Current-rig edit button has no matching accessible effect name.");
+    }
+    edit.focus();
+    edit.click();
+    if (activeRigSelectedEffectIndex !== editIndex || rigEditor.hidden || !rigEditor.contains(editControl) ||
+        effectCategoryFilter.value !== "drive" || effectSearch.value !== "treble booster") {
+      throw new Error("Opening a current-rig item lost the editor, category, or search context.");
+    }
+    await verifyAudio("Open current-rig editor");
+    document.getElementById("rig-editor-close").click();
+    const returned = chain.querySelector(`[data-catalog-rig-edit="${CSS.escape(String(editIndex))}"]`);
+    if (activeRigSelectedEffectIndex !== null || document.activeElement !== returned ||
+        effectCategoryFilter.value !== "drive" || effectSearch.value !== "treble booster") {
+      throw new Error("Returning from the current-rig editor lost filtered discovery focus.");
+    }
+    await verifyAudio("Return to filtered discovery");
     await stopBrowserSmokePlaybackAndWait();
     playbackStarted = false;
     effectCategoryFilter.scrollIntoView({ block: "center" });
@@ -97971,16 +98064,26 @@ async function runCatalogHandoffReview() {
       const contextRect = context.getBoundingClientRect();
       const navBottom = nav.getBoundingClientRect().bottom;
       const filterRect = effectCategoryFilter.getBoundingClientRect();
-      if (contextRect.height > 110 || contextRect.top < navBottom - 1 ||
+      if (contextRect.height > 340 || contextRect.top < navBottom - 1 ||
           contextRect.bottom > window.innerHeight || filterRect.top < contextRect.bottom ||
           context.scrollWidth > context.clientWidth + 1) {
-        throw new Error("Phone-width chain context covers the filter or leaves the viewport.");
+        throw new Error("Phone-width chain context covers the filter or leaves the viewport: " + JSON.stringify({
+          height: contextRect.height,
+          top: contextRect.top,
+          bottom: contextRect.bottom,
+          navBottom,
+          filterTop: filterRect.top,
+          scrollWidth: context.scrollWidth,
+          clientWidth: context.clientWidth,
+          viewportHeight: window.innerHeight,
+        }));
       }
     }
     testResult.textContent = JSON.stringify({
       effect: "Treble Booster",
       contextEffects: actualChain(),
       toggles: ["enable", "bypass", "re-enable"],
+      chainSelection: `open ${editName} editor and return to the filtered discovery control`,
       localAudio: "same source and Worklet; no silent 128-frame stereo block",
     });
     testResult.dataset.status = "passed";
