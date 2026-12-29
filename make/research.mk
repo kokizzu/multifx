@@ -331,6 +331,20 @@ apply-ui14f54-touch-parameter-checkpoint:
 verify-ui14f54-touch-parameter-checkpoint:
 	$(PYTHON) scripts/record_ui14f54_touch_parameter_checkpoint.py verify
 
+# Compact touch bypass/re-enable crosswalk and research closeout.
+.PHONY: plan-ui14f55-touch-bypass-checkpoint test-ui14f55-touch-bypass-checkpoint apply-ui14f55-touch-bypass-checkpoint verify-ui14f55-touch-bypass-checkpoint
+plan-ui14f55-touch-bypass-checkpoint:
+	$(PYTHON) scripts/record_ui14f55_touch_bypass_checkpoint.py plan
+
+test-ui14f55-touch-bypass-checkpoint:
+	$(PYTHON) scripts/record_ui14f55_touch_bypass_checkpoint.py test
+
+apply-ui14f55-touch-bypass-checkpoint:
+	$(PYTHON) scripts/record_ui14f55_touch_bypass_checkpoint.py apply
+
+verify-ui14f55-touch-bypass-checkpoint:
+	$(PYTHON) scripts/record_ui14f55_touch_bypass_checkpoint.py verify
+
 .PHONY: plan-prime-drum-mute-checkpoint apply-prime-drum-mute-checkpoint verify-prime-drum-mute-checkpoint test-prime-drum-mute-checkpoint
 plan-prime-drum-mute-checkpoint:
 	$(PYTHON) scripts/record_prime_drum_mute_checkpoint.py plan

@@ -67,7 +67,8 @@ PYTHON ?= python3
 	plan-ui14f52-compact-add-keep-checkpoint test-ui14f52-compact-add-keep-checkpoint apply-ui14f52-compact-add-keep-checkpoint verify-ui14f52-compact-add-keep-checkpoint \
 	web-test-ui14f52-compact-add-keep-review web-test-ui14f53-compact-add-keep-review web-test-ui14f54-compact-touch-parameter-review web-test-ui14f55-compact-touch-bypass-review \
 	plan-ui14f53-compact-touch-add-keep-checkpoint test-ui14f53-compact-touch-add-keep-checkpoint apply-ui14f53-compact-touch-add-keep-checkpoint verify-ui14f53-compact-touch-add-keep-checkpoint \
-	plan-ui14f54-touch-parameter-checkpoint test-ui14f54-touch-parameter-checkpoint apply-ui14f54-touch-parameter-checkpoint verify-ui14f54-touch-parameter-checkpoint
+	plan-ui14f54-touch-parameter-checkpoint test-ui14f54-touch-parameter-checkpoint apply-ui14f54-touch-parameter-checkpoint verify-ui14f54-touch-parameter-checkpoint \
+	plan-ui14f55-touch-bypass-checkpoint test-ui14f55-touch-bypass-checkpoint apply-ui14f55-touch-bypass-checkpoint verify-ui14f55-touch-bypass-checkpoint
 
 DATA_DIR ?= auto
 FIXTURE_LINK ?= testdata/reference_audio
