@@ -2048,6 +2048,20 @@ verify-scene-keyboard-mobile-ui-checkpoint:
 test-scene-keyboard-mobile-ui-checkpoint:
 	$(PYTHON) scripts/record_scene_keyboard_mobile_ui_checkpoint.py test
 
+# Phone-width keyboard switch assignment and reset review checkpoint.
+.PHONY: plan-scene-assignment-keyboard-mobile-ui-checkpoint apply-scene-assignment-keyboard-mobile-ui-checkpoint verify-scene-assignment-keyboard-mobile-ui-checkpoint test-scene-assignment-keyboard-mobile-ui-checkpoint
+plan-scene-assignment-keyboard-mobile-ui-checkpoint:
+	$(PYTHON) scripts/record_scene_assignment_keyboard_mobile_ui_checkpoint.py plan
+
+apply-scene-assignment-keyboard-mobile-ui-checkpoint:
+	$(PYTHON) scripts/record_scene_assignment_keyboard_mobile_ui_checkpoint.py apply
+
+verify-scene-assignment-keyboard-mobile-ui-checkpoint:
+	$(PYTHON) scripts/record_scene_assignment_keyboard_mobile_ui_checkpoint.py verify
+
+test-scene-assignment-keyboard-mobile-ui-checkpoint:
+	$(PYTHON) scripts/record_scene_assignment_keyboard_mobile_ui_checkpoint.py test
+
 # Phone-width browser catalog-to-live-rig handoff review checkpoint.
 .PHONY: plan-catalog-rig-handoff-mobile-ui-checkpoint apply-catalog-rig-handoff-mobile-ui-checkpoint verify-catalog-rig-handoff-mobile-ui-checkpoint test-catalog-rig-handoff-mobile-ui-checkpoint
 plan-catalog-rig-handoff-mobile-ui-checkpoint:
