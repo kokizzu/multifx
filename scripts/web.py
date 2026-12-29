@@ -3328,6 +3328,24 @@ def switch_browser_test(mode: str, review_output: Path | None = None,
             "return dialog.matches(':modal')&&"
             "dialog.contains(document.querySelector('#scene-switches'))})()"
         )
+    elif review_output is not None and mode == "rig-saved":
+        review_prepare_expression = (
+            "(()=>{const select=document.querySelector('#preset-library-select');"
+            "const open=document.querySelector('#preset-library-open');"
+            "if(!select||!open)return false;"
+            "const option=[...select.options].find(item=>item.value);"
+            "if(!option)return false;select.value=option.value;"
+            "select.dispatchEvent(new Event('change',{bubbles:true}));open.focus();"
+            "return !open.disabled&&select.value===option.value})()"
+        )
+    elif review_output is not None and mode == "rig-recovery":
+        review_prepare_expression = (
+            "(()=>{const panel=document.querySelector('#preset-recovery');"
+            "const name=document.querySelector('#preset-draft-name');"
+            "if(!panel||!name)return false;name.textContent='Rig order';panel.hidden=false;"
+            "document.querySelector('#preset-recover')?.focus();"
+            "return !panel.hidden&&name.textContent==='Rig order'})()"
+        )
 
     LocalWebHandler.request_paths = []
     server = ThreadingHTTPServer(("127.0.0.1", 0), LocalWebHandler)

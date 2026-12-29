@@ -792,6 +792,14 @@ web-test-scene-mobile-review: web-js-check
 	$(PYTHON) scripts/web.py test-scene-mapping --capture-test-review --review-output "$(SCENE_REVIEW_OUTPUT_DIR)/switch-assignment-390x844.png" --review-width 390 --review-height 844 --review-mobile true --review-selector "#switch-editor"
 	$(PYTHON) scripts/web.py test-scene-performance --capture-test-review --review-output "$(SCENE_REVIEW_OUTPUT_DIR)/perform-mode-390x844.png" --review-width 390 --review-height 844 --review-mobile true --review-selector "#perform-dialog"
 
+# Verify and capture the phone-width save/open/apply and recovery screens.
+PRESET_REVIEW_OUTPUT_DIR ?= /tmp/multifx-preset-mobile-review
+.PHONY: web-test-preset-mobile-review
+web-test-preset-mobile-review: web-js-check
+	mkdir -p "$(PRESET_REVIEW_OUTPUT_DIR)"
+	$(PYTHON) scripts/web.py test-rig-saved --capture-test-review --review-output "$(PRESET_REVIEW_OUTPUT_DIR)/saved-library-390x844.png" --review-width 390 --review-height 844 --review-mobile true --review-selector "#preset-library-title"
+	$(PYTHON) scripts/web.py test-rig-recovery --capture-test-review --review-output "$(PRESET_REVIEW_OUTPUT_DIR)/recovery-prompt-390x844.png" --review-width 390 --review-height 844 --review-mobile true --review-selector "#preset-recovery"
+
 web-test-active-rig-switch:
 	$(PYTHON) scripts/web.py test-active-rig-switch
 
