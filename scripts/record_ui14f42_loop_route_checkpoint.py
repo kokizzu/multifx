@@ -301,7 +301,11 @@ def verify_published() -> None:
         check=True, capture_output=True, text=True,
     ).stdout
     verify_state(state)
-    if OLD_AB_END in crosswalk_text or OLD_RESPONSIVE in crosswalk_text or VISUAL_ITEM not in crosswalk_text:
+    if (
+        NEW_AB_END not in crosswalk_text
+        or NEW_RESPONSIVE not in crosswalk_text
+        or VISUAL_ITEM not in crosswalk_text
+    ):
         raise ValueError("published flagship crosswalk is missing the UI-14f42 closeout")
     if VISUAL_ITEM not in implementation_text:
         raise ValueError("published implementation checklist is missing UI-14f42")
