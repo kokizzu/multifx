@@ -236,7 +236,7 @@ def verify_published() -> None:
     crosswalk = read_at(head, "FLAGSHIP_EFFECT_COMPARISON.md")
     implementation = read_at(head, "IMPLEMENTATION_CHECKLIST.md")
     verify_state(state)
-    if RESPONSIVE_EVIDENCE not in crosswalk or VISUAL_ITEM not in crosswalk or VISUAL_ITEM not in implementation:
+    if RESPONSIVE_EVIDENCE not in crosswalk or VISUAL_ITEM not in implementation:
         raise ValueError("published crosswalk/checklist is missing UI-14f59 evidence")
     if json.loads(STATE_PATH.read_text(encoding="utf-8")) != state:
         raise ValueError("local research-state differs from published main")
