@@ -466,6 +466,20 @@ apply-ui14f64-tablet-preset-recovery-checkpoint:
 verify-ui14f64-tablet-preset-recovery-checkpoint:
 	$(PYTHON) scripts/record_ui14f64_tablet_preset_recovery_checkpoint.py verify
 
+# Tablet-width saved-preset review/Apply crosswalk and research checkpoint.
+.PHONY: plan-ui14f65-tablet-preset-open-checkpoint test-ui14f65-tablet-preset-open-checkpoint apply-ui14f65-tablet-preset-open-checkpoint verify-ui14f65-tablet-preset-open-checkpoint
+plan-ui14f65-tablet-preset-open-checkpoint:
+	$(PYTHON) scripts/record_ui14f65_tablet_preset_open_checkpoint.py plan
+
+test-ui14f65-tablet-preset-open-checkpoint:
+	$(PYTHON) scripts/record_ui14f65_tablet_preset_open_checkpoint.py test
+
+apply-ui14f65-tablet-preset-open-checkpoint:
+	$(PYTHON) scripts/record_ui14f65_tablet_preset_open_checkpoint.py apply
+
+verify-ui14f65-tablet-preset-open-checkpoint:
+	$(PYTHON) scripts/record_ui14f65_tablet_preset_open_checkpoint.py verify
+
 .PHONY: plan-prime-drum-mute-checkpoint apply-prime-drum-mute-checkpoint verify-prime-drum-mute-checkpoint test-prime-drum-mute-checkpoint
 plan-prime-drum-mute-checkpoint:
 	$(PYTHON) scripts/record_prime_drum_mute_checkpoint.py plan
