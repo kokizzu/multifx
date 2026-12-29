@@ -1450,8 +1450,46 @@ def run_chrome_page(chrome: str, profile: Path, url: str,
                                     parameters["modifiers"] = 8
                                 elif control:
                                     parameters["modifiers"] = 2
-                                cdp_call(sock, stream, command_id, "Input.dispatchKeyEvent", parameters)
+                                dialog_status = status in {
+                                    "scene-overwrite-confirm-cancel-enter",
+                                    "scene-overwrite-confirm-accept-enter",
+                                }
+                                dialog_opened = {"value": False}
+
+                                def respond_to_scene_confirm(event):
+                                    nonlocal command_id
+                                    if event.get("method") != "Page.javascriptDialogOpening":
+                                        return
+                                    event_parameters = event.get("params", {})
+                                    expected_message = (
+                                        "Replace the saved scene in this slot with the current rig?\n2 · Lead"
+                                    )
+                                    if (not dialog_status or
+                                            event_parameters.get("type") != "confirm" or
+                                            event_parameters.get("message") != expected_message):
+                                        raise RuntimeError(
+                                            "Unexpected native JavaScript dialog opened during the scene test."
+                                        )
+                                    dialog_opened["value"] = True
+                                    reply_id = command_id + 1
+                                    websocket_send(sock, 1, json.dumps({
+                                        "id": reply_id,
+                                        "method": "Page.handleJavaScriptDialog",
+                                        "params": {
+                                            "accept": status == "scene-overwrite-confirm-accept-enter",
+                                        },
+                                    }).encode("utf-8"))
+                                    command_id = reply_id
+
+                                cdp_call(
+                                    sock, stream, command_id, "Input.dispatchKeyEvent", parameters,
+                                    on_event=respond_to_scene_confirm if dialog_status else None,
+                                )
                                 command_id += 1
+                                if dialog_status and event_type == "keyDown" and not dialog_opened["value"]:
+                                    raise RuntimeError(
+                                        "The browser did not open its native overwrite confirmation dialog."
+                                    )
                         sent_keyboard_statuses.add(status)
                     if result.get("status") in ("passed", "failed"):
                         break

@@ -100703,23 +100703,25 @@ async function runSceneSaveLoadKeyboardReview() {
     const storageBeforeCancel = localStorage.getItem(EFFECT_SCENE_STORAGE_KEY);
     const overwritePrompt = `${appLocaleCatalog.get("scenes.overwrite")}\n2 · Lead`;
     let confirmText = "";
-    let confirmDecision = false;
+    let confirmCalls = 0;
     window.confirm = message => {
       confirmText = String(message);
-      return confirmDecision;
+      confirmCalls += 1;
+      return Reflect.apply(originalConfirm, window, [message]);
     };
     await waitForKeyboard(
       "scene-overwrite-confirm-cancel-enter",
-      () => confirmText === overwritePrompt && effectSceneStorage.slots[1] === savedLead &&
+      () => confirmCalls === 1 && confirmText === overwritePrompt &&
+        effectSceneStorage.slots[1] === savedLead &&
         localStorage.getItem(EFFECT_SCENE_STORAGE_KEY) === storageBeforeCancel &&
         document.activeElement === effectSceneSaveButton,
       "Cancel did not preserve the occupied slot after the overwrite confirmation.",
     );
     await verifyLiveAudio("Cancelling the overwrite");
-    confirmDecision = true;
     await waitForKeyboard(
       "scene-overwrite-confirm-accept-enter",
-      () => effectSceneStorage.slots[1]?.name === "Replacement" &&
+      () => confirmCalls === 2 && confirmText === overwritePrompt &&
+        effectSceneStorage.slots[1]?.name === "Replacement" &&
         effectSceneStatus.dataset.localeMessageKey === "scene.status.saved" &&
         effectSceneStatus.value.includes("Replacement") &&
         JSON.parse(localStorage.getItem(EFFECT_SCENE_STORAGE_KEY))?.slots?.[1]?.name === "Replacement" &&
@@ -100744,7 +100746,7 @@ async function runSceneSaveLoadKeyboardReview() {
       status: effectSceneStatus.value,
       viewport: `${window.innerWidth}x${window.innerHeight}`,
       localAudio: "same Guitar-TECHS source and Worklet; 16 adjacent finite, non-silent 128-frame blocks after save, load, cancel and confirmed overwrite",
-      nativeConfirm: "button and prompt content are covered; the harness intercepts the native dialog response",
+      nativeConfirm: "real Chromium confirm opened twice; first dismissed, second accepted through the DevTools test driver",
     });
     testResult.dataset.status = "passed";
   } catch (error) {
