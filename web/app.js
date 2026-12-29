@@ -91538,6 +91538,9 @@ async function runMoveRigReview() {
       await waitForCapture(review.counts, Atomics.load(review.counts, 0) + 2048);
       for (const id of [45, 166]) {
         block(id).click();
+        if (id === 166 && (rigEarlier.disabled === rigLater.disabled ||
+            !rigPosition.textContent.includes("Same pass only")))
+          throw new Error("A cross-pass move does not explain why it is unavailable: " + rigPosition.textContent);
         const before = Atomics.load(control, header.WRITE_FRAME);
         earlier.click();
         const ack = await rigChangeTask;
