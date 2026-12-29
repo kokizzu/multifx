@@ -91247,7 +91247,184 @@ async function runCopyOrderRigReview() {
   }
 }
 
+async function runPresetShareKeyboardExportReview() {
+  testResult.hidden = false;
+  const downloads = [];
+  let downloadClicks = 0;
+  let downloadError = "";
+  const intercept = event => {
+    const anchor = event.target.closest?.("a[download]");
+    if (anchor?.download !== "multifx-preset-share-v1.json") return;
+    event.preventDefault();
+    if (!anchor.href.startsWith("blob:")) {
+      downloadError = "Preset download left the local browser.";
+      return;
+    }
+    downloadClicks += 1;
+    downloads.push(fetch(anchor.href).then(response => response.text()));
+  };
+  document.addEventListener("click", intercept, true);
+  try {
+    await processorReady;
+    const get = id => document.getElementById("preset-share-" + id);
+    const sharePanel = document.getElementById("browser-preset-share");
+    const shareSummary = sharePanel?.querySelector(":scope > summary");
+    const formatSummary = sharePanel?.querySelector(".share-format-notes > summary");
+    const prepare = get("preview-button");
+    const importButton = document.getElementById("preset-share-import-button");
+    const preview = get("preview");
+    const review = get("review");
+    const download = get("download");
+    const shareStatus = document.getElementById("preset-share-status");
+    if (!sharePanel || !shareSummary || !formatSummary || !prepare || !importButton ||
+        !preview || !review || !download || !shareStatus) {
+      throw new Error("The production preset-share export controls are missing.");
+    }
+    const preset = rigOrderReviewPreset();
+    stageBrowserPresetDocument(preset, "", true);
+    await applyBrowserPresetSelection();
+    document.getElementById("rig-advanced-settings").open = true;
+    const gain = value => {
+      cleanBoost.value = String(value);
+      cleanBoost.dispatchEvent(new Event("input", { bubbles: true }));
+      cleanBoost.dispatchEvent(new Event("change", { bubbles: true }));
+    };
+    const waitForKeyboard = async (status, predicate, failure) => {
+      testResult.dataset.status = status;
+      const deadline = performance.now() + 2000;
+      while (!predicate() && performance.now() < deadline) {
+        await new Promise(resolve => setTimeout(resolve, 10));
+      }
+      if (!predicate()) throw new Error(failure);
+    };
+    const assertKeyboardFocus = (element, label) => {
+      if (document.activeElement !== element || !element.matches(":focus-visible")) {
+        throw new Error(`${label} did not receive keyboard-visible focus.`);
+      }
+      const outline = getComputedStyle(element);
+      if (outline.outlineStyle === "none" || Number.parseFloat(outline.outlineWidth) < 2) {
+        throw new Error(`${label} has no visible keyboard focus outline.`);
+      }
+    };
+    const checkPreview = expected => {
+      if (review.disabled || !preview.textContent.trim().startsWith("{")) {
+        throw new Error("Keyboard preparation did not produce a reviewable export.");
+      }
+      const text = preview.textContent;
+      const exported = JSON.parse(text).preset;
+      const gainValue = exported.stages.find(stage => stage.effect_id === "clean-boost")
+        .parameters.find(parameter => parameter.id === "gain_db").value;
+      if (text.includes(preset.id) || text.includes(preset.name) || gainValue !== expected ||
+          preview.scrollWidth > preview.clientWidth || preview.clientHeight < 160) {
+        throw new Error("Keyboard export preview is stale, private, or clipped.");
+      }
+    };
+    const enterPreview = async (enterStatus, expected, importStatus, previewStatus,
+                                reviewStatus, spaceStatus) => {
+      await waitForKeyboard(
+        enterStatus,
+        () => preview.textContent.trim().startsWith("{"),
+        "Enter did not prepare the export preview.",
+      );
+      assertKeyboardFocus(prepare, "Prepare preview");
+      checkPreview(expected);
+      await waitForKeyboard(importStatus, () => document.activeElement === importButton,
+                            "Tab did not reach Import share file.");
+      assertKeyboardFocus(importButton, "Import share file");
+      await waitForKeyboard(previewStatus, () => document.activeElement === preview,
+                            "Tab did not reach the exact JSON preview.");
+      assertKeyboardFocus(preview, "Preset share JSON preview");
+      await waitForKeyboard(reviewStatus, () => document.activeElement === review,
+                            "Tab did not reach the review consent checkbox.");
+      assertKeyboardFocus(review, "Review consent checkbox");
+      await waitForKeyboard(spaceStatus, () => review.checked,
+                            "Space did not select the review consent checkbox.");
+      if (review.disabled || download.disabled) {
+        throw new Error("Reviewed export did not enable Download.");
+      }
+    };
+
+    sharePanel.open = false;
+    sharePanel.querySelector(".share-format-notes").open = false;
+    shareSummary.focus();
+    await waitForKeyboard("waiting-export-summary-enter", () => sharePanel.open,
+                          "Enter did not open portable-share controls.");
+    assertKeyboardFocus(shareSummary, "Portable-share heading");
+    await waitForKeyboard("waiting-export-format-tab", () => document.activeElement === formatSummary,
+                          "Tab did not reach portable-share format details.");
+    assertKeyboardFocus(formatSummary, "Portable-share format details");
+    await waitForKeyboard("waiting-export-prepare-tab", () => document.activeElement === prepare,
+                          "Tab did not reach Prepare preview.");
+    assertKeyboardFocus(prepare, "Prepare preview");
+
+    gain(8);
+    await enterPreview(
+      "waiting-export-prepare-enter", 8,
+      "waiting-export-import-tab", "waiting-export-preview-tab",
+      "waiting-export-review-tab", "waiting-export-review-space",
+    );
+    gain(11);
+    if (!review.checked || review.disabled || download.disabled || downloadClicks !== 0) {
+      throw new Error("The stale-review fixture did not reach the Download guard.");
+    }
+    await waitForKeyboard("waiting-export-stale-download-tab", () => document.activeElement === download,
+                          "Tab did not reach the stale reviewed Download action.");
+    assertKeyboardFocus(download, "Stale Download action");
+    await waitForKeyboard(
+      "waiting-export-stale-download-enter",
+      () => review.disabled && !review.checked && download.disabled &&
+        preview.textContent.includes("No export preview is ready") &&
+        shareStatus.dataset.localeMessageKey === "preset.share.status.edited",
+      "Enter did not reject and clear stale export consent.",
+    );
+    const staleGuardStatus = shareStatus.dataset.localeMessageKey;
+    if (downloadClicks !== 0) throw new Error("Stale export consent produced a download.");
+
+    shareSummary.focus();
+    await waitForKeyboard("waiting-export-recovery-format-tab",
+                          () => document.activeElement === formatSummary,
+                          "Tab could not return to export after stale-preview invalidation.");
+    await waitForKeyboard("waiting-export-recovery-prepare-tab",
+                          () => document.activeElement === prepare,
+                          "Tab could not reach Prepare preview after stale-preview invalidation.");
+    await enterPreview(
+      "waiting-export-recovery-prepare-enter", 11,
+      "waiting-export-recovery-import-tab", "waiting-export-recovery-preview-tab",
+      "waiting-export-recovery-review-tab", "waiting-export-recovery-review-space",
+    );
+    await waitForKeyboard("waiting-export-download-tab", () => document.activeElement === download,
+                          "Tab did not reach Download reviewed preset.");
+    assertKeyboardFocus(download, "Download reviewed preset");
+    await waitForKeyboard("waiting-export-download-enter", () => downloadClicks === 1 || downloadError,
+                          "Enter did not activate the local reviewed download.");
+    if (downloadError) throw new Error(downloadError);
+    const bytes = await downloads[0];
+    if (bytes !== preview.textContent) throw new Error("Keyboard download differed from reviewed JSON.");
+    const downloadStatus = shareStatus.textContent;
+    if (!downloadStatus.includes("locally") || !downloadStatus.includes("not sent")) {
+      throw new Error("The local-only download result was not disclosed: " + downloadStatus);
+    }
+    if (downloadClicks !== 1) throw new Error("Keyboard export did not create exactly one download.");
+    testResult.textContent = JSON.stringify({
+      keyboardEvents: 19, stalePreviewCleared: true, previewRebuilt: true,
+      downloads: downloadClicks, localBlob: true, exactReviewedBytes: true,
+      staleGuardStatus,
+      visibleFocusOutline: true,
+    });
+    testResult.dataset.status = "passed";
+  } catch (error) {
+    testResult.textContent = error instanceof Error ? error.message : String(error);
+    testResult.dataset.status = "failed";
+  } finally {
+    document.removeEventListener("click", intercept, true);
+  }
+}
+
 async function runExportRigReview() {
+  if (new URLSearchParams(location.search).has("keyboardExport")) {
+    await runPresetShareKeyboardExportReview();
+    return;
+  }
   if (new URLSearchParams(location.search).has("importReview")) {
     await runPresetShareImportReview();
     return;

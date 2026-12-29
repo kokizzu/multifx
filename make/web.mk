@@ -824,6 +824,13 @@ web-test-preset-share-keyboard-mobile-review: web-js-check
 	mkdir -p "$(PRESET_SHARE_KEYBOARD_REVIEW_OUTPUT_DIR)"
 	PRESET_SHARE_KEYBOARD_REVIEW=1 PRESET_SHARE_IMPORT_REVIEW=1 PRESET_SHARE_IMPORT_PHASE=keyboard $(PYTHON) scripts/web.py --capture-test-review --review-output "$(PRESET_SHARE_KEYBOARD_REVIEW_OUTPUT_DIR)/share-keyboard-applied-390x844.png" --review-width 390 --review-height 844 --review-mobile true --review-selector "#preset-share-apply-loaded" test-rig-export
 
+# Exercise keyboard-only export, consent, stale-preview recovery, and local download.
+PRESET_SHARE_KEYBOARD_EXPORT_REVIEW_OUTPUT_DIR ?= /tmp/multifx-preset-share-keyboard-export-mobile-review
+.PHONY: web-test-preset-share-keyboard-export-mobile-review
+web-test-preset-share-keyboard-export-mobile-review: web-js-check
+	mkdir -p "$(PRESET_SHARE_KEYBOARD_EXPORT_REVIEW_OUTPUT_DIR)"
+	PRESET_SHARE_KEYBOARD_EXPORT_REVIEW=1 $(PYTHON) scripts/web.py --capture-test-review --review-output "$(PRESET_SHARE_KEYBOARD_EXPORT_REVIEW_OUTPUT_DIR)/share-keyboard-export-390x844.png" --review-width 390 --review-height 844 --review-mobile true --review-selector "#browser-preset-share" test-rig-export
+
 web-test-active-rig-switch:
 	$(PYTHON) scripts/web.py test-active-rig-switch
 

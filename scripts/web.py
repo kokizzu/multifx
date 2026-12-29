@@ -1272,6 +1272,25 @@ def run_chrome_page(chrome: str, profile: Path, url: str,
                 if value:
                     result = json.loads(value)
                     keyboard = {
+                        "waiting-export-summary-enter": ("Enter", "Enter", 13),
+                        "waiting-export-format-tab": ("Tab", "Tab", 9),
+                        "waiting-export-prepare-tab": ("Tab", "Tab", 9),
+                        "waiting-export-prepare-enter": ("Enter", "Enter", 13),
+                        "waiting-export-import-tab": ("Tab", "Tab", 9),
+                        "waiting-export-preview-tab": ("Tab", "Tab", 9),
+                        "waiting-export-review-tab": ("Tab", "Tab", 9),
+                        "waiting-export-review-space": (" ", "Space", 32),
+                        "waiting-export-stale-download-tab": ("Tab", "Tab", 9),
+                        "waiting-export-stale-download-enter": ("Enter", "Enter", 13),
+                        "waiting-export-recovery-format-tab": ("Tab", "Tab", 9),
+                        "waiting-export-recovery-prepare-tab": ("Tab", "Tab", 9),
+                        "waiting-export-recovery-prepare-enter": ("Enter", "Enter", 13),
+                        "waiting-export-recovery-import-tab": ("Tab", "Tab", 9),
+                        "waiting-export-recovery-preview-tab": ("Tab", "Tab", 9),
+                        "waiting-export-recovery-review-tab": ("Tab", "Tab", 9),
+                        "waiting-export-recovery-review-space": (" ", "Space", 32),
+                        "waiting-export-download-tab": ("Tab", "Tab", 9),
+                        "waiting-export-download-enter": ("Enter", "Enter", 13),
                         "waiting-share-summary-enter": ("Enter", "Enter", 13),
                         "waiting-share-format-tab": ("Tab", "Tab", 9),
                         "waiting-share-format-enter": ("Enter", "Enter", 13),
@@ -3390,6 +3409,8 @@ def switch_browser_test(mode: str, review_output: Path | None = None,
                 if phase not in {"loaded", "applied", "keyboard"}:
                     raise SystemExit("Preset-share import review phase must be loaded, applied, or keyboard.")
                 url += f"&importReview=1&phase={phase}"
+            if mode == "rig-export" and os.environ.get("PRESET_SHARE_KEYBOARD_EXPORT_REVIEW") == "1":
+                url += "&keyboardExport=1"
             if mode == "rig-monosynth":
                 voice = os.environ.get("SYNTH_VOICE", "fm-keys")
                 choices = {
@@ -3410,7 +3431,9 @@ def switch_browser_test(mode: str, review_output: Path | None = None,
                 drive_keyboard_waits=(
                     mode in {"rig-order", "rig-capture", "rig-saved"} or
                     (mode == "rig-export" and
-                     os.environ.get("PRESET_SHARE_KEYBOARD_REVIEW") == "1")
+                     os.environ.get("PRESET_SHARE_KEYBOARD_REVIEW") == "1") or
+                    (mode == "rig-export" and
+                     os.environ.get("PRESET_SHARE_KEYBOARD_EXPORT_REVIEW") == "1")
                 ),
                 review_output=review_output,
                 review_width=review_width,
