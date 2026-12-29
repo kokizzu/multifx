@@ -54,6 +54,14 @@ web-test-ui14f48-local-source-output-play-review: web-js-check
 	mkdir -p "$(UI14F48_LOCAL_SOURCE_OUTPUT_PLAY_REVIEW_OUTPUT_DIR)"
 	$(PYTHON) scripts/web.py test-source-keys --review-output "$(UI14F48_LOCAL_SOURCE_OUTPUT_PLAY_REVIEW_OUTPUT_DIR)/source-output-play-320x700.png" --review-width 320 --review-height 700 --review-mobile true
 
+# Review compact effect discovery, category/search, mapped editor, and rig return.
+UI14F49_COMPACT_DISCOVERY_REVIEW_OUTPUT_DIR ?= /tmp/multifx-ui14f49-compact-discovery-review
+.PHONY: web-test-ui14f49-compact-discovery-review
+web-test-ui14f49-compact-discovery-review: web-js-check
+	mkdir -p "$(UI14F49_COMPACT_DISCOVERY_REVIEW_OUTPUT_DIR)"
+	RIG_CHAIN_FIRST_REVIEW=1 $(PYTHON) scripts/web.py --capture-test-review --review-output "$(UI14F49_COMPACT_DISCOVERY_REVIEW_OUTPUT_DIR)/discovery-editor-320x700.png" --review-width 320 --review-height 700 --review-mobile true --review-selector "#rig-editor" test-rig-handoff
+	$(PYTHON) scripts/web.py --capture-test-review --review-output "$(UI14F49_COMPACT_DISCOVERY_REVIEW_OUTPUT_DIR)/discovery-results-320x700.png" --review-width 320 --review-height 700 --review-mobile true test-rig-handoff
+
 web-mark-ui-artifact-reviewed:
 	$(PYTHON) scripts/mark_ui_reviewed_artifact.py "$(UI_REVIEW_INPUT)"
 

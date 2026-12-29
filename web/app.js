@@ -98892,8 +98892,12 @@ async function runCatalogHandoffReview() {
       const contextRect = context.getBoundingClientRect();
       const navBottom = nav.getBoundingClientRect().bottom;
       const filterRect = effectCategoryFilter.getBoundingClientRect();
+      const searchRect = effectSearch.getBoundingClientRect();
+      const browserControlsVisible = [filterRect, searchRect].every(rect =>
+        rect.top >= navBottom + 1 && rect.bottom <= window.innerHeight);
       if (contextRect.height > 340 || contextRect.top < navBottom - 1 ||
           contextRect.bottom > window.innerHeight || filterRect.top < contextRect.bottom ||
+          searchRect.top < contextRect.bottom || !browserControlsVisible ||
           context.scrollWidth > context.clientWidth + 1) {
         throw new Error("Phone-width chain context covers the filter or leaves the viewport: " + JSON.stringify({
           height: contextRect.height,
@@ -98901,6 +98905,10 @@ async function runCatalogHandoffReview() {
           bottom: contextRect.bottom,
           navBottom,
           filterTop: filterRect.top,
+          filterBottom: filterRect.bottom,
+          searchTop: searchRect.top,
+          searchBottom: searchRect.bottom,
+          browserControlsVisible,
           scrollWidth: context.scrollWidth,
           clientWidth: context.clientWidth,
           viewportHeight: window.innerHeight,

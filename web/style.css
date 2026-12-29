@@ -1431,6 +1431,7 @@ code { padding: 2px 5px; border-radius: 5px; background: #222b38; color: #d7e2ee
 
 @media (max-width: 360px) {
   .workspace-nav a { padding-inline: 4px; font-size: .72rem; }
+  #catalog-rig-chain { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 
 @media (max-width: 480px) {
