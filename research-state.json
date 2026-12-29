@@ -4,42 +4,68 @@
   "repository": "https://github.com/kokizzu/multifx",
   "primary_branch": "main",
   "workflow": "flagship-effects-categorized",
-  "previous_checkpoint_commit": "f2812fcd7e03f0bfd802f2d8dcb6c8ae3e86ae16",
+  "previous_checkpoint_commit": "d21abc324e9c179f294a007eb0ea5b836d90b46e",
   "latest_audit": {
-    "name": "Flagship browser keyboard entry and focus for legacy numeric controls — UI-14f35",
+    "name": "Flagship browser A/B practice loop on local guitar — UI-14f36",
     "date": "2026-12-29",
-    "category": "Flagship browser keyboard and focus review",
+    "category": "Flagship browser local-audio practice and keyboard review",
     "source_revision": {
-      "implementation_commit": "f2812fcd7e03f0bfd802f2d8dcb6c8ae3e86ae16",
-      "ui": "Chain-first catalog editor with existing native number fields for Studio Pan Delay BPM and Diatonic Harmonizer custom-scale notes.",
-      "runtime": "HeadlessChrome at 390x844 and 1280x900, local prerecorded stereo Guitar-TECHS DI, muted browser output; keyboard actions use Chrome DevTools Protocol."
+      "implementation_commit": "d21abc324e9c179f294a007eb0ea5b836d90b46e",
+      "reference": "HeadRush Prime User Guide 5.2 is listed; the cited FAQ documents the touch rig and performance surface.",
+      "runtime": "HeadlessChrome 151 on Linux at 390x844 and 1280x900; local prerecorded stereo Guitar-TECHS DI, muted output, with keyboard actions sent through Chrome DevTools Protocol."
     },
-    "feature": "Verify keyboard focus, exact numeric entry/commit, return to the chain, filter retention, and local playback continuity for the legacy numeric controls reviewed in UI-14f34.",
+    "feature": "Review A/B phrase marking, Tab focus, loop enable/playback, Stop/resume, responsive controls, and processed audio continuity against the HeadRush Prime practice-flow reference.",
     "verification": {
-      "automated": "`make -s web-test-rig-legacy-numeric-keyboard-review` passes for both controls at 390x844 and 1280x900. Chromium Tab/Shift+Tab/Enter and Ctrl+A key events with Input.insertText exercise BPM 120→135 and Diatonic custom scale note 9→10; Tab commits the values, Shift+Tab returns to the field, and Enter on Back to rig returns focus to the same chain item. The category/search filters remain selected. For each control, the same Guitar-TECHS source and Worklet produce 32 finite, non-silent 128-frame stereo blocks after editing and again after closing the editor.",
-      "visual_review": "Four fresh captures (Studio Pan Delay and Diatonic Harmonizer at 390x844 and 1280x900) show the focused number field, entered value, visible focus ring, and usable responsive layout. Each capture was inspected, marked with the exact `-revied` suffix, then removed through reviewed-scratch plan/apply; the empty task directory was removed.",
-      "neighboring_regressions": "`make -s web-js-check test-localization web-test-rig-studio-delay web-test-rig-diatonic test-docs research-verify test-ui-review-artifact test-reviewed-scratch` passes: localization 18/18, docs 325/358, research 499 completed / 19 queued before this checkpoint, artifact 3/3, and scratch cleanup 6/6.",
-      "resources": "This review changes browser test and capture plumbing only. It adds no DSP algorithm, processor state, callback work, audio buffer, sample conversion, or fixed latency; incremental DSP CPU and state are 0% and +0 B. Browser DOM/control CPU and memory are unmeasured. Muted HeadlessChrome output proves finite non-silent sample continuity, not physical output or human listening.",
-      "repository_checks": "`git diff --check`, JSON validation, research-state insertion/round-trip, and queue preservation are checked by this checkpoint's plan/test/apply/verify workflow.",
-      "publication": "Browser keyboard regressions and viewport capture setup are published as `f2812fcd7e03f0bfd802f2d8dcb6c8ae3e86ae16` on upstream main."
+      "automated": "`make -s web-test-practice-loop-keyboard-review` passes at 390x844 and 1280x900 with the 72.50-second, 48 kHz stereo Guitar-TECHS DI. Real Chromium Enter marks A and B, Tab moves from Set A to Set B with visible focus, and Enter drives Stop, loop enable, Play, Stop, and resume. Both viewports observe three loop wraps and 0 silent/invalid blocks among 440 and 616 measured 128-frame blocks. The same source remains during marking, the same Worklet remains through loop/resume, and resume retains the stopped offset and exact A/B points. `make -s web-test-practice-position` also passes on the real local fixture; `make -s web-smoke-practice-loop` passes its separate synthetic-WAV regression.",
+      "visual_review": "Fresh 390x844 and 1280x900 captures show the enabled A/B loop and visible keyboard focus. All three practice controls are at least 44 px high; status and title do not overlap, controls do not overlap, and the document has no horizontal overflow. Both screenshots were inspected, marked with the exact `-revied` suffix, and removed through reviewed-scratch plan/apply. No screenshot or video is tracked.",
+      "resources": "This adds browser acceptance coverage only, not a production DSP effect or audio-path change. Incremental callback DSP CPU is 0%; additional effect state is +0 B; no fixed latency was added. Browser test/control CPU and UI memory are unmeasured. Muted HeadlessChrome proves finite, non-silent block continuity, not endpoint routing or human listening.",
+      "repository_checks": "`make -s web-js-check web-test-practice-loop-keyboard-review` passes at both viewports; `make -s test-ui-review-artifact test-reviewed-scratch` passes 3/3 and 6/6. The test checkpoint verifies JSON round-trip and preservation of the 19-item independent queue.",
+      "publication": "Browser keyboard review coverage is published as `d21abc324e9c179f294a007eb0ea5b836d90b46e` on upstream main."
     },
     "remaining": [
-      "UI-14f36: review the browser A/B practice-loop flow against the HeadRush Prime crosswalk, including mark A, mark B, loop playback, Stop/resume, and phone-width controls with local guitar audio.",
-      "Native physical keyboard and screen-reader announcement remain unverified.",
-      "Physical output, human listening, and sustained target-device timing remain manual.",
-      "Other browser flows and documented flagship crosswalk gaps remain open."
+      "UI-14f37: review the categorized effect-picker add/replace and cancellation flow at phone and desktop widths while local Guitar-TECHS playback continues. Check keyboard focus, category/search, and that a canceled replacement leaves the active rig unchanged.",
+      "Native OS file-picker behavior and physical keyboard/screen-reader feedback remain unverified.",
+      "Physical output routing, human listening, and target-device timing remain manual.",
+      "This HeadRush-inspired flow review does not establish full flagship UI parity."
     ],
-    "qualification": "Chrome DevTools Protocol actions verify browser keyboard handling but do not establish physical keyboard or screen-reader behavior. The review is not full flagship UI parity.",
-    "implementation_commit": "f2812fcd7e03f0bfd802f2d8dcb6c8ae3e86ae16",
-    "status": "Studio Pan Delay BPM and Diatonic Harmonizer custom-scale note entry pass the browser keyboard flow. Tab focuses each native number field, Ctrl+A/text entry changes BPM 120 to 135 or note 9 to 10, Tab commits, Shift+Tab returns to the edited field, and Enter on Back to rig restores focus to the same chain item while preserving category/search. The local Guitar-TECHS source and Worklet remain active through each change and editor close."
+    "qualification": "The local file is supplied through the browser file input from a checked-in fixture; native file chooser cancellation is not simulated. The review verifies one browser flow and is not a claim of exact HeadRush Prime parity or physical audio continuity.",
+    "implementation_commit": "d21abc324e9c179f294a007eb0ea5b836d90b46e",
+    "status": "The local stereo Guitar-TECHS A/B practice loop passes keyboard marking, Tab focus, loop playback, Stop, and resume without replacing the Worklet. Mobile and desktop controls fit with visible focus."
   },
   "continuation_cursor": {
     "task": "Flagship UI and flow fidelity",
     "next_device": "Browser/WASM flow review first; graphical Linux/Windows only after browser acceptance, then Android app UI",
-    "next_feature": "UI-14f36: review the browser A/B practice-loop flow against the HeadRush Prime crosswalk, including mark A, mark B, loop playback, Stop/resume, and phone-width controls with local guitar audio.",
-    "qualification": "The crosswalk records manufacturer interaction patterns and source/version limits; it does not claim TabletFX already matches any flagship UI or prove installed hardware firmware. UI-14a, UI-14b1–b3, and UI-14c1–c5 have desktop evidence only; UI-14f1/f2 add one selected-effect tablet-width sample at 800x900 and one mobile-emulated sample at 390x844, and UI-14f3 adds focused accessible-name and Enter-commit evidence for that selected block. Other phone-width flows, complete keyboard-only use/focus, contrast, touch-size, screen-reader, and remaining browser-flow checks remain open. The broad `web-test-ui-workspace` attempt timed out before assertions while host load was 30.77/20.63/17.67 with active FFmpeg/gopls work; it was not retried. UI-14c1 selects and edits an existing fixed audio block. UI-14c2 changes only a loaded preset copy, cannot cross processing-pass boundaries, and does not reorder active-rig blocks. UI-14c3a resets only the staged loaded copy; UI-14c3b adds bounded undo/redo for that copy, with at most 12 entries and 4 MiB serialized UTF-8 payload; JavaScript heap overhead and browser control-path CPU are unmeasured. UI-14c4 is limited to visible descriptor-backed continuous/range parameters on the selected active-rig block; native choice controls and legacy/non-descriptor controls do not gain numeric fields. UI-14c5 adds a browser-only Bypass control through the existing effect enable message; the focused local-guitar test sees no silent 128-frame block, while browser control-path CPU and UI memory remain unmeasured. Apply remains separate, and no DSP, callback work, or fixed latency changed. Browser callback percentages and state bytes are project measurements on this browser/host, not vendor DSP percentages or target-device guarantees. SYN-05/PitchEngine gates remain unrun, and no failed request was retried. Android callback capture commit a3c045dec27cbd06455b24c5647240d527a6886c and Linux/JACK capture commit 9880afd84d74311b3ffd3ba28e372b73e6759921 remain published; Android app/device integration, physical JACK/PipeWire and Windows endpoints, full tone-graph restore, human listening, hardware comparison, exact FM9 Mark II Turbo applicability, installed firmware, and sustained target-device timing remain open. UI-14f31 is published and verified on main. The next browser check is keyboard activation and visible focus for the sticky current-rig summary; native screen-reader, physical-device, and quiet-host gates remain unchanged. UI-14f32 keyboard Enter/Space and focus return passed at 390x844 and 1280x900. The next browser gap is a unified chain-first editor workspace; native screen-reader, physical-device, listening, and quiet-host gates remain unchanged. UI-14f33 now docks the selected mapped editor beneath the sticky current-rig chain inside the catalog at 390x844, 800x900, and 1280x900; category/search, keyboard focus return, and local audio continuity pass. The next browser gap is validated numeric entry for legacy/non-descriptor controls. Screen-reader, physical-output, listening, and target-device gates remain unchanged. UI-14f34 verifies legacy direct number inputs for Studio Pan Delay BPM and Diatonic custom-scale notes in the chain-first editor. Their bounds, steps, defaults and live updates pass; the fields use the dark theme and 44 px touch size at 390x844, 800x900, and 1280x900. The same local source and Worklet remain active. Six reviewed captures were marked -revied and removed. Next is actual keyboard entry/focus-return acceptance. Screen-reader, physical-output, listening, and device-timing gates remain open. UI-14f35 verifies browser keyboard entry for Studio Pan Delay BPM (120→135) and Diatonic custom scale note 6 (9→10), Tab commit, Shift+Tab return and Enter focus recovery at 390x844 and 1280x900. The same Guitar-TECHS source and Worklet stay active; 32 finite, non-silent 128-frame stereo blocks pass after edit and close. Four fresh screenshots were reviewed, marked -revied and removed. Next is the HeadRush Prime-style A/B practice-loop browser review. Physical keyboard, screen-reader, endpoint listening and device-timing gates remain open."
+    "next_feature": "UI-14f37: review the categorized effect-picker add/replace and cancellation flow at phone and desktop widths while local Guitar-TECHS playback continues. Check keyboard focus, category/search, and that a canceled replacement leaves the active rig unchanged.",
+    "qualification": "The crosswalk records manufacturer interaction patterns and source/version limits; it does not claim TabletFX already matches any flagship UI or prove installed hardware firmware. UI-14a, UI-14b1–b3, and UI-14c1–c5 have desktop evidence only; UI-14f1/f2 add one selected-effect tablet-width sample at 800x900 and one mobile-emulated sample at 390x844, and UI-14f3 adds focused accessible-name and Enter-commit evidence for that selected block. Other phone-width flows, complete keyboard-only use/focus, contrast, touch-size, screen-reader, and remaining browser-flow checks remain open. The broad `web-test-ui-workspace` attempt timed out before assertions while host load was 30.77/20.63/17.67 with active FFmpeg/gopls work; it was not retried. UI-14c1 selects and edits an existing fixed audio block. UI-14c2 changes only a loaded preset copy, cannot cross processing-pass boundaries, and does not reorder active-rig blocks. UI-14c3a resets only the staged loaded copy; UI-14c3b adds bounded undo/redo for that copy, with at most 12 entries and 4 MiB serialized UTF-8 payload; JavaScript heap overhead and browser control-path CPU are unmeasured. UI-14c4 is limited to visible descriptor-backed continuous/range parameters on the selected active-rig block; native choice controls and legacy/non-descriptor controls do not gain numeric fields. UI-14c5 adds a browser-only Bypass control through the existing effect enable message; the focused local-guitar test sees no silent 128-frame block, while browser control-path CPU and UI memory remain unmeasured. Apply remains separate, and no DSP, callback work, or fixed latency changed. Browser callback percentages and state bytes are project measurements on this browser/host, not vendor DSP percentages or target-device guarantees. SYN-05/PitchEngine gates remain unrun, and no failed request was retried. Android callback capture commit a3c045dec27cbd06455b24c5647240d527a6886c and Linux/JACK capture commit 9880afd84d74311b3ffd3ba28e372b73e6759921 remain published; Android app/device integration, physical JACK/PipeWire and Windows endpoints, full tone-graph restore, human listening, hardware comparison, exact FM9 Mark II Turbo applicability, installed firmware, and sustained target-device timing remain open. UI-14f31 is published and verified on main. The next browser check is keyboard activation and visible focus for the sticky current-rig summary; native screen-reader, physical-device, and quiet-host gates remain unchanged. UI-14f32 keyboard Enter/Space and focus return passed at 390x844 and 1280x900. The next browser gap is a unified chain-first editor workspace; native screen-reader, physical-device, listening, and quiet-host gates remain unchanged. UI-14f33 now docks the selected mapped editor beneath the sticky current-rig chain inside the catalog at 390x844, 800x900, and 1280x900; category/search, keyboard focus return, and local audio continuity pass. The next browser gap is validated numeric entry for legacy/non-descriptor controls. Screen-reader, physical-output, listening, and target-device gates remain unchanged. UI-14f34 verifies legacy direct number inputs for Studio Pan Delay BPM and Diatonic custom-scale notes in the chain-first editor. Their bounds, steps, defaults and live updates pass; the fields use the dark theme and 44 px touch size at 390x844, 800x900, and 1280x900. The same local source and Worklet remain active. Six reviewed captures were marked -revied and removed. Next is actual keyboard entry/focus-return acceptance. Screen-reader, physical-output, listening, and device-timing gates remain open. UI-14f35 verifies browser keyboard entry for Studio Pan Delay BPM (120→135) and Diatonic custom scale note 6 (9→10), Tab commit, Shift+Tab return and Enter focus recovery at 390x844 and 1280x900. The same Guitar-TECHS source and Worklet stay active; 32 finite, non-silent 128-frame stereo blocks pass after edit and close. Four fresh screenshots were reviewed, marked -revied and removed. Next is the HeadRush Prime-style A/B practice-loop browser review. Physical keyboard, screen-reader, endpoint listening and device-timing gates remain open. UI-14f36 verifies local Guitar-TECHS A/B marking, keyboard focus, loop playback, Stop/resume, 44 px controls, no overlap/overflow, and 0 silent/invalid output blocks across three wraps at 390x844 and 1280x900. The same Worklet remains across loop and resume; screenshots were reviewed and removed. Next is the categorized effect-picker add/replace and cancellation flow. Native file chooser, physical keyboard/screen-reader, physical output/listening and device timing remain open."
   },
   "completed_checkpoints": [
+    {
+      "name": "Flagship browser A/B practice loop on local guitar — UI-14f36",
+      "date": "2026-12-29",
+      "category": "Flagship browser local-audio practice and keyboard review",
+      "source_revision": {
+        "implementation_commit": "d21abc324e9c179f294a007eb0ea5b836d90b46e",
+        "reference": "HeadRush Prime User Guide 5.2 is listed; the cited FAQ documents the touch rig and performance surface.",
+        "runtime": "HeadlessChrome 151 on Linux at 390x844 and 1280x900; local prerecorded stereo Guitar-TECHS DI, muted output, with keyboard actions sent through Chrome DevTools Protocol."
+      },
+      "feature": "Review A/B phrase marking, Tab focus, loop enable/playback, Stop/resume, responsive controls, and processed audio continuity against the HeadRush Prime practice-flow reference.",
+      "verification": {
+        "automated": "`make -s web-test-practice-loop-keyboard-review` passes at 390x844 and 1280x900 with the 72.50-second, 48 kHz stereo Guitar-TECHS DI. Real Chromium Enter marks A and B, Tab moves from Set A to Set B with visible focus, and Enter drives Stop, loop enable, Play, Stop, and resume. Both viewports observe three loop wraps and 0 silent/invalid blocks among 440 and 616 measured 128-frame blocks. The same source remains during marking, the same Worklet remains through loop/resume, and resume retains the stopped offset and exact A/B points. `make -s web-test-practice-position` also passes on the real local fixture; `make -s web-smoke-practice-loop` passes its separate synthetic-WAV regression.",
+        "visual_review": "Fresh 390x844 and 1280x900 captures show the enabled A/B loop and visible keyboard focus. All three practice controls are at least 44 px high; status and title do not overlap, controls do not overlap, and the document has no horizontal overflow. Both screenshots were inspected, marked with the exact `-revied` suffix, and removed through reviewed-scratch plan/apply. No screenshot or video is tracked.",
+        "resources": "This adds browser acceptance coverage only, not a production DSP effect or audio-path change. Incremental callback DSP CPU is 0%; additional effect state is +0 B; no fixed latency was added. Browser test/control CPU and UI memory are unmeasured. Muted HeadlessChrome proves finite, non-silent block continuity, not endpoint routing or human listening.",
+        "repository_checks": "`make -s web-js-check web-test-practice-loop-keyboard-review` passes at both viewports; `make -s test-ui-review-artifact test-reviewed-scratch` passes 3/3 and 6/6. The test checkpoint verifies JSON round-trip and preservation of the 19-item independent queue.",
+        "publication": "Browser keyboard review coverage is published as `d21abc324e9c179f294a007eb0ea5b836d90b46e` on upstream main."
+      },
+      "remaining": [
+        "UI-14f37: review the categorized effect-picker add/replace and cancellation flow at phone and desktop widths while local Guitar-TECHS playback continues. Check keyboard focus, category/search, and that a canceled replacement leaves the active rig unchanged.",
+        "Native OS file-picker behavior and physical keyboard/screen-reader feedback remain unverified.",
+        "Physical output routing, human listening, and target-device timing remain manual.",
+        "This HeadRush-inspired flow review does not establish full flagship UI parity."
+      ],
+      "qualification": "The local file is supplied through the browser file input from a checked-in fixture; native file chooser cancellation is not simulated. The review verifies one browser flow and is not a claim of exact HeadRush Prime parity or physical audio continuity.",
+      "implementation_commit": "d21abc324e9c179f294a007eb0ea5b836d90b46e",
+      "status": "The local stereo Guitar-TECHS A/B practice loop passes keyboard marking, Tab focus, loop playback, Stop, and resume without replacing the Worklet. Mobile and desktop controls fit with visible focus."
+    },
     {
       "name": "Flagship browser keyboard entry and focus for legacy numeric controls — UI-14f35",
       "date": "2026-12-29",
@@ -20298,16 +20324,16 @@
     }
   ],
   "previous_checkpoint": {
-    "name": "Flagship browser legacy numeric controls — UI-14f34",
-    "date": "2026-12-29",
-    "category": "Browser legacy numeric control review",
-    "status": "Studio Pan Delay BPM and Diatonic Harmonizer custom-scale notes use their existing native number fields in the chain-first editor. At 390x844, 800x900, and 1280x900, the fields keep their bounds, step and default, use themed 44 px touch targets, and remain legible without horizontal overflow. The local Guitar-TECHS source and Worklet stay active through numeric edits; no duplicate range companion is added."
-  },
-  "current_checkpoint": {
     "name": "Flagship browser keyboard entry and focus for legacy numeric controls — UI-14f35",
     "date": "2026-12-29",
     "category": "Flagship browser keyboard and focus review",
     "status": "Studio Pan Delay BPM and Diatonic Harmonizer custom-scale note entry pass the browser keyboard flow. Tab focuses each native number field, Ctrl+A/text entry changes BPM 120 to 135 or note 9 to 10, Tab commits, Shift+Tab returns to the edited field, and Enter on Back to rig restores focus to the same chain item while preserving category/search. The local Guitar-TECHS source and Worklet remain active through each change and editor close."
+  },
+  "current_checkpoint": {
+    "name": "Flagship browser A/B practice loop on local guitar — UI-14f36",
+    "date": "2026-12-29",
+    "category": "Flagship browser local-audio practice and keyboard review",
+    "status": "The local stereo Guitar-TECHS A/B practice loop passes keyboard marking, Tab focus, loop playback, Stop, and resume without replacing the Worklet. Mobile and desktop controls fit with visible focus."
   },
   "next_research": [
     {
@@ -20612,6 +20638,33 @@
     }
   ],
   "active_goal_checkpoints": [
+    {
+      "name": "Flagship browser A/B practice loop on local guitar — UI-14f36",
+      "date": "2026-12-29",
+      "category": "Flagship browser local-audio practice and keyboard review",
+      "source_revision": {
+        "implementation_commit": "d21abc324e9c179f294a007eb0ea5b836d90b46e",
+        "reference": "HeadRush Prime User Guide 5.2 is listed; the cited FAQ documents the touch rig and performance surface.",
+        "runtime": "HeadlessChrome 151 on Linux at 390x844 and 1280x900; local prerecorded stereo Guitar-TECHS DI, muted output, with keyboard actions sent through Chrome DevTools Protocol."
+      },
+      "feature": "Review A/B phrase marking, Tab focus, loop enable/playback, Stop/resume, responsive controls, and processed audio continuity against the HeadRush Prime practice-flow reference.",
+      "verification": {
+        "automated": "`make -s web-test-practice-loop-keyboard-review` passes at 390x844 and 1280x900 with the 72.50-second, 48 kHz stereo Guitar-TECHS DI. Real Chromium Enter marks A and B, Tab moves from Set A to Set B with visible focus, and Enter drives Stop, loop enable, Play, Stop, and resume. Both viewports observe three loop wraps and 0 silent/invalid blocks among 440 and 616 measured 128-frame blocks. The same source remains during marking, the same Worklet remains through loop/resume, and resume retains the stopped offset and exact A/B points. `make -s web-test-practice-position` also passes on the real local fixture; `make -s web-smoke-practice-loop` passes its separate synthetic-WAV regression.",
+        "visual_review": "Fresh 390x844 and 1280x900 captures show the enabled A/B loop and visible keyboard focus. All three practice controls are at least 44 px high; status and title do not overlap, controls do not overlap, and the document has no horizontal overflow. Both screenshots were inspected, marked with the exact `-revied` suffix, and removed through reviewed-scratch plan/apply. No screenshot or video is tracked.",
+        "resources": "This adds browser acceptance coverage only, not a production DSP effect or audio-path change. Incremental callback DSP CPU is 0%; additional effect state is +0 B; no fixed latency was added. Browser test/control CPU and UI memory are unmeasured. Muted HeadlessChrome proves finite, non-silent block continuity, not endpoint routing or human listening.",
+        "repository_checks": "`make -s web-js-check web-test-practice-loop-keyboard-review` passes at both viewports; `make -s test-ui-review-artifact test-reviewed-scratch` passes 3/3 and 6/6. The test checkpoint verifies JSON round-trip and preservation of the 19-item independent queue.",
+        "publication": "Browser keyboard review coverage is published as `d21abc324e9c179f294a007eb0ea5b836d90b46e` on upstream main."
+      },
+      "remaining": [
+        "UI-14f37: review the categorized effect-picker add/replace and cancellation flow at phone and desktop widths while local Guitar-TECHS playback continues. Check keyboard focus, category/search, and that a canceled replacement leaves the active rig unchanged.",
+        "Native OS file-picker behavior and physical keyboard/screen-reader feedback remain unverified.",
+        "Physical output routing, human listening, and target-device timing remain manual.",
+        "This HeadRush-inspired flow review does not establish full flagship UI parity."
+      ],
+      "qualification": "The local file is supplied through the browser file input from a checked-in fixture; native file chooser cancellation is not simulated. The review verifies one browser flow and is not a claim of exact HeadRush Prime parity or physical audio continuity.",
+      "implementation_commit": "d21abc324e9c179f294a007eb0ea5b836d90b46e",
+      "status": "The local stereo Guitar-TECHS A/B practice loop passes keyboard marking, Tab focus, loop playback, Stop, and resume without replacing the Worklet. Mobile and desktop controls fit with visible focus."
+    },
     {
       "name": "Flagship browser keyboard entry and focus for legacy numeric controls — UI-14f35",
       "date": "2026-12-29",
