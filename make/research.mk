@@ -2104,6 +2104,20 @@ verify-preset-save-open-keyboard-mobile-ui-checkpoint:
 test-preset-save-open-keyboard-mobile-ui-checkpoint:
 	$(PYTHON) scripts/record_preset_save_open_keyboard_mobile_ui_checkpoint.py test
 
+# Current-main verification record for the 780 px Mono Guitar Synth preset review.
+.PHONY: plan-monosynth-preset-review-780-ui-checkpoint apply-monosynth-preset-review-780-ui-checkpoint verify-monosynth-preset-review-780-ui-checkpoint test-monosynth-preset-review-780-ui-checkpoint
+plan-monosynth-preset-review-780-ui-checkpoint:
+	$(PYTHON) scripts/record_monosynth_preset_review_780_ui_checkpoint.py plan
+
+apply-monosynth-preset-review-780-ui-checkpoint:
+	$(PYTHON) scripts/record_monosynth_preset_review_780_ui_checkpoint.py apply
+
+verify-monosynth-preset-review-780-ui-checkpoint:
+	$(PYTHON) scripts/record_monosynth_preset_review_780_ui_checkpoint.py verify
+
+test-monosynth-preset-review-780-ui-checkpoint:
+	$(PYTHON) scripts/record_monosynth_preset_review_780_ui_checkpoint.py test
+
 # Phone-width browser catalog-to-live-rig handoff review checkpoint.
 .PHONY: plan-catalog-rig-handoff-mobile-ui-checkpoint apply-catalog-rig-handoff-mobile-ui-checkpoint verify-catalog-rig-handoff-mobile-ui-checkpoint test-catalog-rig-handoff-mobile-ui-checkpoint
 plan-catalog-rig-handoff-mobile-ui-checkpoint:
