@@ -344,6 +344,13 @@ web-test-ui14f51-compact-add-replace-review: web-js-check
 	$(PYTHON) scripts/web.py --review-width 320 --review-height 700 --review-mobile true test-rig-replace
 	RIG_CHANGE_KEYBOARD_REVIEW=1 $(PYTHON) scripts/web.py --capture-test-review --review-output "$(UI14F51_COMPACT_ADD_REPLACE_REVIEW_OUTPUT_DIR)/categorized-add-replace-cancel-320x700.png" --review-width 320 --review-height 700 --review-mobile true --review-selector ".rig-change-tool" test-rig-replace
 
+# Review compact keyboard Add and Keep with local guitar playback.
+UI14F52_COMPACT_ADD_KEEP_REVIEW_OUTPUT_DIR ?= /tmp/multifx-ui14f52-compact-add-keep-review
+.PHONY: web-test-ui14f52-compact-add-keep-review
+web-test-ui14f52-compact-add-keep-review: web-js-check
+	mkdir -p "$(UI14F52_COMPACT_ADD_KEEP_REVIEW_OUTPUT_DIR)"
+	RIG_CHANGE_ADD_KEEP_REVIEW=1 $(PYTHON) scripts/web.py --capture-test-review --review-output "$(UI14F52_COMPACT_ADD_KEEP_REVIEW_OUTPUT_DIR)/categorized-add-keep-320x700.png" --review-width 320 --review-height 700 --review-mobile true --review-selector "#active-rig-effects" test-rig-replace
+
 # Review live-rig movement controls at phone, tablet, and desktop widths.
 RIG_REORDER_REVIEW_BASE ?= /tmp/multifx-rig-reorder-review
 .PHONY: web-test-rig-reorder-review

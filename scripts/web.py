@@ -1391,6 +1391,15 @@ def run_chrome_page(chrome: str, profile: Path, url: str,
                         "rig-change-cancel-tab": ("Tab", "Tab", 9),
                         "rig-change-cancel-enter": ("Enter", "Enter", 13),
                         "rig-change-final-tab": ("Tab", "Tab", 9),
+                        "rig-add-search-tab": ("Tab", "Tab", 9),
+                        "rig-add-target-down": ("ArrowDown", "ArrowDown", 40),
+                        "rig-add-preview-tab": ("Tab", "Tab", 9),
+                        "rig-add-preview-enter": ("Enter", "Enter", 13),
+                        "rig-add-keep-enter": ("Enter", "Enter", 13),
+                        "rig-add-open-enter": ("Enter", "Enter", 13),
+                        "rig-add-source-shift-tab": ("Tab", "Tab", 9),
+                        "rig-add-source-home": ("Home", "Home", 36),
+                        "rig-add-source-tab": ("Tab", "Tab", 9),
                         "rig-legacy-editor-back-enter": ("Enter", "Enter", 13),
                         "rig-keyboard-cutoff-right": ("ArrowRight", "ArrowRight", 39),
                         "rig-keyboard-bypass-tab": ("Tab", "Tab", 9),
@@ -1496,10 +1505,11 @@ def run_chrome_page(chrome: str, profile: Path, url: str,
                         })
                         command_id += 1
                         sent_keyboard_statuses.add(status)
-                    if (drive_keyboard_waits and status == "rig-change-search-type" and
-                            status not in sent_keyboard_statuses):
+                    if (drive_keyboard_waits and status in {
+                            "rig-change-search-type", "rig-add-search-type",
+                    } and status not in sent_keyboard_statuses):
                         cdp_call(sock, stream, command_id, "Input.insertText", {
-                            "text": "transparent overdrive",
+                            "text": "vibrato" if status == "rig-add-search-type" else "transparent overdrive",
                         })
                         command_id += 1
                         sent_keyboard_statuses.add(status)
@@ -1573,6 +1583,7 @@ def run_chrome_page(chrome: str, profile: Path, url: str,
                             "rig-legacy-bpm-shift-tab",
                             "rig-legacy-note-shift-tab",
                             "scene-keyboard-stop-shift-tab",
+                            "rig-add-source-shift-tab",
                         }
                         control = status in {
                             "scene-save-name-select-all",
@@ -3866,6 +3877,18 @@ def switch_browser_test(mode: str, review_output: Path | None = None,
             "document.activeElement===toggle})()"
         )
     elif (review_output is not None and mode == "rig-replace" and
+          os.environ.get("RIG_CHANGE_ADD_KEEP_REVIEW") == "1"):
+        review_prepare_expression = (
+            "(()=>{const chain=document.querySelector('#active-rig-effects');"
+            "const block=chain?.querySelector('[data-focus-effect=\"19\"]');"
+            "const result=document.querySelector('#browser-test-result');"
+            "if(!chain||!block||!result||!block.isConnected)return false;"
+            "result.hidden=true;block.focus({preventScroll:true});block.scrollIntoView({block:'center'});"
+            "return result.dataset.status==='passed'&&document.activeElement===block&&"
+            "block.matches(':focus-visible')&&block.offsetHeight>=44&&"
+            "document.documentElement.scrollWidth<=window.innerWidth+1})()"
+        )
+    elif (review_output is not None and mode == "rig-replace" and
           os.environ.get("RIG_CHANGE_KEYBOARD_REVIEW") == "1"):
         review_prepare_expression = (
             "(()=>{const panel=document.querySelector('.rig-change-tool');"
@@ -3894,6 +3917,8 @@ def switch_browser_test(mode: str, review_output: Path | None = None,
                 url += "&slotReview=1"
             if mode == "rig-replace" and os.environ.get("RIG_CHANGE_KEYBOARD_REVIEW") == "1":
                 url += "&keyboard=1"
+            if mode == "rig-replace" and os.environ.get("RIG_CHANGE_ADD_KEEP_REVIEW") == "1":
+                url += "&addKeepKeyboard=1"
             if mode == "rig-move" and os.environ.get("RIG_REORDER_KEYBOARD_REVIEW") == "1":
                 url += "&keyboardMove=1"
             if mode == "rig-saved" and os.environ.get("PRESET_LIBRARY_KEYBOARD_REVIEW") == "1":
@@ -3953,6 +3978,8 @@ def switch_browser_test(mode: str, review_output: Path | None = None,
                     mode == "practice-loop-keyboard" or
                     (mode == "rig-replace" and
                      os.environ.get("RIG_CHANGE_KEYBOARD_REVIEW") == "1") or
+                    (mode == "rig-replace" and
+                     os.environ.get("RIG_CHANGE_ADD_KEEP_REVIEW") == "1") or
                     (mode == "rig-move" and
                      os.environ.get("RIG_REORDER_KEYBOARD_REVIEW") == "1") or
                     mode == "scene-keyboard" or

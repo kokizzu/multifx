@@ -63,7 +63,8 @@ PYTHON ?= python3
 	plan-ui14f48-local-source-output-play-checkpoint test-ui14f48-local-source-output-play-checkpoint apply-ui14f48-local-source-output-play-checkpoint verify-ui14f48-local-source-output-play-checkpoint \
 	plan-ui14f49-compact-discovery-checkpoint test-ui14f49-compact-discovery-checkpoint apply-ui14f49-compact-discovery-checkpoint verify-ui14f49-compact-discovery-checkpoint \
 	plan-ui14f50-compact-numeric-checkpoint test-ui14f50-compact-numeric-checkpoint apply-ui14f50-compact-numeric-checkpoint verify-ui14f50-compact-numeric-checkpoint \
-	plan-ui14f51-compact-add-replace-checkpoint test-ui14f51-compact-add-replace-checkpoint apply-ui14f51-compact-add-replace-checkpoint verify-ui14f51-compact-add-replace-checkpoint
+	plan-ui14f51-compact-add-replace-checkpoint test-ui14f51-compact-add-replace-checkpoint apply-ui14f51-compact-add-replace-checkpoint verify-ui14f51-compact-add-replace-checkpoint \
+	web-test-ui14f52-compact-add-keep-review
 
 DATA_DIR ?= auto
 FIXTURE_LINK ?= testdata/reference_audio

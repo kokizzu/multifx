@@ -91192,8 +91192,239 @@ async function runRigReplaceKeyboardReview() {
   }
 }
 
+async function runRigAddKeepKeyboardReview() {
+  testResult.hidden = false;
+  testResult.dataset.status = "running";
+  testResult.textContent = "Checking keyboard add and keep on local Guitar-TECHS audio…";
+  document.title = "RUN · effect addition keyboard review";
+
+  const assert = (condition, message) => {
+    if (!condition) throw new Error(message);
+  };
+  const waitFor = async (predicate, message, timeoutMs = 6000) => {
+    const deadline = performance.now() + timeoutMs;
+    while (performance.now() < deadline) {
+      if (predicate()) return;
+      await new Promise((resolve) => setTimeout(resolve, 10));
+    }
+    throw new Error(message);
+  };
+  const press = async (status, target, key) => {
+    assert(target && !target.disabled, `${target?.id || "Control"} is unavailable for ${key}.`);
+    assert(document.activeElement === target,
+      `${target.id} did not have focus before the ${key} key press.`);
+    await new Promise((resolve, reject) => {
+      const timeout = setTimeout(() => {
+        document.removeEventListener("keydown", onKeyDown);
+        reject(new Error(`Timed out waiting for ${key} on #${target.id}.`));
+      }, 6000);
+      const onKeyDown = (event) => {
+        if (event.key !== key || event.target !== target) return;
+        clearTimeout(timeout);
+        document.removeEventListener("keydown", onKeyDown);
+        setTimeout(resolve, 0);
+      };
+      document.addEventListener("keydown", onKeyDown);
+      testResult.dataset.status = status;
+      testResult.textContent = `Waiting for ${key} on #${target.id}…`;
+      document.title = `WAIT · ${target.id}`;
+    });
+  };
+  const tabTo = async (status, current, next) => {
+    assert(document.activeElement === current, `${current.id} did not have focus before Tab.`);
+    testResult.dataset.status = status;
+    testResult.textContent = `Waiting for Tab from #${current.id} to #${next.id}…`;
+    document.title = `WAIT · ${current.id} to ${next.id}`;
+    await waitFor(() => document.activeElement === next,
+      `Tab did not move focus from #${current.id} to #${next.id}.`);
+  };
+  const assertVisibleFocus = (element, label) => {
+    assert(document.activeElement === element && element.matches(":focus-visible"),
+      `${label} did not retain visible keyboard focus.`);
+    const style = getComputedStyle(element);
+    assert(style.outlineStyle !== "none" && Number.parseFloat(style.outlineWidth) >= 2,
+      `${label} does not show a two-pixel keyboard focus outline.`);
+  };
+  const measureControl = (element, label) => {
+    const rect = element.getBoundingClientRect();
+    return { label, left: rect.left, right: rect.right, top: rect.top,
+      bottom: rect.bottom, width: rect.width, height: rect.height };
+  };
+  const activeEffectIds = () => rigChangeEffectRows()
+    .filter((item) => item.checkbox.checked).map((item) => item.index);
+
+  let review;
+  try {
+    await processorReady;
+    const box = effectsList.querySelector('input[data-effect="6"]');
+    assert(box, "Studio Compressor is missing from the effect catalog.");
+    if (!box.checked) box.click();
+    review = await startIsolatedRigReview(box);
+    assert(review.live && review.source && review.node &&
+      activeSource === review.source && workletNode === review.node &&
+      audioStatus.textContent.trim() === "Playing processed chain",
+    "The local Guitar-TECHS source or browser Worklet did not start.");
+    assert(activeEffectIds().join() === "6", "The Add fixture must start with only Studio Compressor enabled.");
+
+    activeRigEffects.querySelector('[data-focus-effect="6"]')?.click();
+    assert(rigEditor && !rigEditor.hidden && rigEditorReplace && rigEditorReplace.checkVisibility(),
+      "The selected Studio Compressor did not expose its Replace/Add chooser action.");
+    rigEditorReplace.focus();
+    await press("rig-add-open-enter", rigEditorReplace, "Enter");
+    assert(rigChangeSource.value === "6" && rigChangeSearch.value === "" &&
+      rigChangeTarget.value === "" && document.activeElement === rigChangeSearch,
+    "Enter on the selected block's Replace action did not open the chooser at Search.");
+    assertVisibleFocus(rigChangeSearch, "Effect search after opening Add/Replace");
+    await press("rig-add-source-shift-tab", rigChangeSearch, "Tab");
+    assertVisibleFocus(rigChangeSource, "Optional source selector");
+    await press("rig-add-source-home", rigChangeSource, "Home");
+    assert(rigChangeSource.value === "",
+      "Home did not choose Add without replacing a block.");
+    await tabTo("rig-add-source-tab", rigChangeSource, rigChangeSearch);
+    assertVisibleFocus(rigChangeSearch, "Add effect search");
+    testResult.dataset.status = "rig-add-search-type";
+    testResult.textContent = "Waiting to search for vibrato…";
+    await waitFor(() => rigChangeSearch.value === "vibrato",
+      "Keyboard text entry did not reach the effect search field.");
+    assertVisibleFocus(rigChangeSearch, "Add effect search");
+    const candidates = [...rigChangeTarget.querySelectorAll("optgroup option")];
+    const vibrato = candidates.find((option) => option.value === "19");
+    assert(candidates.length >= 1 && vibrato &&
+      vibrato.closest("optgroup")?.dataset.localeLabelKey ===
+        RIG_CHANGE_CATEGORY_LOCALE_KEYS.modulation,
+    "Search did not expose Vibrato in the Modulation group.");
+
+    await tabTo("rig-add-search-tab", rigChangeSearch, rigChangeTarget);
+    assertVisibleFocus(rigChangeTarget, "Grouped effect selector");
+    await press("rig-add-target-down", rigChangeTarget, "ArrowDown");
+    assert(rigChangeTarget.value === "19" && !rigChangePreviewButton.disabled &&
+      rigChangeStatus.textContent.includes(vibrato.textContent),
+    "Keyboard selection did not choose Vibrato or enable Preview.");
+    await tabTo("rig-add-preview-tab", rigChangeTarget, rigChangePreviewButton);
+    assertVisibleFocus(rigChangePreviewButton, "Preview change");
+    const beforePreview = Atomics.load(review.counts, 0);
+    await press("rig-add-preview-enter", rigChangePreviewButton, "Enter");
+    await waitFor(() => rigChangePreview !== null && !rigChangeKeepButton.disabled,
+      "Enter did not begin the live Add preview.");
+    const previewAck = await rigChangeTask;
+    assert(previewAck?.accepted && previewAck.changedCount === 1 &&
+      previewAck.transitionFrames === 256 && activeEffectIds().includes(6) &&
+      activeEffectIds().includes(19) && activeSource === review.source &&
+      workletNode === review.node && document.activeElement === rigChangeKeepButton,
+    "Add preview did not stage Vibrato while retaining playback and focus.");
+    assert(rigChangeSource.value === "" && rigChangeSearch.disabled && rigChangeTarget.disabled &&
+      rigChangeKeepButton.checkVisibility() && rigChangeCancelButton.checkVisibility(),
+    "The pending Add preview did not preserve Add mode and expose Keep/Cancel actions.");
+    const resourcePanel = document.getElementById("rig-preview-load");
+    await waitFor(() => resourcePanel?.dataset.samples,
+      "The Add preview did not produce live resource readings.");
+    const candidateStateBytes = document.getElementById("rig-candidate-cost")?.textContent || "";
+    const resourceDetails = {
+      visible: resourcePanel.checkVisibility(),
+      samples: resourcePanel.dataset.samples,
+      scrollWidth: resourcePanel.scrollWidth,
+      clientWidth: resourcePanel.clientWidth,
+      candidate: candidateStateBytes,
+      first: resourcePanel.firstElementChild.textContent,
+      last: resourcePanel.lastElementChild.textContent,
+      expectedStateBytes: bytesLabel(effectMemory[19]),
+    };
+    assert(resourcePanel.checkVisibility() && Number(resourcePanel.dataset.samples) > 0 &&
+      resourcePanel.scrollWidth <= resourcePanel.clientWidth + 1 &&
+      resourcePanel.firstElementChild.textContent.trim() &&
+      resourcePanel.lastElementChild.textContent.trim() &&
+      candidateStateBytes.includes(bytesLabel(effectMemory[19])),
+    `The live Add preview resource panel is stale or omits Vibrato's measured load/state size: ${JSON.stringify(resourceDetails)}`);
+    const previewResourceSummary = resourcePanel.innerText;
+    const previewActions = [rigChangeKeepButton, rigChangeCancelButton]
+      .map((element) => measureControl(element, element.id));
+    const previewBounds = rigChangeTool.getBoundingClientRect();
+    assert(previewActions.every((control) => control.height >= 44 && control.height <= 56 &&
+      control.left >= previewBounds.left - 1 && control.right <= previewBounds.right + 1) &&
+      !(previewActions[0].left < previewActions[1].right &&
+        previewActions[0].right > previewActions[1].left &&
+        previewActions[0].top < previewActions[1].bottom &&
+        previewActions[0].bottom > previewActions[1].top),
+    "The Add preview Keep/Cancel controls are cramped, overlapping, or clipped.");
+
+    assertVisibleFocus(rigChangeKeepButton, "Keep change");
+    await press("rig-add-keep-enter", rigChangeKeepButton, "Enter");
+    const keepAck = await rigChangeTask;
+    const addedBlock = activeRigEffects.querySelector('[data-focus-effect="19"]');
+    assert(keepAck?.accepted && keepAck.kept && activeEffectIds().join() === "6,19" &&
+      !rigChangePreview && rigChangeStatusKey === "rig.change.status.kept" &&
+      addedBlock && document.activeElement === addedBlock && addedBlock.matches(":focus-visible") &&
+      activeSource === review.source && workletNode === review.node,
+    "Keep did not commit the added block, restore its visible focus, and retain playback.");
+    const controls = [rigChangeSource, rigChangeSearch, rigChangeTarget, rigChangePreviewButton]
+      .map((element) => measureControl(element, element.id));
+    const panelBounds = rigChangeTool.getBoundingClientRect();
+    assert(controls.every((control) => control.height >= 44 && control.height <= 56 &&
+      control.left >= panelBounds.left - 1 && control.right <= panelBounds.right + 1) &&
+      rigChangeTool.scrollWidth <= rigChangeTool.clientWidth + 1 &&
+      document.documentElement.scrollWidth <= window.innerWidth + 1,
+    "The committed Add controls are cramped, clipped, or overflow at the compact viewport.");
+
+    const end = Math.max(beforePreview, previewAck.captureSampleCount || 0) + 2048;
+    await waitForCapture(review.counts, end);
+    const blockSamples = 128 * decodedAudio.numberOfChannels;
+    const firstBlock = Math.max(0,
+      Math.floor(beforePreview / blockSamples) * blockSamples - blockSamples);
+    let blocks = 0;
+    let silentOrInvalidBlocks = 0;
+    for (let start = firstBlock; start + blockSamples <= end; start += blockSamples) {
+      let energy = 0;
+      let valid = true;
+      for (let index = start; index < start + blockSamples; index += 1) {
+        const sample = review.samples[index];
+        if (!Number.isFinite(sample)) {
+          valid = false;
+          break;
+        }
+        energy += sample * sample;
+      }
+      if (!valid || energy === 0) silentOrInvalidBlocks += 1;
+      blocks += 1;
+    }
+    assert(blocks >= 8 && silentOrInvalidBlocks === 0,
+      `The Add/Keep transition had ${silentOrInvalidBlocks} silent or invalid blocks out of ${blocks}.`);
+
+    stopButton.click();
+    await waitFor(() => !activeSource, "Keyboard review did not stop local guitar playback at closeout.");
+    testResult.dataset.status = "passed";
+    testResult.textContent = JSON.stringify({
+      status: "passed",
+      fixture: "local Guitar-TECHS stereo DI",
+      operation: "Add without replacing a block",
+      addedEffect: "Vibrato · Modulation",
+      matchingCandidates: candidates.length,
+      kept: true,
+      sameSourceAndWorklet: true,
+      transitionFrames: previewAck.transitionFrames,
+      previewResourceSummary,
+      effectStateBytes: bytesLabel(effectMemory[19]),
+      capturedBlocks: blocks,
+      silentOrInvalidBlocks,
+      controls,
+      previewActions,
+      viewport: `${window.innerWidth}x${window.innerHeight}`,
+    }, null, 2);
+    document.title = "PASS · effect addition keyboard review";
+  } catch (error) {
+    if (rigChangePreview) await finishRigChangePreview(false);
+    if (activeSource) stopButton.click();
+    testResult.dataset.status = "failed";
+    testResult.textContent = error instanceof Error ? error.stack || error.message : String(error);
+    document.title = "FAIL · effect addition keyboard review";
+  }
+}
+
 async function runReplaceRigReview() {
-  if (new URLSearchParams(location.search).has("keyboard")) {
+  const params = new URLSearchParams(location.search);
+  if (params.has("addKeepKeyboard")) {
+    return runRigAddKeepKeyboardReview();
+  }
+  if (params.has("keyboard")) {
     return runRigReplaceKeyboardReview();
   }
   testResult.hidden = false;
