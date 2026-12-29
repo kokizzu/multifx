@@ -1940,6 +1940,26 @@ def source_keyboard_review(sock, stream, command_id: int) -> int:
     focus("audio-file")
     root = call("DOM.getDocument")["root"]["nodeId"]
     node = call("DOM.querySelector", {"nodeId": root, "selector": "#audio-file"})["nodeId"]
+    playback_controls = call("DOM.querySelector", {
+        "nodeId": root, "selector": ".source-panel .transport",
+    })["nodeId"]
+    if not playback_controls:
+        raise RuntimeError("The local audio playback controls group is missing.")
+    accessibility_nodes = call("Accessibility.getPartialAXTree", {
+        "nodeId": playback_controls, "fetchRelatives": False,
+    }).get("nodes", [])
+    playback_group = next((
+        item for item in accessibility_nodes
+        if item.get("role", {}).get("value") == "group"
+    ), None)
+    playback_group_name = playback_group.get("name", {}).get("value") if playback_group else None
+    if playback_group_name != "Playback controls":
+        raise RuntimeError(
+            "The source transport does not expose a named Playback controls group to browser accessibility: "
+            + json.dumps({"role": playback_group.get("role") if playback_group else None,
+                          "name": playback_group_name})
+        )
+    print("Browser accessibility tree: source transport role=group name=Playback controls.")
     origin = evaluate("location.origin")
     call("Network.enable", {"maxPostDataSize": 0})
     # Worklet imports can be absent from page CDP events. Verify the listener
