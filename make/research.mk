@@ -219,6 +219,20 @@ apply-ui14f46-compact-scene-library-checkpoint:
 verify-ui14f46-compact-scene-library-checkpoint:
 	$(PYTHON) scripts/record_ui14f46_compact_scene_library_checkpoint.py verify
 
+# Compact scene Save/Load and overwrite crosswalk/research checkpoint.
+.PHONY: plan-ui14f47-compact-scene-save-load-checkpoint test-ui14f47-compact-scene-save-load-checkpoint apply-ui14f47-compact-scene-save-load-checkpoint verify-ui14f47-compact-scene-save-load-checkpoint
+plan-ui14f47-compact-scene-save-load-checkpoint:
+	$(PYTHON) scripts/record_ui14f47_compact_scene_save_load_checkpoint.py plan
+
+test-ui14f47-compact-scene-save-load-checkpoint:
+	$(PYTHON) scripts/record_ui14f47_compact_scene_save_load_checkpoint.py test
+
+apply-ui14f47-compact-scene-save-load-checkpoint:
+	$(PYTHON) scripts/record_ui14f47_compact_scene_save_load_checkpoint.py apply
+
+verify-ui14f47-compact-scene-save-load-checkpoint:
+	$(PYTHON) scripts/record_ui14f47_compact_scene_save_load_checkpoint.py verify
+
 .PHONY: plan-prime-drum-mute-checkpoint apply-prime-drum-mute-checkpoint verify-prime-drum-mute-checkpoint test-prime-drum-mute-checkpoint
 plan-prime-drum-mute-checkpoint:
 	$(PYTHON) scripts/record_prime_drum_mute_checkpoint.py plan
