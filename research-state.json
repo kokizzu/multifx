@@ -4,44 +4,74 @@
   "repository": "https://github.com/kokizzu/multifx",
   "primary_branch": "main",
   "workflow": "flagship-effects-categorized",
-  "previous_checkpoint_commit": "994d948646909211e6eebb1bc09ee6d4ec3a410f",
+  "previous_checkpoint_commit": "e25fa53da0b6cdb9782d8f8886716912aef6ee00",
   "latest_audit": {
-    "name": "Flagship browser phone-width portable share import and Apply — UI-14f20",
+    "name": "Flagship browser phone-width portable-share keyboard handoff — UI-14f21",
     "date": "2026-12-29",
-    "category": "Browser phone-width portable preset import and Apply review",
+    "category": "Browser phone-width portable-share keyboard review",
     "source_revision": {
-      "implementation_commit": "e25fa53da0b6cdb9782d8f8886716912aef6ee00",
-      "ui": "Production portable-share importer, staged preset editor, in-panel Apply action, and live app status.",
+      "implementation_commit": "5e61739e9a637b2ec49a06db78722f8af78b9489",
+      "ui": "Production portable-share disclosure, import control, in-panel Apply action, and English/Indonesian empty-preview status.",
       "runtime": "HeadlessChrome 151, 390x844 mobile emulation, local 48 kHz stereo Guitar-TECHS DI."
     },
-    "feature": "Import a valid portable share through the production browser UI, keep the current live preset and playback unchanged while the new copy waits for review, and apply it explicitly without replacing the source or Worklet.",
+    "feature": "Review the production portable-share import and explicit Apply handoff with real browser Tab and Enter events while preserving live audio until Apply.",
     "verification": {
-      "automated": "`make -s web-test-preset-share-import-mobile-review` passes both the loaded-for-review and applied phases. Before Apply, live Clean Boost stays at 12 dB while the staged copy is 8 dB; source and Worklet identity are unchanged. The in-panel Apply action then changes the live value to 8 dB on the existing chain. Sixteen adjacent 256-frame blocks are finite and non-silent. `make -s web-test-preset-share test-preset-share test-ui-review-artifact` passes; share coverage reports zero network calls, device requests, AudioContexts, audio-buffer memory, or DSP callback work.",
-      "visual_review": "Inspected fresh 390x844 production screenshots for loaded-for-review and after-Apply states. A visible in-panel Apply preset button sits next to the import status; after activation that status mirrors the app's successful 256-frame-fade result. Both screenshots were marked `-revied` and removed through exact reviewed-scratch plan/apply; no screenshot or video is tracked.",
-      "behavior_and_scope": "The test selects the local prerecorded Guitar-TECHS fixture through the normal Play path and loads the portable JSON through the production import input. Import does not change live gain or replace playback. Only the separate Apply action changes live gain. The app status confirms the staged shared preset is applied.",
-      "resources": "This is a browser preset/UI change only. It adds no DSP algorithm, audio processor state, callback work, PCM conversion, audio buffer, or fixed algorithm latency. The 16-block continuity check is a focused browser observation, not sustained device timing.",
-      "qualification": "HeadlessChrome does not establish handset file-picker behavior, screen-reader acceptance, physical endpoint listening, human listening, or sustained Android/Linux/Windows timing.",
-      "repository_checks": "`make -s web-js-check web-test-preset-share-import-mobile-review` passes; `make -s web-test-preset-share test-preset-share test-ui-review-artifact` passes; `make -s test-docs` reports 325 source requirements and 358 tracked rows; `git diff --check` passes.",
-      "publication": "Implementation commit e25fa53da0b6cdb9782d8f8886716912aef6ee00 is on upstream main; fetch confirms zero ahead and behind."
+      "automated": "`make -s test-localization web-test-preset-share-keyboard-mobile-review` passes (18/18 locale tests). HeadlessChrome sends real Tab/Enter events through the share disclosures, Prepare preview, Import, and the newly revealed Apply action. Import keeps live Clean Boost at 12 dB while the staged copy is 8 dB; Enter on Apply changes it to 8 dB on the same source and Worklet. Sixteen adjacent 256-frame blocks are finite and non-silent. Focus assertions require `:focus-visible` and a 2 px outline.",
+      "visual_review": "Inspected a fresh production 390x844 screenshot after keyboard Apply. The focused Apply preset button has a clear 2 px outline without clipping. The adjacent blank preview now reads `No export preview is ready.` Both it and the f20 loaded/applied screenshots were marked `-revied` and removed through exact reviewed-scratch plan/apply. No screenshot or video is tracked.",
+      "behavior_and_scope": "The browser test uses the normal Play path with prerecorded Guitar-TECHS DI. Enter on Import activates the hidden file input; the headless test intercepts the native picker event and injects a local File fixture. Tab reaches Apply and Enter invokes the production click handler. No network or device access is used.",
+      "resources": "This is a browser UI/accessibility change only. No DSP algorithm, processor state, audio buffer, callback work, or fixed latency changed. The focused 16-block check does not establish sustained device timing.",
+      "qualification": "HeadlessChrome verifies keyboard event and focus behavior, not native handset file picker selection, screen-reader acceptance, physical endpoint output, human listening, or sustained Android/Linux/Windows timing.",
+      "repository_checks": "`make -s test-localization web-test-preset-share-keyboard-mobile-review` passes; `make -s web-test-preset-share-import-mobile-review test-ui-review-artifact web-test-preset-share test-preset-share` passes; `make -s test-docs` reports 325 source requirements and 358 tracked rows; `git diff --check` passes.",
+      "publication": "Implementation commit 5e61739e9a637b2ec49a06db78722f8af78b9489 is published on upstream main."
     },
     "remaining": [
-      "UI-14f21: review keyboard-only focus and activation for the phone-width portable-share import and Apply handoff; keep UI-14 open and preserve physical-device gates.",
+      "UI-14f22: review keyboard-only focus and activation for the phone-width portable-share export preview, consent and Download flow; verify local-only output and stale-preview recovery; keep UI-14 open.",
+      "Keep native handset file-picker, screen-reader, human-listening, endpoint, and device-timing checks open.",
       "Keep physical controller assignment and indicator verification gated on device access.",
-      "Keep screen-reader review, human listening, endpoint/device checks, and quiet-host timing open.",
-      "Keep the deferred Pitch Sequence and WASAPI Poly Sustain quiet-host checks pending; do not run them on a busy host.",
-      "Active catalog toggles and switch assignments remain fixed to existing effect/scene slots; this does not establish arbitrary live-chain reorder."
+      "Keep deferred Pitch Sequence and WASAPI Poly Sustain timing checks pending; do not run them on a busy host.",
+      "Active catalog toggles and switch assignments still use fixed effect/scene slots; arbitrary live-chain reorder remains open."
     ],
-    "qualification": "This review covers the production browser/WASM portable-share path with local prerecorded guitar audio. It does not claim flagship sound/UI parity, handset file-picker behavior, screen-reader acceptance, physical endpoint listening, or target-device performance.",
-    "implementation_commit": "e25fa53da0b6cdb9782d8f8886716912aef6ee00",
-    "status": "The production phone-width share importer stages the valid portable preset for review. Its visible Apply action changes the live rig only after explicit activation, then shows the application result in the share panel."
+    "qualification": "This review covers one production browser/WASM keyboard flow. It does not claim full flagship UI parity or close native file-picker, assistive-technology, listening, hardware, quiet-host, or target-device checks.",
+    "implementation_commit": "5e61739e9a637b2ec49a06db78722f8af78b9489",
+    "status": "At 390x844, keyboard-only navigation opens portable-share details, reaches Import, activates its local file input, then reaches and activates Apply with visible focus. The live rig stays unchanged until explicit Apply."
   },
   "continuation_cursor": {
     "task": "Flagship UI and flow fidelity",
     "next_device": "Browser/WASM flow review first; graphical Linux/Windows only after browser acceptance, then Android app UI",
-    "next_feature": "UI-14f21: review keyboard-only focus and activation for the phone-width portable-share import and Apply handoff; keep UI-14 open and preserve physical-device gates.",
+    "next_feature": "UI-14f22: review keyboard-only focus and activation for the phone-width portable-share export preview, consent and Download flow; verify local-only output and stale-preview recovery; keep UI-14 open.",
     "qualification": "The crosswalk records manufacturer interaction patterns and source/version limits; it does not claim TabletFX already matches any flagship UI or prove installed hardware firmware. UI-14a, UI-14b1–b3, and UI-14c1–c5 have desktop evidence only; UI-14f1/f2 add one selected-effect tablet-width sample at 800x900 and one mobile-emulated sample at 390x844, and UI-14f3 adds focused accessible-name and Enter-commit evidence for that selected block. Other phone-width flows, complete keyboard-only use/focus, contrast, touch-size, screen-reader, and remaining browser-flow checks remain open. The broad `web-test-ui-workspace` attempt timed out before assertions while host load was 30.77/20.63/17.67 with active FFmpeg/gopls work; it was not retried. UI-14c1 selects and edits an existing fixed audio block. UI-14c2 changes only a loaded preset copy, cannot cross processing-pass boundaries, and does not reorder active-rig blocks. UI-14c3a resets only the staged loaded copy; UI-14c3b adds bounded undo/redo for that copy, with at most 12 entries and 4 MiB serialized UTF-8 payload; JavaScript heap overhead and browser control-path CPU are unmeasured. UI-14c4 is limited to visible descriptor-backed continuous/range parameters on the selected active-rig block; native choice controls and legacy/non-descriptor controls do not gain numeric fields. UI-14c5 adds a browser-only Bypass control through the existing effect enable message; the focused local-guitar test sees no silent 128-frame block, while browser control-path CPU and UI memory remain unmeasured. Apply remains separate, and no DSP, callback work, or fixed latency changed. Browser callback percentages and state bytes are project measurements on this browser/host, not vendor DSP percentages or target-device guarantees. SYN-05/PitchEngine gates remain unrun, and no failed request was retried. Android callback capture commit a3c045dec27cbd06455b24c5647240d527a6886c and Linux/JACK capture commit 9880afd84d74311b3ffd3ba28e372b73e6759921 remain published; Android app/device integration, physical JACK/PipeWire and Windows endpoints, full tone-graph restore, human listening, hardware comparison, exact FM9 Mark II Turbo applicability, installed firmware, and sustained target-device timing remain open."
   },
   "completed_checkpoints": [
+    {
+      "name": "Flagship browser phone-width portable-share keyboard handoff — UI-14f21",
+      "date": "2026-12-29",
+      "category": "Browser phone-width portable-share keyboard review",
+      "source_revision": {
+        "implementation_commit": "5e61739e9a637b2ec49a06db78722f8af78b9489",
+        "ui": "Production portable-share disclosure, import control, in-panel Apply action, and English/Indonesian empty-preview status.",
+        "runtime": "HeadlessChrome 151, 390x844 mobile emulation, local 48 kHz stereo Guitar-TECHS DI."
+      },
+      "feature": "Review the production portable-share import and explicit Apply handoff with real browser Tab and Enter events while preserving live audio until Apply.",
+      "verification": {
+        "automated": "`make -s test-localization web-test-preset-share-keyboard-mobile-review` passes (18/18 locale tests). HeadlessChrome sends real Tab/Enter events through the share disclosures, Prepare preview, Import, and the newly revealed Apply action. Import keeps live Clean Boost at 12 dB while the staged copy is 8 dB; Enter on Apply changes it to 8 dB on the same source and Worklet. Sixteen adjacent 256-frame blocks are finite and non-silent. Focus assertions require `:focus-visible` and a 2 px outline.",
+        "visual_review": "Inspected a fresh production 390x844 screenshot after keyboard Apply. The focused Apply preset button has a clear 2 px outline without clipping. The adjacent blank preview now reads `No export preview is ready.` Both it and the f20 loaded/applied screenshots were marked `-revied` and removed through exact reviewed-scratch plan/apply. No screenshot or video is tracked.",
+        "behavior_and_scope": "The browser test uses the normal Play path with prerecorded Guitar-TECHS DI. Enter on Import activates the hidden file input; the headless test intercepts the native picker event and injects a local File fixture. Tab reaches Apply and Enter invokes the production click handler. No network or device access is used.",
+        "resources": "This is a browser UI/accessibility change only. No DSP algorithm, processor state, audio buffer, callback work, or fixed latency changed. The focused 16-block check does not establish sustained device timing.",
+        "qualification": "HeadlessChrome verifies keyboard event and focus behavior, not native handset file picker selection, screen-reader acceptance, physical endpoint output, human listening, or sustained Android/Linux/Windows timing.",
+        "repository_checks": "`make -s test-localization web-test-preset-share-keyboard-mobile-review` passes; `make -s web-test-preset-share-import-mobile-review test-ui-review-artifact web-test-preset-share test-preset-share` passes; `make -s test-docs` reports 325 source requirements and 358 tracked rows; `git diff --check` passes.",
+        "publication": "Implementation commit 5e61739e9a637b2ec49a06db78722f8af78b9489 is published on upstream main."
+      },
+      "remaining": [
+        "UI-14f22: review keyboard-only focus and activation for the phone-width portable-share export preview, consent and Download flow; verify local-only output and stale-preview recovery; keep UI-14 open.",
+        "Keep native handset file-picker, screen-reader, human-listening, endpoint, and device-timing checks open.",
+        "Keep physical controller assignment and indicator verification gated on device access.",
+        "Keep deferred Pitch Sequence and WASAPI Poly Sustain timing checks pending; do not run them on a busy host.",
+        "Active catalog toggles and switch assignments still use fixed effect/scene slots; arbitrary live-chain reorder remains open."
+      ],
+      "qualification": "This review covers one production browser/WASM keyboard flow. It does not claim full flagship UI parity or close native file-picker, assistive-technology, listening, hardware, quiet-host, or target-device checks.",
+      "implementation_commit": "5e61739e9a637b2ec49a06db78722f8af78b9489",
+      "status": "At 390x844, keyboard-only navigation opens portable-share details, reaches Import, activates its local file input, then reaches and activates Apply with visible focus. The live rig stays unchanged until explicit Apply."
+    },
     {
       "name": "Flagship browser phone-width portable share import and Apply — UI-14f20",
       "date": "2026-12-29",
@@ -19874,16 +19904,16 @@
     }
   ],
   "previous_checkpoint": {
-    "name": "Flagship browser phone-width portable preset share review — UI-14f19",
-    "date": "2026-12-29",
-    "category": "Browser phone-width portable preset sharing review",
-    "status": "At 390x844, the production share panel keeps Prepare preview, Import share file, the bounded JSON review, consent checkbox, and Download reviewed preset readable. The successful download reports that the file stayed local. A share containing external assets is rejected visibly; the loaded preset and Apply control remain unchanged."
-  },
-  "current_checkpoint": {
     "name": "Flagship browser phone-width portable share import and Apply — UI-14f20",
     "date": "2026-12-29",
     "category": "Browser phone-width portable preset import and Apply review",
     "status": "The production phone-width share importer stages the valid portable preset for review. Its visible Apply action changes the live rig only after explicit activation, then shows the application result in the share panel."
+  },
+  "current_checkpoint": {
+    "name": "Flagship browser phone-width portable-share keyboard handoff — UI-14f21",
+    "date": "2026-12-29",
+    "category": "Browser phone-width portable-share keyboard review",
+    "status": "At 390x844, keyboard-only navigation opens portable-share details, reaches Import, activates its local file input, then reaches and activates Apply with visible focus. The live rig stays unchanged until explicit Apply."
   },
   "next_research": [
     {
@@ -20188,6 +20218,13 @@
     }
   ],
   "active_goal_checkpoints": [
+    {
+      "name": "Flagship browser phone-width portable-share keyboard handoff — UI-14f21",
+      "date": "2026-12-29",
+      "category": "Browser phone-width portable-share keyboard review",
+      "implementation_commit": "5e61739e9a637b2ec49a06db78722f8af78b9489",
+      "status": "At 390x844, keyboard-only navigation opens portable-share details, reaches Import, activates its local file input, then reaches and activates Apply with visible focus. The live rig stays unchanged until explicit Apply."
+    },
     {
       "name": "Flagship browser phone-width portable share import and Apply — UI-14f20",
       "date": "2026-12-29",
