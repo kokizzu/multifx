@@ -65,8 +65,9 @@ PYTHON ?= python3
 	plan-ui14f50-compact-numeric-checkpoint test-ui14f50-compact-numeric-checkpoint apply-ui14f50-compact-numeric-checkpoint verify-ui14f50-compact-numeric-checkpoint \
 	plan-ui14f51-compact-add-replace-checkpoint test-ui14f51-compact-add-replace-checkpoint apply-ui14f51-compact-add-replace-checkpoint verify-ui14f51-compact-add-replace-checkpoint \
 	plan-ui14f52-compact-add-keep-checkpoint test-ui14f52-compact-add-keep-checkpoint apply-ui14f52-compact-add-keep-checkpoint verify-ui14f52-compact-add-keep-checkpoint \
-	web-test-ui14f52-compact-add-keep-review web-test-ui14f53-compact-add-keep-review \
-	plan-ui14f53-compact-touch-add-keep-checkpoint test-ui14f53-compact-touch-add-keep-checkpoint apply-ui14f53-compact-touch-add-keep-checkpoint verify-ui14f53-compact-touch-add-keep-checkpoint
+	web-test-ui14f52-compact-add-keep-review web-test-ui14f53-compact-add-keep-review web-test-ui14f54-compact-touch-parameter-review \
+	plan-ui14f53-compact-touch-add-keep-checkpoint test-ui14f53-compact-touch-add-keep-checkpoint apply-ui14f53-compact-touch-add-keep-checkpoint verify-ui14f53-compact-touch-add-keep-checkpoint \
+	plan-ui14f54-touch-parameter-checkpoint test-ui14f54-touch-parameter-checkpoint apply-ui14f54-touch-parameter-checkpoint verify-ui14f54-touch-parameter-checkpoint
 
 DATA_DIR ?= auto
 FIXTURE_LINK ?= testdata/reference_audio
