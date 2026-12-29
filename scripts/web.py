@@ -3377,6 +3377,11 @@ def switch_browser_test(mode: str, review_output: Path | None = None,
             url = f"http://127.0.0.1:{server.server_port}/web/index.html?selftest={mode}&review=1"
             if mode == "rig-phrase":
                 url += "&slotReview=1"
+            if mode == "rig-export" and os.environ.get("PRESET_SHARE_IMPORT_REVIEW") == "1":
+                phase = os.environ.get("PRESET_SHARE_IMPORT_PHASE", "applied")
+                if phase not in {"loaded", "applied"}:
+                    raise SystemExit("Preset-share import review phase must be loaded or applied.")
+                url += f"&importReview=1&phase={phase}"
             if mode == "rig-monosynth":
                 voice = os.environ.get("SYNTH_VOICE", "fm-keys")
                 choices = {

@@ -866,6 +866,7 @@ function initializePresetShare() {
   const importButton = document.querySelector("#preset-share-import-button");
   const importFile = document.querySelector("#preset-share-import-file");
   const presetFile = document.querySelector("#browser-preset-file");
+  const applyLoadedPreset = document.querySelector("#preset-share-apply-loaded");
   const presetStatus = document.querySelector("#browser-preset-status");
   let localeStorage = null;
   try {
@@ -891,6 +892,10 @@ function initializePresetShare() {
     review.checked = false;
     review.disabled = true;
     download.disabled = true;
+    if (applyLoadedPreset) {
+      applyLoadedPreset.hidden = true;
+      applyLoadedPreset.disabled = true;
+    }
     setPreviewMessage("preset.share.preview.notReady");
     if (key) setStatus(key, values);
   };
@@ -932,6 +937,33 @@ function initializePresetShare() {
   presetFile?.addEventListener("change", () => {
     invalidate("preset.share.status.selectionChanged");
   }, { capture: true });
+
+  applyLoadedPreset?.addEventListener("click", () => {
+    const applyButton = document.querySelector("#browser-preset-apply");
+    const presetStatus = document.querySelector("#browser-preset-status");
+    if (!applyButton || applyButton.disabled) {
+      setStatus("preset.share.status.importRejectedGeneric");
+      return;
+    }
+    if (presetStatus) {
+      const previous = presetStatus.value;
+      const observer = new MutationObserver(() => {
+        const current = presetStatus.value;
+        if (current === previous ||
+            (!current.startsWith("Loaded ") && !current.startsWith("Preset not applied"))) return;
+        observer.disconnect();
+        status.removeAttribute("data-locale-key");
+        delete status.dataset.localeMessageKey;
+        delete status.dataset.localeMessageValues;
+        status.textContent = current;
+      });
+      observer.observe(presetStatus, {
+        attributes: true, childList: true, characterData: true, subtree: true,
+      });
+      setTimeout(() => observer.disconnect(), 5000);
+    }
+    applyButton.click();
+  });
 
   const currentShare = () => {
     if (!loadedPreset) throw new Error("Load a supported preset before preparing a share file.");
@@ -1069,6 +1101,10 @@ function initializePresetShare() {
       });
       loadedPreset = applied;
       invalidate("preset.share.status.importLoaded");
+      if (applyLoadedPreset) {
+        applyLoadedPreset.hidden = false;
+        applyLoadedPreset.disabled = false;
+      }
     } catch (error) {
       if (error?.name === "AbortError") {
         setStatus("preset.replace.cancelled");

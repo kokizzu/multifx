@@ -91248,6 +91248,10 @@ async function runCopyOrderRigReview() {
 }
 
 async function runExportRigReview() {
+  if (new URLSearchParams(location.search).has("importReview")) {
+    await runPresetShareImportReview();
+    return;
+  }
   testResult.hidden = false;
   const downloads = [];
   const intercept = event => {
@@ -91320,6 +91324,148 @@ async function runExportRigReview() {
     testResult.textContent = error.message;
   } finally {
     document.removeEventListener("click", intercept, true);
+  }
+}
+
+async function runPresetShareImportReview() {
+  testResult.hidden = false;
+  try {
+    const review = await startRigAudioReview();
+    if (!review.live || !review.source || !review.node) {
+      throw new Error("The local Guitar-TECHS source and Worklet did not start.");
+    }
+
+    const activePreset = rigOrderReviewPreset();
+    stageBrowserPresetDocument(activePreset, "", true);
+    const activeApply = await applyBrowserPresetSelection();
+    if (!activeApply?.accepted ||
+        DEFAULT_PARAMETERS.cleanBoostDb !== 12 ||
+        activeSource !== review.source || workletNode !== review.node) {
+      throw new Error("Could not establish the active preset and local playback baseline.");
+    }
+
+    const importedPreset = structuredClone(activePreset);
+    importedPreset.stages.find(stage => stage.effect_id === "clean-boost")
+      .parameters.find(parameter => parameter.id === "gain_db").value = 8;
+    const shareModule = await import("./preset_share.js");
+    const shareText = shareModule.buildPortablePresetShare(importedPreset).text;
+    const sharePanel = document.querySelector("#browser-preset-share");
+    const shareFile = document.querySelector("#preset-share-import-file");
+    const applyLoadedPreset = document.querySelector("#preset-share-apply-loaded");
+    if (!sharePanel || !shareFile) throw new Error("The production preset-share importer is missing.");
+    document.getElementById("rig-advanced-settings").open = true;
+    sharePanel.open = true;
+
+    let loadedPreset = null;
+    const loaded = new Promise((resolve, reject) => {
+      const timer = setTimeout(() => {
+        window.removeEventListener("multifx-browser-preset-loaded", onLoaded);
+        reject(new Error("The production importer did not load the reviewed share."));
+      }, 5000);
+      const onLoaded = event => {
+        clearTimeout(timer);
+        loadedPreset = event.detail?.preset ?? null;
+        resolve(loadedPreset);
+      };
+      window.addEventListener("multifx-browser-preset-loaded", onLoaded, { once: true });
+    });
+    const transfer = new DataTransfer();
+    transfer.items.add(new File([shareText], "practice-rig-share.json", {
+      type: "application/json",
+    }));
+    shareFile.files = transfer.files;
+    shareFile.dispatchEvent(new Event("change", { bubbles: true }));
+    await loaded;
+    const shareReadyDeadline = performance.now() + 1000;
+    while (applyLoadedPreset?.hidden && performance.now() < shareReadyDeadline) {
+      await new Promise(resolve => setTimeout(resolve, 10));
+    }
+
+    const targetGain = browserPresetDocument?.stages
+      .find(stage => stage.effect_id === "clean-boost")?.parameters
+      .find(parameter => parameter.id === "gain_db")?.value;
+    const shareStatus = document.querySelector("#preset-share-status")?.textContent ?? "";
+    const presetStatus = document.querySelector("#browser-preset-status")?.value ?? "";
+    if (!loadedPreset || loadedPreset.id !== browserPresetDocument?.id || targetGain !== 8 ||
+        DEFAULT_PARAMETERS.cleanBoostDb !== 12 || browserPresetApplyButton.disabled ||
+        !applyLoadedPreset || applyLoadedPreset.hidden || applyLoadedPreset.disabled ||
+        activeSource !== review.source || workletNode !== review.node ||
+        /reject|error/i.test(shareStatus) || !presetStatus.includes("Loaded")) {
+      throw new Error("Import review state mismatch: " + JSON.stringify({
+        eventId: loadedPreset?.id ?? null, stagedId: browserPresetDocument?.id ?? null,
+        targetGain,
+        liveGain: DEFAULT_PARAMETERS.cleanBoostDb,
+        applyDisabled: browserPresetApplyButton.disabled,
+        shareApplyHidden: applyLoadedPreset?.hidden ?? true,
+        shareApplyDisabled: applyLoadedPreset?.disabled ?? true,
+        sameSource: activeSource === review.source, sameWorklet: workletNode === review.node,
+        shareStatus, presetStatus,
+      }));
+    }
+
+    const phase = new URLSearchParams(location.search).get("phase") ?? "applied";
+    if (phase === "loaded") {
+      testResult.textContent = JSON.stringify({
+        phase, liveGainDb: 12, reviewedGainDb: targetGain, applied: false,
+        sameSource: activeSource === review.source, sameWorklet: workletNode === review.node,
+      });
+      testResult.dataset.status = "passed";
+      return;
+    }
+    if (phase !== "applied") throw new Error("Unknown preset-share review phase.");
+
+    const requestId = nextBrowserPresetRequestId;
+    const applied = waitForBrowserPresetApplied(review.node, requestId);
+    applyLoadedPreset.click();
+    const acknowledgement = await applied;
+    if (!acknowledgement.accepted) {
+      throw new Error("The explicit Apply action was rejected by the active audio chain.");
+    }
+    const commitDeadline = performance.now() + 3000;
+    while ((DEFAULT_PARAMETERS.cleanBoostDb !== 8 || browserPresetApplyButton.disabled) &&
+           performance.now() < commitDeadline) {
+      await new Promise(resolve => setTimeout(resolve, 10));
+    }
+    const appliedStatus = document.querySelector("#browser-preset-status")?.value ?? "";
+    const shareStatusDeadline = performance.now() + 1000;
+    while (document.querySelector("#preset-share-status")?.textContent !== appliedStatus &&
+           performance.now() < shareStatusDeadline) {
+      await new Promise(resolve => setTimeout(resolve, 10));
+    }
+    const visibleShareStatus = document.querySelector("#preset-share-status")?.textContent ?? "";
+    if (DEFAULT_PARAMETERS.cleanBoostDb !== 8 || activeSource !== review.source ||
+        workletNode !== review.node || browserPresetApplyButton.disabled ||
+        !appliedStatus.includes(`Loaded ${browserPresetDocument.name}`) ||
+        visibleShareStatus !== appliedStatus) {
+      throw new Error("Apply commit mismatch: " + JSON.stringify({
+        liveGain: DEFAULT_PARAMETERS.cleanBoostDb,
+        applyDisabled: browserPresetApplyButton.disabled,
+        sameSource: activeSource === review.source, sameWorklet: workletNode === review.node,
+        appliedStatus, visibleShareStatus,
+      }));
+    }
+
+    await waitForCapture(review.counts, acknowledgement.offset + 2048);
+    for (let frame = acknowledgement.offset - 2048;
+         frame < acknowledgement.offset + 2048; frame += 256) {
+      let energy = 0;
+      for (let sample = frame; sample < frame + 256; sample += 1) {
+        const value = review.samples[sample];
+        if (!Number.isFinite(value)) throw new Error("Apply produced a non-finite audio sample.");
+        energy += value * value;
+      }
+      if (!(energy > 0)) throw new Error("Apply introduced a silent output block.");
+    }
+    testResult.textContent = JSON.stringify({
+      phase, liveGainDb: DEFAULT_PARAMETERS.cleanBoostDb, reviewedGainDb: targetGain,
+      applied: true, offset: acknowledgement.offset,
+      sameSource: activeSource === review.source, sameWorklet: workletNode === review.node,
+      checkedBlocks: 16,
+    });
+    testResult.dataset.status = "passed";
+  } catch (error) {
+    testResult.textContent = error instanceof Error ? error.message : String(error);
+    testResult.dataset.status = "failed";
   }
 }
 

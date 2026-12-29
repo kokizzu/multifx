@@ -809,6 +809,14 @@ web-test-preset-share-mobile-review: web-js-check
 	PRESET_SHARE_REVIEW_STATE=invalid-import $(PYTHON) scripts/web.py test-rig-export --capture-test-review --review-output "$(PRESET_SHARE_REVIEW_OUTPUT_DIR)/preset-share-invalid-import-390x844.png" --review-width 390 --review-height 844 --review-mobile true --review-selector "#browser-preset-share"
 	$(PYTHON) scripts/web.py test-preset-share
 
+# Review a valid share through the production importer and then explicit Apply.
+PRESET_SHARE_IMPORT_REVIEW_OUTPUT_DIR ?= /tmp/multifx-preset-share-import-mobile-review
+.PHONY: web-test-preset-share-import-mobile-review
+web-test-preset-share-import-mobile-review: web-js-check
+	mkdir -p "$(PRESET_SHARE_IMPORT_REVIEW_OUTPUT_DIR)"
+	PRESET_SHARE_IMPORT_REVIEW=1 PRESET_SHARE_IMPORT_PHASE=loaded $(PYTHON) scripts/web.py --capture-test-review --review-output "$(PRESET_SHARE_IMPORT_REVIEW_OUTPUT_DIR)/share-loaded-390x844.png" --review-width 390 --review-height 844 --review-mobile true --review-selector "#browser-preset-share" test-rig-export
+	PRESET_SHARE_IMPORT_REVIEW=1 PRESET_SHARE_IMPORT_PHASE=applied $(PYTHON) scripts/web.py --capture-test-review --review-output "$(PRESET_SHARE_IMPORT_REVIEW_OUTPUT_DIR)/share-applied-390x844.png" --review-width 390 --review-height 844 --review-mobile true --review-selector "#preset-share-apply-loaded" test-rig-export
+
 web-test-active-rig-switch:
 	$(PYTHON) scripts/web.py test-active-rig-switch
 
