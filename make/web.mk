@@ -365,6 +365,13 @@ web-test-ui14f54-compact-touch-parameter-review: web-js-check
 	mkdir -p "$(UI14F54_TOUCH_PARAMETER_REVIEW_OUTPUT_DIR)"
 	RIG_CHANGE_TOUCH_PARAMETER_REVIEW=1 $(PYTHON) scripts/web.py --capture-test-review --review-output "$(UI14F54_TOUCH_PARAMETER_REVIEW_OUTPUT_DIR)/touch-vibrato-rate-320x700.png" --review-width 320 --review-height 700 --review-mobile true --review-selector "#vibrato-editor" test-rig-replace
 
+# Review compact touch bypass and re-enable with continuous local guitar playback.
+UI14F55_TOUCH_BYPASS_REVIEW_OUTPUT_DIR ?= /tmp/multifx-ui14f55-touch-bypass-review
+.PHONY: web-test-ui14f55-compact-touch-bypass-review
+web-test-ui14f55-compact-touch-bypass-review: web-js-check
+	mkdir -p "$(UI14F55_TOUCH_BYPASS_REVIEW_OUTPUT_DIR)"
+	RIG_TOUCH_BYPASS_REVIEW=1 $(PYTHON) scripts/web.py --capture-test-review --review-output "$(UI14F55_TOUCH_BYPASS_REVIEW_OUTPUT_DIR)/bypass-enable-320x700.png" --review-width 320 --review-height 700 --review-mobile true --review-selector ".active-rig-overview" test-rig-handoff
+
 # Review live-rig movement controls at phone, tablet, and desktop widths.
 RIG_REORDER_REVIEW_BASE ?= /tmp/multifx-rig-reorder-review
 .PHONY: web-test-rig-reorder-review

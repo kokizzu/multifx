@@ -99954,7 +99954,7 @@ async function runCatalogKeyboardEditReview() {
   }
 }
 
-async function runActiveRigKeyboardBypassReview() {
+async function runActiveRigKeyboardBypassReview(touchReview = false) {
   testResult.hidden = false;
   testResult.dataset.status = "running";
   let playbackStarted = false;
@@ -100016,14 +100016,57 @@ async function runActiveRigKeyboardBypassReview() {
         throw new Error(`${label} has no visible 2 px keyboard outline.`);
       }
     };
-    const verifyLiveAudio = async label => {
+    const touchEvents = [];
+    const tapWithTouch = async (status, element, label) => {
+      if (!element || !element.checkVisibility()) throw new Error(`${label} is not visible.`);
+      element.scrollIntoView({ block: "center", behavior: "instant" });
+      const rect = element.getBoundingClientRect();
+      const bounds = {
+        left: rect.left, right: rect.right, top: rect.top, bottom: rect.bottom,
+        width: rect.width, height: rect.height,
+      };
+      if (bounds.height < 44 || bounds.left < 0 || bounds.right > window.innerWidth + 1 ||
+          bounds.top < 0 || bounds.bottom > window.innerHeight) {
+        throw new Error(`${label} is clipped or smaller than 44px: ${JSON.stringify(bounds)}.`);
+      }
+      const input = {
+        label, pointerType: "", pointerTrusted: false, touchStart: false,
+        touchTrusted: false, clicked: false, clickTrusted: false,
+      };
+      element.addEventListener("pointerdown", event => {
+        input.pointerType = event.pointerType;
+        input.pointerTrusted = event.isTrusted;
+      }, { once: true, capture: true });
+      element.addEventListener("touchstart", event => {
+        input.touchStart = true;
+        input.touchTrusted = event.isTrusted;
+      }, { once: true, capture: true });
+      element.addEventListener("click", event => {
+        input.clicked = true;
+        input.clickTrusted = event.isTrusted;
+      }, { once: true, capture: true });
+      testResult.dataset.status = status;
+      const deadline = performance.now() + 3000;
+      while (testResult.dataset.status !== "released" && performance.now() < deadline) {
+        await new Promise(resolve => setTimeout(resolve, 10));
+      }
+      if (testResult.dataset.status !== "released" || input.pointerType !== "touch" ||
+          !input.pointerTrusted || !input.touchStart || !input.touchTrusted ||
+          !input.clicked || !input.clickTrusted) {
+        throw new Error(`${label} did not receive a trusted touch/click: ${JSON.stringify(input)}.`);
+      }
+      return { ...input, bounds };
+    };
+    const verifyLiveAudio = async (label, transitionStartSample = null) => {
       if (activeSource !== review.source || workletNode !== review.node ||
           audioStatus.textContent.trim() !== "Playing processed chain") {
         throw new Error(`${label} restarted or stopped local guitar playback.`);
       }
-      const startFrame = Atomics.load(review.counts, 0);
-      await waitForCapture(review.counts, startFrame + 4096);
-      for (let offset = startFrame; offset < startFrame + 4096; offset += 256) {
+      const startSample = transitionStartSample ?? Atomics.load(review.counts, 0);
+      const endSample = Atomics.load(review.counts, 0) + 4096;
+      await waitForCapture(review.counts, endSample);
+      let checkedBlocks = 0;
+      for (let offset = startSample; offset < endSample; offset += 256) {
         let energy = 0;
         for (let index = offset; index < offset + 256; index += 1) {
           const sample = review.samples[index];
@@ -100031,68 +100074,101 @@ async function runActiveRigKeyboardBypassReview() {
           energy += sample * sample;
         }
         if (!(energy > 0)) throw new Error(`${label} produced a silent 128-frame block.`);
+        checkedBlocks += 1;
       }
+      return { startSample, endSample, checkedBlocks };
     };
 
-    firstBlock().focus({ preventScroll: true });
+    let bypassAudioStart = null;
+    if (touchReview) {
+      bypassAudioStart = Atomics.load(review.counts, 0);
+      touchEvents.push(await tapWithTouch("ui14f55-touch-bypass", bypass(), "Clean Boost Bypass"));
+    } else {
+      firstBlock().focus({ preventScroll: true });
+      await waitForKeyboard(
+        "rig-keyboard-bypass-tab",
+        () => document.activeElement === bypass(),
+        "Tab did not reach Clean Boost Bypass.",
+      );
+      assertKeyboardFocus(bypass(), "Clean Boost Bypass");
+    }
     await waitForKeyboard(
-      "rig-keyboard-bypass-tab",
-      () => document.activeElement === bypass(),
-      "Tab did not reach Clean Boost Bypass.",
-    );
-    assertKeyboardFocus(bypass(), "Clean Boost Bypass");
-    await waitForKeyboard(
-      "rig-keyboard-bypass-enter",
+      touchReview ? "ui14f55-bypass-state" : "rig-keyboard-bypass-enter",
       () => !cleanBoost.checked && !firstBlock() && !!resume() &&
         document.activeElement === secondBlock(),
-      "Enter did not bypass Clean Boost, show Enable, and return focus to the next block.",
+      touchReview
+        ? "Touch did not bypass Clean Boost, show Enable, and return focus to the next block."
+        : "Enter did not bypass Clean Boost, show Enable, and return focus to the next block.",
     );
-    assertKeyboardFocus(secondBlock(), "next enabled block after bypass");
+    if (!touchReview) assertKeyboardFocus(secondBlock(), "next enabled block after bypass");
     const bypassedState = {
       enableText: resume().textContent.trim(),
+      bypassedHeading: rigBypassed.querySelector("h4")?.textContent.trim(),
+      enableVisible: resume().checkVisibility(),
+      enableBounds: (() => {
+        const rect = resume().getBoundingClientRect();
+        return { top: rect.top, bottom: rect.bottom, height: rect.height };
+      })(),
       activeBlocks: activeRigEffects.querySelectorAll("[data-focus-effect]").length,
       documentWidth: document.documentElement.scrollWidth,
       viewportWidth: window.innerWidth,
     };
     if (bypassedState.enableText !==
         `${appLocaleCatalog.get("rig.active.resume")} · ${cleanBoostName}` ||
+        bypassedState.bypassedHeading !== appLocaleCatalog.get("rig.active.bypassed") ||
+        !bypassedState.enableVisible ||
+        bypassedState.enableBounds.height < 44 ||
         bypassedState.activeBlocks !== 1 ||
         bypassedState.documentWidth > bypassedState.viewportWidth + 1) {
       throw new Error(`Unexpected bypassed rig state: ${JSON.stringify(bypassedState)}.`);
     }
-    await verifyLiveAudio("Bypassing Clean Boost");
+    const bypassAudio = await verifyLiveAudio("Bypassing Clean Boost", bypassAudioStart);
 
+    let resumeAudioStart = null;
+    if (touchReview) {
+      resumeAudioStart = Atomics.load(review.counts, 0);
+      touchEvents.push(await tapWithTouch("ui14f55-touch-enable", resume(), "Clean Boost Enable"));
+    } else {
+      await waitForKeyboard(
+        "rig-keyboard-resume-tab-1",
+        () => document.activeElement === activeRigEffects.querySelector('[data-bypass-effect="10"]'),
+        "Tab did not move to the remaining block's Bypass button.",
+      );
+      await waitForKeyboard(
+        "rig-keyboard-resume-tab-2",
+        () => document.activeElement === resume(),
+        "Tab did not reach the bypassed block's Enable action.",
+      );
+      assertKeyboardFocus(resume(), "Clean Boost Enable");
+    }
     await waitForKeyboard(
-      "rig-keyboard-resume-tab-1",
-      () => document.activeElement === activeRigEffects.querySelector('[data-bypass-effect="10"]'),
-      "Tab did not move to the remaining block's Bypass button.",
-    );
-    await waitForKeyboard(
-      "rig-keyboard-resume-tab-2",
-      () => document.activeElement === resume(),
-      "Tab did not reach the bypassed block's Enable action.",
-    );
-    assertKeyboardFocus(resume(), "Clean Boost Enable");
-    await waitForKeyboard(
-      "rig-keyboard-resume-enter",
+      touchReview ? "ui14f55-enable-state" : "rig-keyboard-resume-enter",
       () => cleanBoost.checked && !!firstBlock() && !resume() &&
         document.activeElement === firstBlock(),
-      "Enter did not re-enable Clean Boost and return focus to its active block.",
+      touchReview
+        ? "Touch did not re-enable Clean Boost and return focus to its active block."
+        : "Enter did not re-enable Clean Boost and return focus to its active block.",
     );
-    assertKeyboardFocus(firstBlock(), "re-enabled Clean Boost");
+    if (!touchReview) assertKeyboardFocus(firstBlock(), "re-enabled Clean Boost");
     if (activeRigEffects.querySelectorAll("[data-focus-effect]").length !== 2 ||
         document.documentElement.scrollWidth > window.innerWidth + 1) {
       throw new Error("The re-enabled rig state is missing a block or overflows the phone viewport.");
     }
-    await verifyLiveAudio("Re-enabling Clean Boost");
+    const resumeAudio = await verifyLiveAudio("Re-enabling Clean Boost", resumeAudioStart);
     testResult.textContent = JSON.stringify({
       effect: "Clean Boost",
-      keyboard: "Tab to Bypass → Enter → focus next block → Tab to Enable → Enter",
-      bypassedState: "Clean Boost is listed under Bypassed with an Enable action",
+      input: touchReview
+        ? "trusted touch Bypass → visible Bypassed/Enable feedback → trusted touch Enable"
+        : "Tab to Bypass → Enter → focus next block → Tab to Enable → Enter",
+      bypassedState,
       resumedState: "Clean Boost returns to its signal-order slot and Enable disappears",
-      focusOutline: "2 px",
+      touchEvents,
+      transitionAudio: touchReview ? { bypassAudio, resumeAudio } : undefined,
+      focusOutline: touchReview ? undefined : "2 px",
       viewport: `${window.innerWidth}x${window.innerHeight}`,
-      localAudio: "same source and Worklet; 16 adjacent finite, non-silent 128-frame blocks after bypass and re-enable",
+      localAudio: touchReview
+        ? "same source and Worklet; transition-adjacent captured 128-frame blocks stay finite and non-silent"
+        : "same source and Worklet; 16 adjacent finite, non-silent 128-frame blocks after bypass and re-enable",
     });
     testResult.dataset.status = "passed";
   } catch (error) {
@@ -104844,6 +104920,8 @@ if (selftestMode === "practice-position") {
     void runCatalogKeyboardSummaryReview();
   } else if (new URLSearchParams(location.search).has("keyboardBypass")) {
     void runActiveRigKeyboardBypassReview();
+  } else if (new URLSearchParams(location.search).has("touchBypass")) {
+    void runActiveRigKeyboardBypassReview(true);
   } else if (new URLSearchParams(location.search).has("keyboardEdit")) {
     void runCatalogKeyboardEditReview();
   } else {

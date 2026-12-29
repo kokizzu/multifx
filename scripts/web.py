@@ -1492,6 +1492,7 @@ def run_chrome_page(chrome: str, profile: Path, url: str,
                             "ui14f53-search-text", "ui14f53-touch-target",
                             "ui14f53-touch-preview", "ui14f53-touch-keep",
                             "ui14f53-touch-edit-next", "ui14f54-rate-drag",
+                            "ui14f55-touch-bypass", "ui14f55-touch-enable",
                     } and status not in sent_touch_statuses):
                         command_id = drive_ui14f53_touch(sock, stream, command_id, status)
                         sent_touch_statuses.add(status)
@@ -3592,6 +3593,8 @@ def drive_ui14f53_touch(sock, stream, command_id: int, status: str) -> int:
         "ui14f53-touch-keep": "#rig-change-keep",
         "ui14f53-touch-edit-next": "#rig-next-editor",
         "ui14f54-rate-drag": "#vibrato-rate-hz",
+        "ui14f55-touch-bypass": '[data-bypass-effect="9"]',
+        "ui14f55-touch-enable": '[data-resume-block="9"]',
     }
     selector = selectors.get(status)
     if selector is None:
@@ -4014,6 +4017,23 @@ def switch_browser_test(mode: str, review_output: Path | None = None,
             "rect.top>=0&&rect.bottom<=window.innerHeight&&"
             "document.documentElement.scrollWidth<=window.innerWidth+1})()"
         )
+    elif (review_output is not None and mode == "rig-handoff" and
+          os.environ.get("RIG_TOUCH_BYPASS_REVIEW") == "1"):
+        review_prepare_expression = (
+            "(()=>{const panel=document.querySelector('.active-rig-overview');"
+            "const result=document.querySelector('#browser-test-result');"
+            "if(!panel||!result||result.dataset.status!=='passed')return false;"
+            "panel.scrollIntoView({block:'start'});"
+            "window.scrollBy(0,-Math.ceil((document.querySelector('.workspace-nav')?.getBoundingClientRect().height||0)+8));"
+            "result.hidden=true;"
+            "const blocks=[...panel.querySelectorAll('[data-focus-effect]')];"
+            "const bypasses=[...panel.querySelectorAll('[data-bypass-effect]')];"
+            "return blocks.length===2&&blocks[0].dataset.focusEffect==='9'&&"
+            "blocks[1].dataset.focusEffect==='10'&&bypasses.length===2&&"
+            "bypasses.every(button=>button.checkVisibility()&&button.getBoundingClientRect().height>=44)&&"
+            "panel.scrollWidth<=panel.clientWidth+1&&"
+            "document.documentElement.scrollWidth<=window.innerWidth+1})()"
+        )
     elif (review_output is not None and mode == "rig-replace" and
           os.environ.get("RIG_CHANGE_ADD_KEEP_TOUCH_REVIEW") == "1"):
         review_prepare_expression = (
@@ -4096,6 +4116,8 @@ def switch_browser_test(mode: str, review_output: Path | None = None,
                 url += "&keyboardEdit=1"
             if mode == "rig-handoff" and os.environ.get("RIG_KEYBOARD_BYPASS_REVIEW") == "1":
                 url += "&keyboardBypass=1"
+            if mode == "rig-handoff" and os.environ.get("RIG_TOUCH_BYPASS_REVIEW") == "1":
+                url += "&touchBypass=1"
             if mode == "rig-handoff" and os.environ.get("RIG_KEYBOARD_SUMMARY_REVIEW") == "1":
                 url += "&keyboardSummary=1"
             if mode == "rig-handoff" and os.environ.get("RIG_CHAIN_FIRST_REVIEW") == "1":
@@ -4158,9 +4180,11 @@ def switch_browser_test(mode: str, review_output: Path | None = None,
                     (keyboard_review and mode in {"rig-studio-delay", "rig-diatonic"})
                 ),
                 drive_touch_waits=(
-                    mode == "rig-replace" and
-                    (os.environ.get("RIG_CHANGE_ADD_KEEP_TOUCH_REVIEW") == "1" or
-                     os.environ.get("RIG_CHANGE_TOUCH_PARAMETER_REVIEW") == "1")
+                    (mode == "rig-replace" and
+                     (os.environ.get("RIG_CHANGE_ADD_KEEP_TOUCH_REVIEW") == "1" or
+                      os.environ.get("RIG_CHANGE_TOUCH_PARAMETER_REVIEW") == "1")) or
+                    (mode == "rig-handoff" and
+                     os.environ.get("RIG_TOUCH_BYPASS_REVIEW") == "1")
                 ),
                 review_output=review_output,
                 review_width=review_width,
