@@ -100507,6 +100507,228 @@ async function runSceneAssignmentKeyboardReview() {
   }
 }
 
+async function runSceneLibraryKeyboardReview() {
+  testResult.hidden = false;
+  testResult.dataset.status = "running";
+  let playbackStarted = false;
+  const originalAnchorClick = HTMLAnchorElement.prototype.click;
+  const originalCreateObjectURL = URL.createObjectURL;
+  const originalFileClick = effectSceneImportFile.click;
+  let exportBlob = null;
+  let exportName = "";
+  let pickerRequests = 0;
+  try {
+    await processorReady;
+    const cleanBoost = effectsList.querySelector('input[data-effect="9"]');
+    if (!cleanBoost) throw new Error("The scene-library audio fixture is missing Clean Boost.");
+    if (!cleanBoost.checked) cleanBoost.click();
+    const clean = captureSceneSwitchReviewScene("Clean");
+    clean.enabled[9] = true;
+    const lead = structuredClone(clean);
+    lead.name = "Lead";
+    lead.enabled[9] = false;
+    const slots = emptyEffectSceneSlots();
+    slots[0] = clean;
+    slots[1] = lead;
+    effectSceneStorage = { slots, error: "" };
+    localStorage.setItem(EFFECT_SCENE_STORAGE_KEY, JSON.stringify({
+      schemaVersion: EFFECT_SCENE_SCHEMA_VERSION,
+      slots,
+    }));
+    renderEffectSceneOptions();
+
+    const backupSlots = structuredClone(slots);
+    backupSlots[0].name = "Clean backup";
+    backupSlots[1] = null;
+    backupSlots[2] = { ...structuredClone(clean), name: "Practice" };
+    const backupText = JSON.stringify({
+      schemaVersion: EFFECT_SCENE_SCHEMA_VERSION,
+      slots: backupSlots,
+    }, null, 2);
+    const canonicalBackupSlots = parseEffectSceneDocument(JSON.parse(backupText));
+    URL.createObjectURL = blob => {
+      exportBlob = blob;
+      return Reflect.apply(originalCreateObjectURL, URL, [blob]);
+    };
+    HTMLAnchorElement.prototype.click = function () {
+      if (this.download.startsWith("tabletfx-effect-scenes-v")) {
+        exportName = this.download;
+        return;
+      }
+      return Reflect.apply(originalAnchorClick, this, []);
+    };
+    effectSceneImportFile.click = () => { pickerRequests += 1; };
+
+    const review = await startRigAudioReview();
+    playbackStarted = review.live;
+    if (!review.live || !review.source || !review.node || activeSource !== review.source ||
+        workletNode !== review.node || audioStatus.textContent.trim() !== "Playing processed chain") {
+      throw new Error("Local Guitar-TECHS playback did not start for the scene-library flow.");
+    }
+    const editor = document.querySelector("#scene-editor");
+    const summary = editor?.querySelector(":scope > summary");
+    if (!editor || !summary) throw new Error("The scene-library editor is missing.");
+
+    const waitForKeyboard = async (step, predicate, failure) => {
+      testResult.dataset.status = step;
+      const deadline = performance.now() + 5000;
+      while (!predicate() && performance.now() < deadline) {
+        await new Promise(resolve => setTimeout(resolve, 10));
+      }
+      if (!predicate()) {
+        const active = document.activeElement;
+        throw new Error(`${failure} (focused ${active?.tagName?.toLowerCase() || "none"}#${active?.id || ""}).`);
+      }
+    };
+    const assertFocus = (element, label) => {
+      if (document.activeElement !== element || !element.matches(":focus-visible")) {
+        throw new Error(`${label} did not receive keyboard-visible focus.`);
+      }
+      const style = getComputedStyle(element);
+      if (style.outlineStyle === "none" || Number.parseFloat(style.outlineWidth) < 2) {
+        throw new Error(`${label} has no visible 2 px keyboard outline.`);
+      }
+    };
+    const verifyLiveAudio = async label => {
+      if (activeSource !== review.source || workletNode !== review.node ||
+          audioStatus.textContent.trim() !== "Playing processed chain") {
+        throw new Error(`${label} restarted or stopped Guitar-TECHS playback.`);
+      }
+      const start = Atomics.load(review.counts, 0);
+      await waitForCapture(review.counts, start + 4096);
+      for (let offset = start; offset < start + 4096; offset += 256) {
+        let energy = 0;
+        for (let index = offset; index < offset + 256; index += 1) {
+          const sample = review.samples[index];
+          if (!Number.isFinite(sample)) throw new Error(`${label} produced a non-finite sample.`);
+          energy += sample * sample;
+        }
+        if (!(energy > 0)) throw new Error(`${label} produced a silent 128-frame block.`);
+      }
+    };
+    const selectBackupFile = () => {
+      const transfer = new DataTransfer();
+      transfer.items.add(new File([backupText], "tabletfx-scenes.json", {
+        type: "application/json",
+      }));
+      effectSceneImportFile.files = transfer.files;
+      effectSceneImportFile.dispatchEvent(new Event("change", { bubbles: true }));
+    };
+    const assertRestorePreview = label => {
+      const rows = [...restoreDialog.querySelectorAll("tbody tr")];
+      const bounds = restoreDialog.getBoundingClientRect();
+      if (!restoreDialog.open || rows.length !== 8 ||
+          document.activeElement !== document.querySelector("#scene-restore-cancel") ||
+          !rows[0].cells[1].textContent.includes("Clean") ||
+          rows[0].cells[2].textContent !== "Clean backup" ||
+          !rows[1].cells[2].classList.contains("will-clear") ||
+          rows[1].cells[2].textContent !== appLocaleCatalog.get("scenes.restore.clear") ||
+          rows[2].cells[2].textContent !== "Practice" ||
+          restoreDialog.querySelectorAll(".will-clear").length !== 1 ||
+          restoreDialog.scrollWidth > restoreDialog.clientWidth + 1 ||
+          restoreDialog.querySelector("table").scrollWidth > restoreDialog.querySelector("table").clientWidth + 1 ||
+          bounds.left < 0 || bounds.right > window.innerWidth + 1 ||
+          bounds.top < 0 || bounds.bottom > window.innerHeight + 1 ||
+          [document.querySelector("#scene-restore-cancel"), document.querySelector("#scene-restore-confirm")]
+            .some(button => button.getBoundingClientRect().height < 44)) {
+        throw new Error(`${label} did not show a safe, complete phone-width restore preview.`);
+      }
+      assertFocus(document.querySelector("#scene-restore-cancel"), "Restore preview Cancel");
+    };
+
+    editor.open = false;
+    summary.focus({ preventScroll: true });
+    await waitForKeyboard("scene-library-open-enter", () => editor.open && document.activeElement === summary,
+      "Enter did not open Manage scenes.");
+    assertFocus(summary, "Manage scenes summary");
+    await waitForKeyboard("scene-library-slot-tab", () => document.activeElement === effectSceneSlot,
+      "Tab did not reach the scene slot selector.");
+    assertFocus(effectSceneSlot, "Scene slot selector");
+    await waitForKeyboard("scene-library-name-tab", () => document.activeElement === effectSceneName,
+      "Tab did not reach the scene name.");
+    assertFocus(effectSceneName, "Scene name");
+    await waitForKeyboard("scene-library-save-tab", () => document.activeElement === effectSceneSaveButton,
+      "Tab did not reach Save scene.");
+    await waitForKeyboard("scene-library-load-tab", () => document.activeElement === effectSceneLoadButton,
+      "Tab did not reach Load scene.");
+    await waitForKeyboard("scene-library-export-tab", () => document.activeElement === effectSceneExportButton,
+      "Tab did not reach Export scenes.");
+    assertFocus(effectSceneExportButton, "Export scenes");
+    await waitForKeyboard("scene-library-export-enter", () => exportBlob !== null &&
+      exportName === `tabletfx-effect-scenes-v${EFFECT_SCENE_SCHEMA_VERSION}.json` &&
+      effectSceneStatus.dataset.localeMessageKey === "scene.status.exported",
+    "Enter did not export the current scene library.");
+    const exported = JSON.parse(await exportBlob.text());
+    if (exported.schemaVersion !== EFFECT_SCENE_SCHEMA_VERSION ||
+        JSON.stringify(exported.slots) !== JSON.stringify(slots)) {
+      throw new Error("Exported scene JSON did not preserve all eight current slots.");
+    }
+    await verifyLiveAudio("Exporting scenes");
+
+    await waitForKeyboard("scene-library-import-tab", () => document.activeElement === effectSceneImportButton,
+      "Tab did not reach Import scenes.");
+    assertFocus(effectSceneImportButton, "Import scenes");
+    await waitForKeyboard("scene-library-import-enter", () => pickerRequests === 1,
+      "Enter did not request the scene file picker.");
+    selectBackupFile();
+    await waitForKeyboard("scene-library-cancel-preview", () => restoreDialog.open,
+      "Selecting a scene backup did not open its restore preview.");
+    assertRestorePreview("Initial restore preview");
+    const storedBeforeCancel = localStorage.getItem(EFFECT_SCENE_STORAGE_KEY);
+    await waitForKeyboard("scene-library-cancel-enter", () => !restoreDialog.open &&
+      document.activeElement === effectSceneImportButton &&
+      localStorage.getItem(EFFECT_SCENE_STORAGE_KEY) === storedBeforeCancel,
+    "Keyboard Cancel changed saved scenes or failed to return focus to Import.");
+    assertFocus(effectSceneImportButton, "Import scenes after cancel");
+    await verifyLiveAudio("Cancelling scene restore");
+
+    await waitForKeyboard("scene-library-restore-reopen-enter", () => pickerRequests === 2,
+      "Enter did not reopen the scene file picker after cancel.");
+    selectBackupFile();
+    await waitForKeyboard("scene-library-restore-preview", () => restoreDialog.open,
+      "The second scene backup selection did not open its restore preview.");
+    assertRestorePreview("Confirmed restore preview");
+    await waitForKeyboard("scene-library-restore-tab", () =>
+      document.activeElement === document.querySelector("#scene-restore-confirm"),
+    "Tab did not reach Restore all.");
+    assertFocus(document.querySelector("#scene-restore-confirm"), "Restore all");
+    await waitForKeyboard("scene-library-restore-enter", () => !restoreDialog.open &&
+      JSON.stringify(effectSceneStorage.slots) === JSON.stringify(canonicalBackupSlots) &&
+      JSON.stringify(JSON.parse(localStorage.getItem(EFFECT_SCENE_STORAGE_KEY)).slots) ===
+        JSON.stringify(canonicalBackupSlots) &&
+      sceneSwitches.children[0].textContent.includes("Clean backup") &&
+      sceneSwitches.children[2].textContent.includes("Practice"),
+    "Enter did not restore the reviewed scene library.");
+    await verifyLiveAudio("Restoring the scene library");
+
+    if (document.documentElement.scrollWidth > window.innerWidth + 1 ||
+        [effectSceneSlot, effectSceneName, effectSceneSaveButton, effectSceneLoadButton,
+          effectSceneExportButton, effectSceneImportButton]
+          .some(control => control.getBoundingClientRect().height < 44)) {
+      throw new Error("The phone-width scene editor overflowed or has a control below 44 px.");
+    }
+    testResult.textContent = JSON.stringify({
+      keyboard: "Open scenes → export JSON → import → inspect eight-slot restore preview → cancel → reopen → restore all",
+      export: exportName,
+      clearedSlotsPreviewed: 1,
+      restoredNames: effectSceneStorage.slots.map(slot => slot?.name ?? null),
+      viewport: `${window.innerWidth}x${window.innerHeight}`,
+      localAudio: "same Guitar-TECHS source and Worklet; finite non-silent 128-frame blocks after export, cancel, and restore",
+      filePicker: "keyboard entry point verified; browser file selection injected in-test; native picker remains device-gated",
+    });
+    testResult.dataset.status = "passed";
+  } catch (error) {
+    if (activeSource) stopButton?.click();
+    testResult.dataset.status = "failed";
+    testResult.textContent = error instanceof Error ? error.stack || error.message : String(error);
+  } finally {
+    URL.createObjectURL = originalCreateObjectURL;
+    HTMLAnchorElement.prototype.click = originalAnchorClick;
+    effectSceneImportFile.click = originalFileClick;
+    if (playbackStarted && activeSource) await stopBrowserSmokePlaybackAndWait().catch(() => {});
+  }
+}
+
 async function runSceneSaveLoadKeyboardReview() {
   testResult.hidden = false;
   testResult.dataset.status = "running";
@@ -102090,6 +102312,8 @@ if (selftestMode === "practice-position") {
   void runSceneKeyboardReview();
 } else if (selftestMode === "scene-assignment-keyboard") {
   void runSceneAssignmentKeyboardReview();
+} else if (selftestMode === "scene-library-keyboard") {
+  void runSceneLibraryKeyboardReview();
 } else if (selftestMode === "scene-save-load-keyboard") {
   void runSceneSaveLoadKeyboardReview();
 } else if (selftestMode === "scene-switches") {
