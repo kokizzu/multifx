@@ -1108,7 +1108,9 @@ def run_chrome_page(chrome: str, profile: Path, url: str,
                     review_key: str = "",
                     review_key_count: int = 0,
                     review_before_capture_keys: list[tuple[str, bool]] | None = None,
-                    review_after_capture_keys: list[tuple[str, bool]] | None = None) -> tuple[dict, str]:
+                    review_after_capture_keys: list[tuple[str, bool]] | None = None,
+                    review_accessibility_selectors: list[str] | None = None,
+                    review_accessibility_expectations: dict[str, dict[str, object]] | None = None) -> tuple[dict, str]:
     command = [
         chrome, "--headless=new", "--no-first-run", "--no-default-browser-check",
         "--no-sandbox", "--disable-dev-shm-usage", "--autoplay-policy=no-user-gesture-required",
@@ -2084,6 +2086,67 @@ def run_chrome_page(chrome: str, profile: Path, url: str,
                         "Space collapsed them with all 12 stems and A–B playback intact.",
                         flush=True,
                     )
+                if review_accessibility_selectors:
+                    document = cdp_call(sock, stream, command_id, "DOM.getDocument")
+                    command_id += 1
+                    root_node_id = document.get("result", {}).get("root", {}).get("nodeId")
+                    if not root_node_id:
+                        raise RuntimeError("Chrome DevTools did not expose a document for the accessibility review.")
+                    accessibility_summary: dict[str, dict[str, object]] = {}
+                    for selector in review_accessibility_selectors:
+                        queried = cdp_call(sock, stream, command_id, "DOM.querySelector", {
+                            "nodeId": root_node_id,
+                            "selector": selector,
+                        })
+                        command_id += 1
+                        node_id = queried.get("result", {}).get("nodeId")
+                        if not node_id:
+                            raise RuntimeError(f"Chrome DevTools could not find accessibility review control {selector!r}.")
+                        partial = cdp_call(sock, stream, command_id, "Accessibility.getPartialAXTree", {
+                            "nodeId": node_id,
+                            "fetchRelatives": False,
+                        })
+                        command_id += 1
+                        nodes = partial.get("result", {}).get("nodes", [])
+                        if not nodes:
+                            raise RuntimeError(f"Chrome DevTools returned no accessibility node for {selector!r}.")
+                        node = nodes[0]
+                        properties = {
+                            item.get("name"): item.get("value", {}).get("value")
+                            for item in node.get("properties", [])
+                        }
+                        accessibility_summary[selector] = {
+                            "ignored": node.get("ignored"),
+                            "role": node.get("role", {}).get("value"),
+                            "name": node.get("name", {}).get("value"),
+                            "description": node.get("description", {}).get("value"),
+                            "value": node.get("value", {}).get("value"),
+                            "disabled": properties.get("disabled"),
+                            "checked": properties.get("checked"),
+                            "focused": properties.get("focused"),
+                            "focusable": properties.get("focusable"),
+                            "valuemin": properties.get("valuemin"),
+                            "valuemax": properties.get("valuemax"),
+                            "valuenow": properties.get("valuenow"),
+                            "valuetext": properties.get("valuetext"),
+                        }
+                    result["review_accessibility"] = accessibility_summary
+                    for selector, expected in (review_accessibility_expectations or {}).items():
+                        actual = accessibility_summary.get(selector)
+                        if actual is None:
+                            raise RuntimeError(f"No accessibility summary was collected for {selector!r}.")
+                        differences = {
+                            key: {"expected": value, "actual": actual.get(key)}
+                            for key, value in expected.items()
+                            if actual.get(key) != value
+                        }
+                        if differences:
+                            raise RuntimeError(
+                                f"Browser accessibility semantics differ for {selector!r}: " +
+                                json.dumps({"differences": differences, "actual": actual}, sort_keys=True)
+                            )
+                    print("Browser accessibility tree controls: " +
+                          json.dumps(accessibility_summary, sort_keys=True), flush=True)
                 if review_screenshot is None:
                     review_screenshot = cdp_call(sock, stream, command_id,
                                                  "Page.captureScreenshot", {
@@ -4273,6 +4336,8 @@ def switch_browser_test(mode: str, review_output: Path | None = None,
     review_key_count = 0
     review_before_capture_keys: list[tuple[str, bool]] = []
     review_after_capture_keys: list[tuple[str, bool]] = []
+    review_accessibility_selectors: list[str] = []
+    review_accessibility_expectations: dict[str, dict[str, object]] = {}
     if (review_output is not None and mode == "rig-move" and
             os.environ.get("RIG_REORDER_COMPACT_KEYBOARD_REVIEW") == "1"):
         review_prepare_expression = (
@@ -5757,6 +5822,100 @@ def switch_browser_test(mode: str, review_output: Path | None = None,
         review_focus_selector = "#mono-guitar-synth-arp-release-ms"
         review_before_capture_keys = [("ArrowRight", False)] * 15
 
+    if (review_output is not None and mode == "rig-monosynth" and
+            os.environ.get("UI14F92_MONOSYNTH_ARP_ACCESSIBILITY_REVIEW") == "1"):
+        review_prepare_expression = (
+            "(async()=>{const result=document.querySelector('#browser-test-result');"
+            "const arp=document.querySelector('#mono-editor .editor-pages button[aria-controls=\"mono-arp\"]');"
+            "const enabled=document.querySelector('#mono-guitar-synth-arp-enabled');"
+            "const division=document.querySelector('#mono-guitar-synth-arp-division');"
+            "const tempo=document.querySelector('#mono-guitar-synth-arp-tempo-bpm');"
+            "const gate=document.querySelector('#mono-guitar-synth-arp-gate-percent');"
+            "const release=document.querySelector('#mono-guitar-synth-arp-release-ms');"
+            "const play=document.querySelector('#play-button');const status=document.querySelector('#audio-status');"
+            "if(result?.dataset.status!=='passed'||!arp||!enabled||!division||!tempo||!gate||!release||!play||play.disabled||!status)return false;"
+            "if(!enabled.checked)enabled.click();if(!enabled.checked)return false;"
+            "const set=(control,value)=>{control.value=String(value);control.dispatchEvent(new Event('input',{bubbles:true}));control.dispatchEvent(new Event('change',{bubbles:true}))};"
+            "set(division,7);set(tempo,140);set(gate,80);set(release,20);"
+            "if(division.value!=='7'||tempo.value!=='140'||gate.value!=='80'||release.value!=='20'||"
+            "release.min!=='1'||release.max!=='100'||release.step!=='1')return false;"
+            "const originalPost=MessagePort.prototype.postMessage;"
+            "window.__ui14f92Worklet={originalPost,port:null,last:null,count:0,identityChanges:0};"
+            "MessagePort.prototype.postMessage=function(message,...transfer){if(message?.type==='mono-guitar-synth'){"
+            "const state=window.__ui14f92Worklet;const values=Array.from(message.value||[]);"
+            "if(!state.port)state.port=this;else if(state.port!==this)state.identityChanges++;"
+            "state.last=values;state.count++}return originalPost.call(this,message,...transfer)};"
+            "result.hidden=true;arp.click();if(arp.getAttribute('aria-pressed')!=='true')return false;"
+            "play.click();const deadline=performance.now()+2000;"
+            "while(performance.now()<deadline){if(status.textContent.trim()==='Playing processed chain')return true;"
+            "await new Promise(resolve=>setTimeout(resolve,10))}return false})()"
+        )
+        review_before_capture_expression = (
+            "(()=>{const arp=document.querySelector('#mono-editor .editor-pages button[aria-controls=\"mono-arp\"]');"
+            "const page=document.querySelector('#mono-arp');const enabled=document.querySelector('#mono-guitar-synth-arp-enabled');"
+            "const division=document.querySelector('#mono-guitar-synth-arp-division');"
+            "const tempo=document.querySelector('#mono-guitar-synth-arp-tempo-bpm');"
+            "const gate=document.querySelector('#mono-guitar-synth-arp-gate-percent');"
+            "const release=document.querySelector('#mono-guitar-synth-arp-release-ms');"
+            "const output=document.querySelector('#mono-guitar-synth-arp-release-value');"
+            "const status=document.querySelector('#audio-status');const nav=document.querySelector('.workspace-nav');"
+            "const worklet=window.__ui14f92Worklet;const config=worklet?.last;"
+            "if(!arp||!page||!enabled||!division||!tempo||!gate||!release||!output||!status||!nav)return false;"
+            "const row=release.parentElement.getBoundingClientRect();const navBottom=nav.getBoundingClientRect().bottom;"
+            "const state={status:status.textContent.trim(),arpSelected:arp.getAttribute('aria-pressed'),arpHidden:page.hidden,"
+            "enabled:enabled.checked,division:Number(division.value),tempo:Number(tempo.value),gate:Number(gate.value),"
+            "release:Number(release.value),releaseOutput:output.value,min:Number(release.min),max:Number(release.max),step:Number(release.step),"
+            "active:document.activeElement?.id||'',focusVisible:release.matches(':focus-visible'),"
+            "releaseHeight:release.getBoundingClientRect().height,rowHeight:row.height,rowTop:row.top,rowBottom:row.bottom,"
+            "navBottom,viewportWidth:innerWidth,documentWidth:document.documentElement.scrollWidth,"
+            "workletMessageCount:worklet?.count||0,workletIdentityChanges:worklet?.identityChanges||0,"
+            "workletDivision:Number(config?.[9]),workletTempo:Number(config?.[10]),workletGate:Number(config?.[11]),workletRelease:Number(config?.[12])};"
+            "state.passed=state.status==='Playing processed chain'&&state.arpSelected==='true'&&!state.arpHidden&&"
+            "state.enabled&&state.division===7&&state.tempo===140&&state.gate===80&&state.release===21&&"
+            "state.releaseOutput==='21 ms'&&state.min===1&&state.max===100&&state.step===1&&"
+            "state.active===release.id&&state.focusVisible&&state.workletMessageCount>=1&&"
+            "state.workletIdentityChanges===0&&state.workletDivision===7&&state.workletTempo===140&&"
+            "state.workletGate===80&&state.workletRelease===21&&state.releaseHeight>=44&&"
+            "state.rowHeight>=44&&state.rowTop>=state.navBottom+2&&state.rowBottom<=innerHeight&&"
+            "state.documentWidth<=state.viewportWidth+1;"
+            "if(worklet?.originalPost)MessagePort.prototype.postMessage=worklet.originalPost;"
+            "return state})()"
+        )
+        review_selector = "#mono-arp"
+        review_tab_start_selector = "#mono-guitar-synth-arp-gate-percent-exact-value"
+        review_tab_count = 1
+        review_focus_selector = "#mono-guitar-synth-arp-release-ms"
+        review_before_capture_keys = [("ArrowRight", False)]
+        review_accessibility_selectors = [
+            "#mono-guitar-synth-arp-enabled",
+            "#mono-guitar-synth-arp-division",
+            "#mono-guitar-synth-arp-tempo-bpm",
+            "#mono-guitar-synth-arp-gate-percent",
+            "#mono-guitar-synth-arp-release-ms",
+        ]
+        review_accessibility_expectations = {
+            "#mono-guitar-synth-arp-enabled": {
+                "ignored": False, "role": "checkbox", "name": "Enable arpeggiator",
+                "checked": "true", "focusable": True,
+            },
+            "#mono-guitar-synth-arp-division": {
+                "ignored": False, "role": "combobox", "name": "Step division",
+                "value": "Eighth", "focusable": True,
+            },
+            "#mono-guitar-synth-arp-tempo-bpm": {
+                "ignored": False, "role": "slider", "name": "Tempo, beats per minute", "value": 140,
+                "valuemin": 30, "valuemax": 300, "focusable": True,
+            },
+            "#mono-guitar-synth-arp-gate-percent": {
+                "ignored": False, "role": "slider", "name": "Step gate, percent", "value": 80,
+                "valuemin": 5, "valuemax": 100, "focusable": True,
+            },
+            "#mono-guitar-synth-arp-release-ms": {
+                "ignored": False, "role": "slider", "name": "Step release, milliseconds", "value": 21,
+                "valuemin": 1, "valuemax": 100, "focused": True, "focusable": True,
+            },
+        }
+
     LocalWebHandler.request_paths = []
     server = ThreadingHTTPServer(("127.0.0.1", 0), LocalWebHandler)
     server.daemon_threads = True
@@ -5897,6 +6056,8 @@ def switch_browser_test(mode: str, review_output: Path | None = None,
                 review_key_count=review_key_count,
                 review_before_capture_keys=review_before_capture_keys,
                 review_after_capture_keys=review_after_capture_keys,
+                review_accessibility_selectors=review_accessibility_selectors,
+                review_accessibility_expectations=review_accessibility_expectations,
             )
             print(json.dumps(result, indent=2))
             if chrome_log:
