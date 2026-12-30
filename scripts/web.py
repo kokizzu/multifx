@@ -1103,7 +1103,8 @@ def run_chrome_page(chrome: str, profile: Path, url: str,
                     review_focus_selector: str = "",
                     review_disclosure_selector: str = "",
                     review_key: str = "",
-                    review_key_count: int = 0) -> tuple[dict, str]:
+                    review_key_count: int = 0,
+                    review_after_capture_keys: list[tuple[str, bool]] | None = None) -> tuple[dict, str]:
     command = [
         chrome, "--headless=new", "--no-first-run", "--no-default-browser-check",
         "--no-sandbox", "--disable-dev-shm-usage", "--autoplay-policy=no-user-gesture-required",
@@ -2035,6 +2036,24 @@ def run_chrome_page(chrome: str, profile: Path, url: str,
                 print(f"UI review screenshot captured: {review_output} "
                       f"({review_width}x{review_height}, {screenshot_bytes} bytes)",
                       flush=True)
+                if review_after_capture_keys:
+                    key_codes = {"Tab": 9, "Enter": 13}
+                    for key, shift in review_after_capture_keys:
+                        if key not in key_codes:
+                            raise RuntimeError("UI review follow-up uses an unsupported browser key: " + key)
+                        event_types = ("keyDown", "char", "keyUp") if key == "Enter" else ("keyDown", "keyUp")
+                        for event_type in event_types:
+                            cdp_call(sock, stream, command_id, "Input.dispatchKeyEvent", {
+                                "type": event_type,
+                                "key": key,
+                                "code": key,
+                                "modifiers": 8 if shift else 0,
+                                "windowsVirtualKeyCode": key_codes[key],
+                                "nativeVirtualKeyCode": key_codes[key],
+                                **({"text": "\r", "unmodifiedText": "\r"}
+                                   if event_type == "char" else {}),
+                            })
+                            command_id += 1
                 if review_after_capture_expression:
                     completed = cdp_call(sock, stream, command_id, "Runtime.evaluate", {
                         "expression": review_after_capture_expression,
@@ -4168,6 +4187,7 @@ def switch_browser_test(mode: str, review_output: Path | None = None,
     review_focus_selector = ""
     review_key = ""
     review_key_count = 0
+    review_after_capture_keys: list[tuple[str, bool]] = []
     if (review_output is not None and mode == "rig-move" and
             os.environ.get("RIG_REORDER_COMPACT_KEYBOARD_REVIEW") == "1"):
         review_prepare_expression = (
@@ -4941,6 +4961,8 @@ def switch_browser_test(mode: str, review_output: Path | None = None,
             "const lastOutput=document.querySelector('#mono-guitar-synth-arp-step-13-value');"
             "if(first.value!=='7'||last.value!=='-5'||firstOutput?.value!=='+7 semitones'||"
             "lastOutput?.value!=='-5 semitones'||banks[0].getAttribute('aria-pressed')!=='true')return false;"
+            "window.__ui14f82BankHistory=[];for(const bank of banks)bank.addEventListener('click',()=>"
+            "window.__ui14f82BankHistory.push(bank.getAttribute('aria-controls')));"
             "result.hidden=true;const deadline=performance.now()+2000;play.click();"
             "while(performance.now()<deadline){if(status.textContent.trim()==='Playing processed chain')return true;"
             "await new Promise(resolve=>setTimeout(resolve,10))}return false})()"
@@ -4964,13 +4986,13 @@ def switch_browser_test(mode: str, review_output: Path | None = None,
             "!stepNine||!stepThirteen||!outputNine||!outputThirteen||!status||!nav)return false;"
             "const expectedTargetValue=" + str(value) + ";const expectedTargetText=" + json.dumps(selected_text) + ";"
             "if(Number(stepNine.value)!==7||Number(stepThirteen.value)!==-5||step.value!==String(expectedTargetValue)||output.value!==expectedTargetText)return false;"
-            "other.focus();other.click();if(other.getAttribute('aria-pressed')!=='true'||!targetPage.hidden||!otherPage||otherPage.hidden)return false;"
-            "target.focus();target.click();await new Promise(resolve=>requestAnimationFrame(resolve));"
+            "await new Promise(resolve=>requestAnimationFrame(resolve));"
             "const tabBox=stepsTab.getBoundingClientRect();const box=step.parentElement.getBoundingClientRect();"
             "const navigationBottom=nav.getBoundingClientRect().bottom;"
             "const state={status:status.textContent.trim(),stepsSelected:stepsTab.getAttribute('aria-pressed'),"
             "targetSelected:target.getAttribute('aria-pressed'),otherSelected:other.getAttribute('aria-pressed'),"
             "targetHidden:targetPage.hidden,otherHidden:otherPage.hidden,active:document.activeElement?.getAttribute('aria-controls')||'',"
+            "bankHistory:window.__ui14f82BankHistory||[],"
             "focusVisible:target.matches(':focus-visible'),stepValue:Number(step.value),stepOutput:output.value,"
             "stepNine:Number(stepNine.value),stepNineOutput:outputNine.value,stepThirteen:Number(stepThirteen.value),"
             "stepThirteenOutput:outputThirteen.value,tabTop:tabBox.top,tabBottom:tabBox.bottom,tabHeight:tabBox.height,"
@@ -4980,7 +5002,10 @@ def switch_browser_test(mode: str, review_output: Path | None = None,
             "state.targetSelected==='true'&&state.otherSelected==='false'&&!state.targetHidden&&state.otherHidden&&"
             "state.active===target.getAttribute('aria-controls')&&state.focusVisible&&state.stepValue===expectedTargetValue&&"
             "state.stepOutput===expectedTargetText&&state.stepNine===7&&state.stepNineOutput==='+7 semitones'&&"
-            "state.stepThirteen===-5&&state.stepThirteenOutput==='-5 semitones'&&state.tabHeight>=44&&"
+            "state.stepThirteen===-5&&state.stepThirteenOutput==='-5 semitones'&&"
+            "state.bankHistory.join(',')===" + json.dumps(
+                ",".join([f"mono-bank-{bank_index}", f"mono-bank-{other_bank_index}", f"mono-bank-{bank_index}"])
+            ) + "&&state.tabHeight>=44&&"
             "state.tabTop>=navigationBottom+2&&state.tabBottom<=innerHeight&&state.boxHeight>=44&&"
             "state.boxTop>=navigationBottom+2&&state.boxBottom<=innerHeight&&state.documentWidth<=state.viewportWidth+1;"
             "return {passed,...state}})()"
@@ -4991,6 +5016,11 @@ def switch_browser_test(mode: str, review_output: Path | None = None,
         review_focus_selector = bank_selector
         review_key = "Enter"
         review_key_count = 1
+        review_after_capture_keys = (
+            [("Tab", False), ("Enter", False), ("Tab", True), ("Enter", False)]
+            if bank_index == 2 else
+            [("Tab", True), ("Enter", False), ("Tab", False), ("Enter", False)]
+        )
 
     LocalWebHandler.request_paths = []
     server = ThreadingHTTPServer(("127.0.0.1", 0), LocalWebHandler)
@@ -5127,6 +5157,7 @@ def switch_browser_test(mode: str, review_output: Path | None = None,
                 review_focus_selector=review_focus_selector,
                 review_key=review_key,
                 review_key_count=review_key_count,
+                review_after_capture_keys=review_after_capture_keys,
             )
             print(json.dumps(result, indent=2))
             if chrome_log:
