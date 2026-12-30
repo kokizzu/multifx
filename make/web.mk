@@ -453,6 +453,13 @@ web-test-ui14f100-empty-library-save-review: web-js-check
 	mkdir -p "$(UI14F100_EMPTY_LIBRARY_SAVE_REVIEW_OUTPUT_DIR)"
 	PRESET_LIBRARY_KEYBOARD_REVIEW=1 PRESET_LIBRARY_COMPACT_REVIEW=1 UI14F100_EMPTY_LIBRARY_SAVE_REVIEW=1 $(PYTHON) scripts/web.py --capture-test-review --review-output "$(UI14F100_EMPTY_LIBRARY_SAVE_REVIEW_OUTPUT_DIR)/preset-empty-library-resaved-320x700.png" --review-width 320 --review-height 700 --review-mobile true --review-selector "#preset-library-save" test-rig-saved
 
+# Review compact saved-preset controls and live status in Chromium's accessibility tree.
+UI14F101_PRESET_LIBRARY_ACCESSIBILITY_REVIEW_OUTPUT_DIR ?= /tmp/multifx-ui14f101-preset-library-accessibility-review
+.PHONY: web-test-ui14f101-preset-library-accessibility-review
+web-test-ui14f101-preset-library-accessibility-review: web-js-check
+	mkdir -p "$(UI14F101_PRESET_LIBRARY_ACCESSIBILITY_REVIEW_OUTPUT_DIR)"
+	PRESET_LIBRARY_KEYBOARD_REVIEW=1 PRESET_LIBRARY_COMPACT_REVIEW=1 UI14F100_EMPTY_LIBRARY_SAVE_REVIEW=1 UI14F101_PRESET_LIBRARY_ACCESSIBILITY_REVIEW=1 $(PYTHON) scripts/web.py --capture-test-review --review-output "$(UI14F101_PRESET_LIBRARY_ACCESSIBILITY_REVIEW_OUTPUT_DIR)/preset-library-accessibility-320x700.png" --review-width 320 --review-height 700 --review-mobile true --review-selector "#preset-library-select" test-rig-saved
+
 .PHONY: web-test-rig-note
 web-test-rig-note: web-js-check
 	$(PYTHON) scripts/web.py test-rig-note

@@ -2132,6 +2132,7 @@ def run_chrome_page(chrome: str, profile: Path, url: str,
                             "disabled": properties.get("disabled"),
                             "checked": properties.get("checked"),
                             "pressed": properties.get("pressed"),
+                            "live": properties.get("live"),
                             "focused": properties.get("focused"),
                             "focusable": properties.get("focusable"),
                             "valuemin": properties.get("valuemin"),
@@ -6285,6 +6286,71 @@ def switch_browser_test(mode: str, review_output: Path | None = None,
             },
             '#mono-editor .editor-pages button[aria-controls="mono-steps"]': {
                 "ignored": False, "role": "button", "name": "Steps", "pressed": "false", "focusable": True,
+            },
+        }
+
+    if (review_output is not None and mode == "rig-saved" and
+            os.environ.get("UI14F101_PRESET_LIBRARY_ACCESSIBILITY_REVIEW") == "1"):
+        review_tab_start_selector = "#preset-library-save"
+        review_tab_count = 1
+        review_focus_selector = "#preset-library-select"
+        review_before_capture_expression = (
+            "(()=>{const result=document.querySelector('#browser-test-result');"
+            "const name=document.querySelector('#preset-library-name');"
+            "const save=document.querySelector('#preset-library-save');"
+            "const select=document.querySelector('#preset-library-select');"
+            "const open=document.querySelector('#preset-library-open');"
+            "const remove=document.querySelector('#preset-library-delete');"
+            "const status=document.querySelector('#preset-library-status');"
+            "const nav=document.querySelector('.workspace-nav');"
+            "if(!result||!name||!save||!select||!open||!remove||!status||!nav)return false;"
+            "const box=select.getBoundingClientRect();const option=[...select.options].find(item=>item.value);"
+            "const state={testStatus:result.dataset.status||'',name:name.value,selectedName:option?.textContent||'',"
+            "selectedValue:select.value,saveDisabled:save.disabled,selectDisabled:select.disabled,"
+            "openDisabled:open.disabled,deleteDisabled:remove.disabled,"
+            "savedStatus:status.textContent.trim(),live:status.getAttribute('aria-live'),"
+            "focused:document.activeElement===select,focusVisible:select.matches(':focus-visible'),"
+            "selectHeight:box.height,selectTop:box.top,selectBottom:box.bottom,navBottom:nav.getBoundingClientRect().bottom,"
+            "pageWidth:document.documentElement.scrollWidth,viewportWidth:innerWidth};"
+            "state.passed=state.testStatus==='passed'&&state.name==='After Delete'&&"
+            "state.selectedName==='After Delete'&&state.selectedValue===option?.value&&"
+            "!state.saveDisabled&&!state.selectDisabled&&!state.openDisabled&&!state.deleteDisabled&&"
+            "state.savedStatus==='Preset saved in this browser only.'&&"
+            "state.live==='polite'&&state.focused&&state.focusVisible&&state.selectHeight>=44&&"
+            "state.selectTop>=state.navBottom+2&&state.selectBottom<=innerHeight&&"
+            "state.pageWidth<=state.viewportWidth+1;return state})()"
+        )
+        review_accessibility_selectors = [
+            "#preset-library-name",
+            "#preset-library-save",
+            "#preset-library-select",
+            "#preset-library-open",
+            "#preset-library-delete",
+            "#preset-library-status",
+        ]
+        review_accessibility_expectations = {
+            "#preset-library-name": {
+                "ignored": False, "role": "textbox", "name": "New local preset name",
+                "value": "After Delete", "focusable": True,
+            },
+            "#preset-library-save": {
+                "ignored": False, "role": "button", "name": "Save as new local copy",
+                "disabled": None, "focusable": True,
+            },
+            "#preset-library-select": {
+                "ignored": False, "role": "combobox", "name": "Saved presets",
+                "value": "After Delete", "disabled": None, "focused": True, "focusable": True,
+            },
+            "#preset-library-open": {
+                "ignored": False, "role": "button", "name": "Open for review",
+                "disabled": None, "focusable": True,
+            },
+            "#preset-library-delete": {
+                "ignored": False, "role": "button", "name": "Delete saved preset",
+                "disabled": None, "focusable": True,
+            },
+            "#preset-library-status": {
+                "ignored": False, "role": "status", "live": "polite",
             },
         }
 
