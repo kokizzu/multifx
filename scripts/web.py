@@ -6324,6 +6324,8 @@ def switch_browser_test(mode: str, review_output: Path | None = None,
                 url += f"&importReview=1&phase={phase}"
             if mode == "rig-export" and os.environ.get("PRESET_SHARE_KEYBOARD_EXPORT_REVIEW") == "1":
                 url += "&keyboardExport=1"
+                if os.environ.get("UI14F97_PORTABLE_SHARE_COMPACT_REVIEW") == "1":
+                    url += "&compactExportReview=1"
             if mode == "rig-handoff" and os.environ.get("RIG_KEYBOARD_EDIT_REVIEW") == "1":
                 url += "&keyboardEdit=1"
             if mode == "rig-handoff" and os.environ.get("RIG_KEYBOARD_BYPASS_REVIEW") == "1":

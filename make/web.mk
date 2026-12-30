@@ -424,6 +424,13 @@ web-test-ui14f96-monosynth-page-accessibility-review: web-js-check
 	UI14F96_MONOSYNTH_PAGE_ACCESSIBILITY_REVIEW=1 SYNTH_VOICE=fm-four-operator $(PYTHON) scripts/web.py --capture-test-review --review-output "$(UI14F96_MONOSYNTH_PAGE_REVIEW_OUTPUT_DIR)/mono-pages-320x700.png" --review-width 320 --review-height 700 --review-mobile true --review-selector "#mono-editor" --review-tab-start-selector '#mono-editor .editor-pages button[aria-controls="mono-voice"]' --review-tab-count 1 --review-focus-selector '#mono-editor .editor-pages button[aria-controls="mono-track"]' test-rig-monosynth
 	UI14F96_MONOSYNTH_PAGE_ACCESSIBILITY_REVIEW=1 SYNTH_VOICE=fm-four-operator $(PYTHON) scripts/web.py --capture-test-review --review-output "$(UI14F96_MONOSYNTH_PAGE_REVIEW_OUTPUT_DIR)/mono-pages-800x900.png" --review-width 800 --review-height 900 --review-mobile false --review-selector "#mono-editor" --review-tab-start-selector '#mono-editor .editor-pages button[aria-controls="mono-voice"]' --review-tab-count 1 --review-focus-selector '#mono-editor .editor-pages button[aria-controls="mono-track"]' test-rig-monosynth
 
+# Review compact preset export/recovery at 320x700 with keyboard focus, overflow, and 44px target checks.
+UI14F97_PRESET_EXPORT_COMPACT_REVIEW_OUTPUT_DIR ?= /tmp/multifx-ui14f97-preset-export-compact-review
+.PHONY: web-test-ui14f97-preset-export-compact-review
+web-test-ui14f97-preset-export-compact-review: web-js-check
+	mkdir -p "$(UI14F97_PRESET_EXPORT_COMPACT_REVIEW_OUTPUT_DIR)"
+	PRESET_SHARE_KEYBOARD_EXPORT_REVIEW=1 UI14F97_PORTABLE_SHARE_COMPACT_REVIEW=1 $(PYTHON) scripts/web.py --capture-test-review --review-output "$(UI14F97_PRESET_EXPORT_COMPACT_REVIEW_OUTPUT_DIR)/preset-export-320x700.png" --review-width 320 --review-height 700 --review-mobile true --review-selector "#preset-share-download" test-rig-export
+
 .PHONY: web-test-rig-note
 web-test-rig-note: web-js-check
 	$(PYTHON) scripts/web.py test-rig-note

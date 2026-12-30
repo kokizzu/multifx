@@ -92847,6 +92847,8 @@ async function runCopyOrderRigReview() {
 
 async function runPresetShareKeyboardExportReview() {
   testResult.hidden = false;
+  const compactExportReview = new URLSearchParams(location.search).has("compactExportReview");
+  const compactViewportChecks = [];
   const downloads = [];
   let downloadClicks = 0;
   let downloadError = "";
@@ -92903,6 +92905,34 @@ async function runPresetShareKeyboardExportReview() {
       if (outline.outlineStyle === "none" || Number.parseFloat(outline.outlineWidth) < 2) {
         throw new Error(`${label} has no visible keyboard focus outline.`);
       }
+      if (compactExportReview) {
+        const target = element === review ? review.closest(".scene-share-review") : element;
+        const box = target.getBoundingClientRect();
+        const viewport = document.documentElement.clientWidth;
+        const navBottom = document.querySelector(".workspace-nav")?.getBoundingClientRect().bottom ?? 0;
+        if (document.documentElement.scrollWidth > viewport + 1 || box.left < 4 ||
+            box.right > viewport - 4 || box.top < navBottom + 4 || box.bottom > innerHeight - 4) {
+          throw new Error(
+            `${label} or its focus outline is clipped at 320x700 ` +
+            `(x=${Math.round(box.x)}, y=${Math.round(box.y)}, ` +
+            `width=${Math.round(box.width)}, height=${Math.round(box.height)}, ` +
+            `page=${document.documentElement.scrollWidth}/${viewport}, ` +
+            `navBottom=${Math.round(navBottom)}, viewportHeight=${innerHeight}).`,
+          );
+        }
+        if ([shareSummary, formatSummary, prepare, importButton, review, download].includes(element) &&
+            box.height < 44) {
+          throw new Error(`${label} has a compact touch target below 44px.`);
+        }
+        compactViewportChecks.push({
+          label,
+          x: Math.round(box.x),
+          y: Math.round(box.y),
+          width: Math.round(box.width),
+          height: Math.round(box.height),
+          documentWidth: document.documentElement.scrollWidth,
+        });
+      }
     };
     const checkPreview = expected => {
       if (review.disabled || !preview.textContent.trim().startsWith("{")) {
@@ -92913,7 +92943,8 @@ async function runPresetShareKeyboardExportReview() {
       const gainValue = exported.stages.find(stage => stage.effect_id === "clean-boost")
         .parameters.find(parameter => parameter.id === "gain_db").value;
       if (text.includes(preset.id) || text.includes(preset.name) || gainValue !== expected ||
-          preview.scrollWidth > preview.clientWidth || preview.clientHeight < 160) {
+          preview.scrollWidth > preview.clientWidth ||
+          preview.clientHeight < (compactExportReview ? 128 : 160)) {
         throw new Error("Keyboard export preview is stale, private, or clipped.");
       }
     };
@@ -93008,6 +93039,7 @@ async function runPresetShareKeyboardExportReview() {
       downloads: downloadClicks, localBlob: true, exactReviewedBytes: true,
       staleGuardStatus,
       visibleFocusOutline: true,
+      compactViewportChecks: compactExportReview ? compactViewportChecks : undefined,
     });
     testResult.dataset.status = "passed";
   } catch (error) {
