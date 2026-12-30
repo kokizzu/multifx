@@ -1199,6 +1199,13 @@ web-test-practice-loop-keyboard-review: web-js-check
 	$(PYTHON) scripts/web.py test-practice-loop-keyboard --capture-test-review --review-output "$(PRACTICE_LOOP_REVIEW_BASE)-mobile.png" --review-width 390 --review-height 844 --review-mobile true --review-selector "#practice-loop-title"
 	$(PYTHON) scripts/web.py test-practice-loop-keyboard --capture-test-review --review-output "$(PRACTICE_LOOP_REVIEW_BASE)-desktop.png" --review-width 1280 --review-height 900 --review-mobile false --review-selector "#practice-loop-title"
 
+# Review the HeadRush-inspired local A/B practice flow at tablet width.
+UI14F68_TABLET_PRACTICE_LOOP_REVIEW_OUTPUT_DIR ?= /tmp/multifx-ui14f68-tablet-practice-loop-review
+.PHONY: web-test-ui14f68-tablet-practice-loop-review
+web-test-ui14f68-tablet-practice-loop-review: web-js-check
+	mkdir -p "$(UI14F68_TABLET_PRACTICE_LOOP_REVIEW_OUTPUT_DIR)"
+	$(PYTHON) scripts/web.py test-practice-loop-keyboard --capture-test-review --review-output "$(UI14F68_TABLET_PRACTICE_LOOP_REVIEW_OUTPUT_DIR)/practice-loop-800x900.png" --review-width 800 --review-height 900 --review-mobile false --review-selector "#practice-loop-title"
+
 # Optional local-only DeFormer bridge. The supplied Python must already have
 # DeFormer's user-installed dependencies; these targets never install them.
 DEFORMER_ROOT ?=
