@@ -534,6 +534,19 @@ apply-ui14f69-tablet-deformer-checkpoint:
 verify-ui14f69-tablet-deformer-checkpoint:
 	$(PYTHON) scripts/record_ui14f69_tablet_deformer_checkpoint.py verify
 
+.PHONY: plan-ui14f70-tablet-deformer-clear-checkpoint test-ui14f70-tablet-deformer-clear-checkpoint apply-ui14f70-tablet-deformer-clear-checkpoint verify-ui14f70-tablet-deformer-clear-checkpoint
+plan-ui14f70-tablet-deformer-clear-checkpoint:
+	$(PYTHON) scripts/record_ui14f70_tablet_deformer_clear_checkpoint.py plan
+
+test-ui14f70-tablet-deformer-clear-checkpoint:
+	$(PYTHON) scripts/record_ui14f70_tablet_deformer_clear_checkpoint.py test
+
+apply-ui14f70-tablet-deformer-clear-checkpoint:
+	$(PYTHON) scripts/record_ui14f70_tablet_deformer_clear_checkpoint.py apply
+
+verify-ui14f70-tablet-deformer-clear-checkpoint:
+	$(PYTHON) scripts/record_ui14f70_tablet_deformer_clear_checkpoint.py verify
+
 .PHONY: plan-prime-drum-mute-checkpoint apply-prime-drum-mute-checkpoint verify-prime-drum-mute-checkpoint test-prime-drum-mute-checkpoint
 plan-prime-drum-mute-checkpoint:
 	$(PYTHON) scripts/record_prime_drum_mute_checkpoint.py plan
