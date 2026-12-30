@@ -573,6 +573,19 @@ apply-ui14f72-mobile-deformer-details-checkpoint:
 verify-ui14f72-mobile-deformer-details-checkpoint:
 	$(PYTHON) scripts/record_ui14f72_mobile_deformer_details_checkpoint.py verify
 
+.PHONY: plan-ui14f73-deformer-unavailable-checkpoint test-ui14f73-deformer-unavailable-checkpoint apply-ui14f73-deformer-unavailable-checkpoint verify-ui14f73-deformer-unavailable-checkpoint
+plan-ui14f73-deformer-unavailable-checkpoint:
+	$(PYTHON) scripts/record_ui14f73_deformer_unavailable_checkpoint.py plan
+
+test-ui14f73-deformer-unavailable-checkpoint:
+	$(PYTHON) scripts/record_ui14f73_deformer_unavailable_checkpoint.py test
+
+apply-ui14f73-deformer-unavailable-checkpoint:
+	$(PYTHON) scripts/record_ui14f73_deformer_unavailable_checkpoint.py apply
+
+verify-ui14f73-deformer-unavailable-checkpoint:
+	$(PYTHON) scripts/record_ui14f73_deformer_unavailable_checkpoint.py verify
+
 .PHONY: plan-prime-drum-mute-checkpoint apply-prime-drum-mute-checkpoint verify-prime-drum-mute-checkpoint test-prime-drum-mute-checkpoint
 plan-prime-drum-mute-checkpoint:
 	$(PYTHON) scripts/record_prime_drum_mute_checkpoint.py plan
