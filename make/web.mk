@@ -438,6 +438,14 @@ web-test-ui14f98-preset-import-compact-review: web-js-check
 	mkdir -p "$(UI14F98_PRESET_IMPORT_COMPACT_REVIEW_OUTPUT_DIR)"
 	PRESET_SHARE_KEYBOARD_REVIEW=1 PRESET_SHARE_IMPORT_REVIEW=1 PRESET_SHARE_IMPORT_PHASE=keyboard UI14F98_COMPACT_IMPORT_REVIEW=1 $(PYTHON) scripts/web.py --capture-test-review --review-output "$(UI14F98_PRESET_IMPORT_COMPACT_REVIEW_OUTPUT_DIR)/preset-import-320x700.png" --review-width 320 --review-height 700 --review-mobile true --review-selector "#preset-share-apply-loaded" test-rig-export
 
+# Review compact saved-preset Delete confirmation, Cancel, focus return, and explicit deletion.
+UI14F99_PRESET_DELETE_COMPACT_REVIEW_OUTPUT_DIR ?= /tmp/multifx-ui14f99-preset-delete-compact-review
+.PHONY: web-test-ui14f99-preset-delete-compact-review
+web-test-ui14f99-preset-delete-compact-review: web-js-check
+	mkdir -p "$(UI14F99_PRESET_DELETE_COMPACT_REVIEW_OUTPUT_DIR)"
+	PRESET_LIBRARY_KEYBOARD_REVIEW=1 PRESET_LIBRARY_COMPACT_REVIEW=1 UI14F99_PRESET_DELETE_COMPACT_REVIEW=1 UI14F99_PRESET_DELETE_COMPACT_PREVIEW=1 $(PYTHON) scripts/web.py --capture-test-review --review-output "$(UI14F99_PRESET_DELETE_COMPACT_REVIEW_OUTPUT_DIR)/preset-delete-dialog-320x700.png" --review-width 320 --review-height 700 --review-mobile true --review-selector "#preset-delete-dialog" test-rig-saved
+	PRESET_LIBRARY_KEYBOARD_REVIEW=1 PRESET_LIBRARY_COMPACT_REVIEW=1 UI14F99_PRESET_DELETE_COMPACT_REVIEW=1 $(PYTHON) scripts/web.py --capture-test-review --review-output "$(UI14F99_PRESET_DELETE_COMPACT_REVIEW_OUTPUT_DIR)/preset-delete-result-320x700.png" --review-width 320 --review-height 700 --review-mobile true --review-selector "#preset-library-name" test-rig-saved
+
 .PHONY: web-test-rig-note
 web-test-rig-note: web-js-check
 	$(PYTHON) scripts/web.py test-rig-note

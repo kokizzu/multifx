@@ -353,6 +353,7 @@ h2 { margin-bottom: 0; font-size: 1.12rem; letter-spacing: -0.02em; }
 #preset-library-title + .effect-scene-controls :is(input:not([type="checkbox"]), select) {
   min-height: 44px;
 }
+#preset-library-title + .effect-scene-controls :is(input, select, button) { scroll-margin-block: 8px; }
 #preset-library-title + .effect-scene-controls :is(input, select, button):focus-visible {
   outline: 2px solid #6ad7bd; outline-offset: 2px;
 }

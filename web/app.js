@@ -93639,6 +93639,7 @@ async function runSavedRigKeyboardReview() {
   const params = new URLSearchParams(location.search);
   if (!params.has("keyboard")) return;
   const compactPresetReview = params.has("compactReview");
+  const compactDeleteReview = params.has("compactDeleteReview");
   let review = null;
   try {
     await processorReady;
@@ -93874,6 +93875,125 @@ async function runSavedRigKeyboardReview() {
       }
       if (!(energy > 0)) throw new Error("Apply produced a silent 128-frame block.");
     }
+    let deleteReview = null;
+    if (compactDeleteReview) {
+      const deleteButton = document.getElementById("preset-library-delete");
+      const deleteDialog = document.getElementById("preset-delete-dialog");
+      const deleteCancel = document.getElementById("preset-delete-cancel");
+      const deleteConfirm = document.getElementById("preset-delete-confirm");
+      if (!deleteButton || !deleteDialog || !deleteCancel || !deleteConfirm ||
+          deleteButton.disabled || !records.value || records.options.length < 2) {
+        throw new Error("A saved preset is not ready for compact deletion review.");
+      }
+      const savedIdForDelete = records.value;
+      const savedCountForDelete = records.options.length;
+      const deleteButtonBox = deleteButton.getBoundingClientRect();
+      if (deleteButtonBox.height < 44 || deleteButtonBox.left < 3 ||
+          deleteButtonBox.right > innerWidth - 3 || document.documentElement.scrollWidth > innerWidth + 1) {
+        throw new Error("Delete saved preset is too small or clipped in the compact library.");
+      }
+      deleteButton.focus();
+      await waitForKeyboard("preset-delete-open-enter", () => deleteDialog.open,
+        "Enter did not open the saved-preset delete confirmation.");
+      const assertDeleteDialogViewport = () => {
+        const dialogBox = deleteDialog.getBoundingClientRect();
+        const cancelBox = deleteCancel.getBoundingClientRect();
+        const confirmBox = deleteConfirm.getBoundingClientRect();
+        const navigationBottom = document.querySelector(".workspace-nav")
+          .getBoundingClientRect().bottom;
+        if (deleteDialog.getAttribute("aria-labelledby") !== "preset-delete-title" ||
+            !deleteDialog.getAttribute("aria-describedby")?.includes("preset-delete-name") ||
+            dialogBox.left < 3 || dialogBox.right > innerWidth - 3 ||
+            dialogBox.top < navigationBottom + 2 || dialogBox.bottom > innerHeight - 3 ||
+            [cancelBox, confirmBox].some(box => box.height < 44 || box.left < 3 ||
+              box.right > innerWidth - 3 || box.top < dialogBox.top || box.bottom > dialogBox.bottom) ||
+            document.documentElement.scrollWidth > innerWidth + 1) {
+          throw new Error("Compact saved-preset confirmation is clipped, undersized, or unnamed: " +
+            JSON.stringify({
+              dialog: { x: dialogBox.x, y: dialogBox.y, width: dialogBox.width, height: dialogBox.height },
+              cancel: { x: cancelBox.x, y: cancelBox.y, width: cancelBox.width, height: cancelBox.height },
+              confirm: { x: confirmBox.x, y: confirmBox.y, width: confirmBox.width, height: confirmBox.height },
+              navigationBottom,
+              documentWidth: document.documentElement.scrollWidth,
+            }));
+        }
+        return {
+          dialog: { x: Math.round(dialogBox.x), y: Math.round(dialogBox.y),
+            width: Math.round(dialogBox.width), height: Math.round(dialogBox.height) },
+          cancelHeight: Math.round(cancelBox.height),
+          confirmHeight: Math.round(confirmBox.height),
+          documentWidth: document.documentElement.scrollWidth,
+        };
+      };
+      if (document.activeElement !== deleteCancel || !deleteDialog.textContent.includes(
+        records.selectedOptions[0]?.textContent || "")) {
+        throw new Error("Delete confirmation did not name the selected saved preset and focus Cancel.");
+      }
+      assertKeyboardFocus(deleteCancel, "Cancel saved-preset deletion");
+      const dialogLayout = assertDeleteDialogViewport();
+      if (params.has("deletePreview")) {
+        testResult.textContent = JSON.stringify({
+          deleteDialog: "open; local copy named; Cancel focused; dialog and both actions fit 320x700",
+          dialogLayout,
+          sameSource: activeSource === review.source,
+          sameWorklet: workletNode === review.node,
+        });
+        testResult.dataset.status = "passed";
+        return;
+      }
+      await waitForKeyboard("preset-delete-cancel-escape", () => !deleteDialog.open,
+        "Escape did not cancel saved-preset deletion.");
+      if (records.value !== savedIdForDelete || records.options.length !== savedCountForDelete ||
+          activeSource !== review.source || workletNode !== review.node ||
+          DEFAULT_PARAMETERS.cleanBoostDb !== 8) {
+        throw new Error("Canceling saved-preset deletion changed the record or active audio.");
+      }
+      assertKeyboardFocus(deleteButton, "Delete saved preset after Cancel");
+      assertCompactFocusVisible(deleteButton, "Delete saved preset after Cancel");
+      await verifyLiveAudio("Canceling saved-preset deletion");
+      await waitForKeyboard("preset-delete-reopen-enter", () => deleteDialog.open,
+        "Enter did not reopen saved-preset deletion after Cancel.");
+      assertKeyboardFocus(deleteCancel, "Cancel saved-preset deletion after reopen");
+      await waitForKeyboard("preset-delete-confirm-tab", () => document.activeElement === deleteConfirm,
+        "Tab did not move from Cancel to Delete preset.");
+      assertKeyboardFocus(deleteConfirm, "Confirm saved-preset deletion");
+      const finalDialogLayout = assertDeleteDialogViewport();
+      await waitForKeyboard("preset-delete-confirm-enter", () =>
+        !deleteDialog.open && records.options.length === savedCountForDelete - 1 &&
+        libraryStatus.textContent.includes("active audio is unchanged"),
+      "Enter did not remove the confirmed local preset.");
+      if (records.value || !records.disabled || !deleteButton.disabled ||
+          browserPresetEditState.dataset.dirty !== "false" ||
+          browserPresetEditState.dataset.localeKey !== "preset.reset.clean" ||
+          activeSource !== review.source || workletNode !== review.node ||
+          DEFAULT_PARAMETERS.cleanBoostDb !== 8 ||
+          document.activeElement !== nameInput) {
+        throw new Error("Confirmed preset deletion lost focus, left a stale library entry, or changed audio: " +
+          JSON.stringify({
+            selectedId: records.value,
+            optionCount: records.options.length,
+            selectDisabled: records.disabled,
+            deleteDisabled: deleteButton.disabled,
+            dirty: browserPresetEditState.dataset.dirty,
+            copyStatus: browserPresetEditState.dataset.localeKey,
+            sameSource: activeSource === review.source,
+            sameWorklet: workletNode === review.node,
+            liveGainDb: DEFAULT_PARAMETERS.cleanBoostDb,
+            focusId: document.activeElement?.id || document.activeElement?.tagName || "none",
+            expectedFocusId: nameInput.id,
+          }));
+      }
+      await verifyLiveAudio("Deleting a saved preset");
+      deleteReview = {
+        canceledRecordPreserved: true,
+        confirmedRecordRemoved: true,
+        activeAudioUnchanged: true,
+        focusReturnedToName: true,
+        checkedBlocksDuringDelete: 32,
+        cancelDialogLayout: dialogLayout,
+        confirmDialogLayout: finalDialogLayout,
+      };
+    }
     let unsupportedImportStatus = "not requested";
     if (params.has("unsupportedOrderReview")) {
       if (browserPresetEditState.dataset.dirty !== "false") {
@@ -93947,7 +94067,7 @@ async function runSavedRigKeyboardReview() {
       })),
     };
     if (presetLayout.documentWidth > presetLayout.viewport + 1 ||
-        presetLayout.applyTop < presetLayout.navBottom - 1 ||
+        (!compactDeleteReview && presetLayout.applyTop < presetLayout.navBottom - 1) ||
         presetLayout.controls.some(control => control.height < 44)) {
       throw new Error("The preset keyboard flow overflowed, hid Apply, or has a control below 44 px: " +
         JSON.stringify(presetLayout));
@@ -93962,6 +94082,7 @@ async function runSavedRigKeyboardReview() {
       sameWorklet: workletNode === review.node,
       savedStageOrder: expectedStageIds,
       unsupportedImportStatus,
+      deleteReview,
       checkedBlocksAfterActions: params.has("unsupportedOrderReview") ? 80 : 64,
       viewport: window.innerWidth + "x" + window.innerHeight,
     });

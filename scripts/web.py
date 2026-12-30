@@ -1354,6 +1354,11 @@ def run_chrome_page(chrome: str, profile: Path, url: str,
                         "preset-open-cancel-enter": ("Enter", "Enter", 13),
                         "preset-open-accept-enter": ("Enter", "Enter", 13),
                         "preset-apply-enter": ("Enter", "Enter", 13),
+                        "preset-delete-open-enter": ("Enter", "Enter", 13),
+                        "preset-delete-cancel-escape": ("Escape", "Escape", 27),
+                        "preset-delete-reopen-enter": ("Enter", "Enter", 13),
+                        "preset-delete-confirm-tab": ("Tab", "Tab", 9),
+                        "preset-delete-confirm-enter": ("Enter", "Enter", 13),
                         "rig-keyboard-browse-enter": ("Enter", "Enter", 13),
                         "rig-keyboard-back-tab": ("Tab", "Tab", 9),
                         "rig-keyboard-category-tab": ("Tab", "Tab", 9),
@@ -4456,7 +4461,8 @@ def switch_browser_test(mode: str, review_output: Path | None = None,
             "return bounds.top>=nav.getBoundingClientRect().bottom+2&&"
             "bounds.bottom<=window.innerHeight-3})()"
         )
-    elif review_output is not None and mode == "rig-saved":
+    elif (review_output is not None and mode == "rig-saved" and
+          os.environ.get("UI14F99_PRESET_DELETE_COMPACT_REVIEW") != "1"):
         review_prepare_expression = (
             "(()=>{const select=document.querySelector('#preset-library-select');"
             "const open=document.querySelector('#preset-library-open');"
@@ -6311,6 +6317,10 @@ def switch_browser_test(mode: str, review_output: Path | None = None,
                 url += "&keyboard=1"
             if mode == "rig-saved" and os.environ.get("PRESET_LIBRARY_COMPACT_REVIEW") == "1":
                 url += "&compactReview=1"
+            if mode == "rig-saved" and os.environ.get("UI14F99_PRESET_DELETE_COMPACT_REVIEW") == "1":
+                url += "&compactDeleteReview=1"
+                if os.environ.get("UI14F99_PRESET_DELETE_COMPACT_PREVIEW") == "1":
+                    url += "&deletePreview=1"
             if mode == "rig-saved" and os.environ.get("PRESET_UNSUPPORTED_ORDER_REVIEW") == "1":
                 url += "&unsupportedOrderReview=1"
             if keyboard_review and mode in {"rig-studio-delay", "rig-diatonic"}:
