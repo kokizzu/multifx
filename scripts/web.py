@@ -5916,6 +5916,92 @@ def switch_browser_test(mode: str, review_output: Path | None = None,
             },
         }
 
+    if (review_output is not None and mode == "rig-monosynth" and
+            os.environ.get("UI14F93_MONOSYNTH_ARP_FREE_ACCESSIBILITY_REVIEW") == "1"):
+        review_prepare_expression = (
+            "(async()=>{const result=document.querySelector('#browser-test-result');"
+            "const arp=document.querySelector('#mono-editor .editor-pages button[aria-controls=\"mono-arp\"]');"
+            "const enabled=document.querySelector('#mono-guitar-synth-arp-enabled');"
+            "const division=document.querySelector('#mono-guitar-synth-arp-division');"
+            "const tempo=document.querySelector('#mono-guitar-synth-arp-tempo-bpm');"
+            "const freeStep=document.querySelector('#mono-guitar-synth-arp-free-step-ms');"
+            "const gate=document.querySelector('#mono-guitar-synth-arp-gate-percent');"
+            "const play=document.querySelector('#play-button');const status=document.querySelector('#audio-status');"
+            "if(result?.dataset.status!=='passed'||!arp||!enabled||!division||!tempo||!freeStep||!gate||!play||play.disabled||!status)return false;"
+            "if(!enabled.checked)enabled.click();if(!enabled.checked)return false;"
+            "const set=(control,value)=>{control.value=String(value);control.dispatchEvent(new Event('input',{bubbles:true}));control.dispatchEvent(new Event('change',{bubbles:true}))};"
+            "set(division,0);set(tempo,140);set(freeStep,250);set(gate,80);"
+            "if(division.value!=='0'||tempo.value!=='140'||freeStep.value!=='250'||gate.value!=='80'||"
+            "!tempo.disabled||!tempo.parentElement.hidden||freeStep.disabled||freeStep.parentElement.hidden)return false;"
+            "const originalPost=MessagePort.prototype.postMessage;"
+            "window.__ui14f93Worklet={originalPost,port:null,last:null,count:0,identityChanges:0};"
+            "MessagePort.prototype.postMessage=function(message,...transfer){if(message?.type==='mono-guitar-synth'){"
+            "const state=window.__ui14f93Worklet;const values=Array.from(message.value||[]);"
+            "if(!state.port)state.port=this;else if(state.port!==this)state.identityChanges++;"
+            "state.last=values;state.count++}return originalPost.call(this,message,...transfer)};"
+            "result.hidden=true;arp.click();if(arp.getAttribute('aria-pressed')!=='true')return false;"
+            "play.click();const deadline=performance.now()+2000;"
+            "while(performance.now()<deadline){if(status.textContent.trim()==='Playing processed chain')return true;"
+            "await new Promise(resolve=>setTimeout(resolve,10))}return false})()"
+        )
+        review_before_capture_expression = (
+            "(()=>{const arp=document.querySelector('#mono-editor .editor-pages button[aria-controls=\"mono-arp\"]');"
+            "const page=document.querySelector('#mono-arp');const enabled=document.querySelector('#mono-guitar-synth-arp-enabled');"
+            "const division=document.querySelector('#mono-guitar-synth-arp-division');"
+            "const divisionOutput=document.querySelector('#mono-guitar-synth-arp-division-value');"
+            "const tempo=document.querySelector('#mono-guitar-synth-arp-tempo-bpm');"
+            "const freeStep=document.querySelector('#mono-guitar-synth-arp-free-step-ms');"
+            "const freeStepOutput=document.querySelector('#mono-guitar-synth-arp-free-step-value');"
+            "const gate=document.querySelector('#mono-guitar-synth-arp-gate-percent');"
+            "const gateOutput=document.querySelector('#mono-guitar-synth-arp-gate-value');"
+            "const release=document.querySelector('#mono-guitar-synth-arp-release-ms');"
+            "const status=document.querySelector('#audio-status');const nav=document.querySelector('.workspace-nav');"
+            "const worklet=window.__ui14f93Worklet;const config=worklet?.last;"
+            "if(!arp||!page||!enabled||!division||!divisionOutput||!tempo||!freeStep||!freeStepOutput||!gate||!gateOutput||!release||!status||!nav)return false;"
+            "const row=freeStep.parentElement.getBoundingClientRect();const navBottom=nav.getBoundingClientRect().bottom;"
+            "const state={status:status.textContent.trim(),arpSelected:arp.getAttribute('aria-pressed'),arpHidden:page.hidden,"
+            "enabled:enabled.checked,division:Number(division.value),divisionLabel:divisionOutput.value,"
+            "tempo:Number(tempo.value),tempoHidden:tempo.parentElement.hidden,tempoDisabled:tempo.disabled,"
+            "freeStep:Number(freeStep.value),freeStepOutput:freeStepOutput.value,freeStepHidden:freeStep.parentElement.hidden,"
+            "freeStepDisabled:freeStep.disabled,gate:Number(gate.value),gateOutput:gateOutput.value,"
+            "active:document.activeElement?.id||'',focusVisible:freeStep.matches(':focus-visible'),"
+            "release:Number(release.value),"
+            "freeStepHeight:freeStep.getBoundingClientRect().height,rowHeight:row.height,rowTop:row.top,rowBottom:row.bottom,"
+            "navBottom,viewportWidth:innerWidth,documentWidth:document.documentElement.scrollWidth,"
+            "workletMessageCount:worklet?.count||0,workletIdentityChanges:worklet?.identityChanges||0,"
+            "workletDivision:Number(config?.[9]),workletTempo:Number(config?.[10]),workletGate:Number(config?.[11]),"
+            "workletRelease:Number(config?.[12]),workletFreeStep:Number(config?.[13])};"
+            "state.passed=state.status==='Playing processed chain'&&state.arpSelected==='true'&&!state.arpHidden&&"
+            "state.enabled&&state.division===0&&state.divisionLabel==='Free'&&state.tempo===140&&state.tempoHidden&&"
+            "state.tempoDisabled&&state.freeStep===251&&state.freeStepOutput==='251 ms'&&!state.freeStepHidden&&"
+            "!state.freeStepDisabled&&state.gate===80&&state.gateOutput==='80%'&&state.active===freeStep.id&&"
+            "state.focusVisible&&state.workletMessageCount>=1&&state.workletIdentityChanges===0&&"
+            "state.workletDivision===0&&state.workletTempo===140&&state.workletGate===80&&"
+            "state.workletRelease===state.release&&state.workletFreeStep===251&&state.freeStepHeight>=44&&"
+            "state.rowHeight>=44&&state.rowTop>=state.navBottom+2&&state.rowBottom<=innerHeight&&"
+            "state.documentWidth<=state.viewportWidth+1;"
+            "if(worklet?.originalPost)MessagePort.prototype.postMessage=worklet.originalPost;"
+            "return state})()"
+        )
+        review_selector = "#mono-arp"
+        review_tab_start_selector = "#mono-guitar-synth-arp-division"
+        review_tab_count = 1
+        review_focus_selector = "#mono-guitar-synth-arp-free-step-ms"
+        review_before_capture_keys = [("ArrowRight", False)]
+        review_accessibility_selectors = [
+            "#mono-guitar-synth-arp-free-step-ms",
+            "#mono-guitar-synth-arp-tempo-bpm",
+        ]
+        review_accessibility_expectations = {
+            "#mono-guitar-synth-arp-free-step-ms": {
+                "ignored": False, "role": "slider", "name": "Free step time, milliseconds", "value": 251,
+                "valuemin": 10, "valuemax": 2000, "focused": True, "focusable": True,
+            },
+            "#mono-guitar-synth-arp-tempo-bpm": {
+                "ignored": True, "role": "none",
+            },
+        }
+
     LocalWebHandler.request_paths = []
     server = ThreadingHTTPServer(("127.0.0.1", 0), LocalWebHandler)
     server.daemon_threads = True

@@ -392,6 +392,14 @@ web-test-ui14f92-monosynth-arp-accessibility-review: web-js-check
 	UI14F92_MONOSYNTH_ARP_ACCESSIBILITY_REVIEW=1 SYNTH_VOICE=fm-four-operator $(PYTHON) scripts/web.py --capture-test-review --review-output "$(UI14F92_MONOSYNTH_REVIEW_OUTPUT_DIR)/arp-accessibility-320x700.png" --review-width 320 --review-height 700 --review-mobile true --review-selector "#mono-arp" --review-tab-start-selector "#mono-guitar-synth-arp-gate-percent-exact-value" --review-tab-count 1 --review-focus-selector "#mono-guitar-synth-arp-release-ms" test-rig-monosynth
 	UI14F92_MONOSYNTH_ARP_ACCESSIBILITY_REVIEW=1 SYNTH_VOICE=fm-four-operator $(PYTHON) scripts/web.py --capture-test-review --review-output "$(UI14F92_MONOSYNTH_REVIEW_OUTPUT_DIR)/arp-accessibility-800x900.png" --review-width 800 --review-height 900 --review-mobile false --review-selector "#mono-arp" --review-tab-start-selector "#mono-guitar-synth-arp-gate-percent-exact-value" --review-tab-count 1 --review-focus-selector "#mono-guitar-synth-arp-release-ms" test-rig-monosynth
 
+# Review Free-step accessibility semantics and hidden Tempo during local playback.
+UI14F93_MONOSYNTH_REVIEW_OUTPUT_DIR ?= /tmp/multifx-ui14f93-monosynth-arp-free-accessibility-review
+.PHONY: web-test-ui14f93-monosynth-arp-free-accessibility-review
+web-test-ui14f93-monosynth-arp-free-accessibility-review: web-js-check
+	mkdir -p "$(UI14F93_MONOSYNTH_REVIEW_OUTPUT_DIR)"
+	UI14F93_MONOSYNTH_ARP_FREE_ACCESSIBILITY_REVIEW=1 SYNTH_VOICE=fm-four-operator $(PYTHON) scripts/web.py --capture-test-review --review-output "$(UI14F93_MONOSYNTH_REVIEW_OUTPUT_DIR)/arp-free-accessibility-320x700.png" --review-width 320 --review-height 700 --review-mobile true --review-selector "#mono-arp" --review-tab-start-selector "#mono-guitar-synth-arp-division" --review-tab-count 1 --review-focus-selector "#mono-guitar-synth-arp-free-step-ms" test-rig-monosynth
+	UI14F93_MONOSYNTH_ARP_FREE_ACCESSIBILITY_REVIEW=1 SYNTH_VOICE=fm-four-operator $(PYTHON) scripts/web.py --capture-test-review --review-output "$(UI14F93_MONOSYNTH_REVIEW_OUTPUT_DIR)/arp-free-accessibility-800x900.png" --review-width 800 --review-height 900 --review-mobile false --review-selector "#mono-arp" --review-tab-start-selector "#mono-guitar-synth-arp-division" --review-tab-count 1 --review-focus-selector "#mono-guitar-synth-arp-free-step-ms" test-rig-monosynth
+
 .PHONY: web-test-rig-note
 web-test-rig-note: web-js-check
 	$(PYTHON) scripts/web.py test-rig-note
