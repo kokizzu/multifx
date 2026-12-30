@@ -6184,6 +6184,100 @@ def switch_browser_test(mode: str, review_output: Path | None = None,
             },
         }
 
+    if (review_output is not None and mode == "rig-monosynth" and
+            os.environ.get("UI14F96_MONOSYNTH_PAGE_ACCESSIBILITY_REVIEW") == "1"):
+        review_prepare_expression = (
+            "(async()=>{const result=document.querySelector('#browser-test-result');"
+            "const editor=document.querySelector('#mono-editor');const group=editor?.querySelector('.editor-pages');"
+            "const buttons=[...group?.querySelectorAll('button')||[]];"
+            "const expected=['Voice','Track','Arp','Steps'];const panels=buttons.map(button=>document.getElementById(button.getAttribute('aria-controls')));"
+            "const enabled=document.querySelector('#mono-guitar-synth-arp-enabled');const status=document.querySelector('#audio-status');"
+            "const play=document.querySelector('#play-button');"
+            "if(result?.dataset.status!=='passed'||!group||buttons.length!==4||!enabled||!status||!play||play.disabled||"
+            "buttons.some((button,index)=>button.textContent.trim()!==expected[index]||!panels[index]))return false;"
+            "if(!enabled.checked)enabled.click();if(!enabled.checked||buttons[3].disabled)return false;"
+            "buttons[0].click();if(buttons.map(button=>button.getAttribute('aria-pressed')).join(',')!=='true,false,false,false'||"
+            "panels.map(panel=>String(panel.hidden)).join(',')!=='false,true,true,true')return false;"
+            "window.__ui14f96={history:[]};group.addEventListener('click',event=>{const button=event.target.closest('button');"
+            "if(!button)return;window.__ui14f96.history.push({trusted:event.isTrusted,page:button.textContent.trim(),"
+            "pressed:buttons.map(item=>item.getAttribute('aria-pressed')),hidden:panels.map(panel=>panel.hidden),"
+            "focused:document.activeElement===button})});"
+            "if(status.textContent.trim()!=='Playing processed chain'){play.click();const deadline=performance.now()+2000;"
+            "while(performance.now()<deadline&&status.textContent.trim()!=='Playing processed chain')"
+            "await new Promise(resolve=>setTimeout(resolve,10))}"
+            "result.hidden=true;return status.textContent.trim()==='Playing processed chain'})()"
+        )
+        review_before_capture_expression = (
+            "(async()=>{const editor=document.querySelector('#mono-editor');const group=editor?.querySelector('.editor-pages');"
+            "const buttons=[...group?.querySelectorAll('button')||[]];const names=['Voice','Track','Arp','Steps'];"
+            "const panels=buttons.map(button=>document.getElementById(button.getAttribute('aria-controls')));"
+            "const status=document.querySelector('#audio-status');const nav=document.querySelector('.workspace-nav');"
+            "const rigLoad=document.querySelector('#rig-load');"
+            "const review=window.__ui14f96;"
+            "if(!editor||!group||buttons.length!==4||panels.some(panel=>!panel)||!status||!nav||!rigLoad||!review)return false;"
+            "const deadline=performance.now()+3000;while(rigLoad.textContent.includes('Waiting for audio measurements')&&"
+            "performance.now()<deadline)await new Promise(resolve=>setTimeout(resolve,25));"
+            "const history=review.history;const selected=buttons.map(button=>button.getAttribute('aria-pressed'));"
+            "const hidden=panels.map(panel=>panel.hidden);const boxes=buttons.map(button=>{const box=button.getBoundingClientRect();"
+            "return {left:box.left,top:box.top,right:box.right,bottom:box.bottom,width:box.width,height:box.height}});"
+            "const groupBox=group.getBoundingClientRect();const expected=['Track','Arp','Steps','Arp','Track','Voice'];"
+            "const state={status:status.textContent.trim(),rigLoad:rigLoad.textContent.trim(),names:buttons.map(button=>button.textContent.trim()),selected,hidden,"
+            "disabled:buttons.map(button=>button.disabled),history:history.map(item=>item.page),historyTrusted:history.map(item=>item.trusted),"
+            "historyStates:history.map(item=>item.pressed.join(',')+'|'+item.hidden.join(',')),"
+            "active:document.activeElement?.textContent?.trim()||'',focusVisible:buttons[0].matches(':focus-visible'),"
+            "buttonHeights:boxes.map(box=>box.height),boxes,groupBox:{left:groupBox.left,top:groupBox.top,right:groupBox.right,bottom:groupBox.bottom,"
+            "width:groupBox.width,clientWidth:group.clientWidth,scrollWidth:group.scrollWidth},navBottom:nav.getBoundingClientRect().bottom,"
+            "viewportWidth:innerWidth,viewportHeight:innerHeight,documentWidth:document.documentElement.scrollWidth};"
+            "const expectedStates=['false,true,false,false|true,false,true,true','false,false,true,false|true,true,false,true',"
+            "'false,false,false,true|true,true,true,false','false,false,true,false|true,true,false,true',"
+            "'false,true,false,false|true,false,true,true','true,false,false,false|false,true,true,true'];"
+            "state.passed=state.status==='Playing processed chain'&&!state.rigLoad.includes('Waiting for audio measurements')&&"
+            "state.names.join(',')===names.join(',')&&"
+            "state.selected.join(',')==='true,false,false,false'&&state.hidden.join(',')==='false,true,true,true'&&"
+            "state.disabled.join(',')==='false,false,false,false'&&state.history.join(',')===expected.join(',')&&"
+            "state.historyTrusted.every(Boolean)&&state.historyStates.join(';')===expectedStates.join(';')&&"
+            "state.active==='Voice'&&state.focusVisible&&state.buttonHeights.every(height=>height>=44)&&"
+            "state.groupBox.scrollWidth<=state.groupBox.clientWidth+1&&state.groupBox.left>=0&&"
+            "state.groupBox.right<=innerWidth+1&&state.groupBox.top>=state.navBottom+2&&state.groupBox.bottom<=innerHeight&&"
+            "state.documentWidth<=state.viewportWidth+1;return state})()"
+        )
+        review_selector = "#mono-editor"
+        review_tab_start_selector = '#mono-editor .editor-pages button[aria-controls="mono-voice"]'
+        review_tab_count = 1
+        review_focus_selector = '#mono-editor .editor-pages button[aria-controls="mono-track"]'
+        review_key = "Enter"
+        review_key_count = 1
+        review_before_capture_keys = [
+            ("Tab", False), ("Enter", False), ("Tab", False), ("Enter", False),
+            ("Tab", True), ("Enter", False), ("Tab", True), ("Enter", False),
+            ("Tab", True), ("Enter", False),
+        ]
+        review_accessibility_selectors = [
+            '#mono-editor .editor-pages[aria-label="Synth settings"]',
+            '#mono-editor .editor-pages button[aria-controls="mono-voice"]',
+            '#mono-editor .editor-pages button[aria-controls="mono-track"]',
+            '#mono-editor .editor-pages button[aria-controls="mono-arp"]',
+            '#mono-editor .editor-pages button[aria-controls="mono-steps"]',
+        ]
+        review_accessibility_expectations = {
+            '#mono-editor .editor-pages[aria-label="Synth settings"]': {
+                "ignored": False, "role": "group", "name": "Synth settings",
+            },
+            '#mono-editor .editor-pages button[aria-controls="mono-voice"]': {
+                "ignored": False, "role": "button", "name": "Voice", "pressed": "true",
+                "focused": True, "focusable": True,
+            },
+            '#mono-editor .editor-pages button[aria-controls="mono-track"]': {
+                "ignored": False, "role": "button", "name": "Track", "pressed": "false", "focusable": True,
+            },
+            '#mono-editor .editor-pages button[aria-controls="mono-arp"]': {
+                "ignored": False, "role": "button", "name": "Arp", "pressed": "false", "focusable": True,
+            },
+            '#mono-editor .editor-pages button[aria-controls="mono-steps"]': {
+                "ignored": False, "role": "button", "name": "Steps", "pressed": "false", "focusable": True,
+            },
+        }
+
     LocalWebHandler.request_paths = []
     server = ThreadingHTTPServer(("127.0.0.1", 0), LocalWebHandler)
     server.daemon_threads = True
