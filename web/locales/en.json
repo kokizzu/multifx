@@ -37,6 +37,7 @@
     "deformer.practice.controls": "Local DeFormer practice controls",
     "deformer.practice.stems": "Separated instrument stems",
     "deformer.practice.checking": "Checking for the local DeFormer runtime…",
+    "deformer.practice.check": "Check local runtime",
     "deformer.practice.help": "Separate the selected song with a DeFormer checkout and checkpoint already installed on this computer. Audio is sent only to this computer’s loopback service. Choose one of the 12 stems to load it in the player, then use the A–B loop to practice a phrase. Separation runs offline from the audio callback.",
     "deformer.practice.separate": "Separate selected audio",
     "deformer.practice.clear": "Clear stems",

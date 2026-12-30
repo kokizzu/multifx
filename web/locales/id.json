@@ -37,6 +37,7 @@
     "deformer.practice.controls": "Kontrol latihan DeFormer lokal",
     "deformer.practice.stems": "Stem instrumen terpisah",
     "deformer.practice.checking": "Memeriksa runtime DeFormer lokal…",
+    "deformer.practice.check": "Periksa runtime lokal",
     "deformer.practice.help": "Pisahkan lagu terpilih dengan checkout dan checkpoint DeFormer yang sudah terpasang di komputer ini. Audio hanya dikirim ke layanan loopback lokal. Pilih satu dari 12 stem untuk memuatnya ke pemutar, lalu gunakan loop A–B untuk melatih frasa. Pemisahan berjalan di luar callback audio.",
     "deformer.practice.separate": "Pisahkan audio terpilih",
     "deformer.practice.clear": "Hapus stem",

@@ -1268,6 +1268,14 @@ web-test-ui14f74-mobile-deformer-retry-review: $(UI14F74_REVIEW_BUILD) test-defo
 	mkdir -p "$(UI14F74_DEFORMER_RETRY_REVIEW_OUTPUT_DIR)"
 	$(PYTHON) scripts/web.py test-deformer-practice-retry-review --capture-test-review --review-output "$(UI14F74_DEFORMER_RETRY_REVIEW_OUTPUT_DIR)/deformer-retry-390x844.png" --review-width 390 --review-height 844 --review-mobile true --review-selector "#deformer-practice-title"
 
+# Review runtime recovery after the optional local DeFormer service starts post-load.
+UI14F75_DEFORMER_RECOVERY_REVIEW_OUTPUT_DIR ?= /tmp/multifx-ui14f75-deformer-startup-recovery-review
+UI14F75_REVIEW_BUILD ?= web-build
+.PHONY: web-test-ui14f75-mobile-deformer-startup-recovery-review
+web-test-ui14f75-mobile-deformer-startup-recovery-review: $(UI14F75_REVIEW_BUILD) test-deformer-practice test-localization web-js-check
+	mkdir -p "$(UI14F75_DEFORMER_RECOVERY_REVIEW_OUTPUT_DIR)"
+	$(PYTHON) scripts/web.py test-deformer-practice-startup-recovery-review --capture-test-review --review-output "$(UI14F75_DEFORMER_RECOVERY_REVIEW_OUTPUT_DIR)/deformer-startup-recovery-390x844.png" --review-width 390 --review-height 844 --review-mobile true --review-selector "#deformer-practice-title" --review-tab-start-selector ".deformer-details > summary" --review-tab-count 1 --review-focus-selector "#deformer-practice-check"
+
 web-smoke-deformer-practice: test-deformer-practice
 	$(PYTHON) scripts/web.py test-deformer-practice
 

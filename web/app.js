@@ -2651,6 +2651,7 @@ const practiceLoopStatus = document.querySelector("#practice-loop-status");
 const deformerPracticeStatus = document.querySelector("#deformer-practice-status");
 const deformerPracticeRunDetails = document.querySelector("#deformer-practice-run-details");
 const deformerPracticeRunMetrics = document.querySelector("#deformer-practice-run-metrics");
+const deformerPracticeCheckButton = document.querySelector("#deformer-practice-check");
 const deformerPracticeSeparateButton = document.querySelector("#deformer-practice-separate");
 const deformerPracticeClearButton = document.querySelector("#deformer-practice-clear");
 const deformerPracticeStems = document.querySelector("#deformer-practice-stems");
@@ -10121,6 +10122,7 @@ let practiceLoopEnabled = false;
 let deformerServiceInfo = null;
 let deformerSession = null;
 let deformerPracticeBusy = false;
+let deformerPracticeChecking = false;
 let deformerPracticeSelectedStemId = null;
 let deformerTask = Promise.resolve();
 let loadTask = Promise.resolve();
@@ -10257,13 +10259,14 @@ function updateDeformerPracticeControls() {
     selectedFile.size <= deformerServiceInfo.max_input_bytes;
   const audioWithinDurationLimit = !decodedAudio || !deformerServiceInfo ||
     decodedAudio.duration <= deformerServiceInfo.max_duration_seconds;
+  deformerPracticeCheckButton.disabled = deformerPracticeBusy || deformerPracticeChecking;
   deformerPracticeSeparateButton.disabled = !deformerServiceInfo?.available ||
-    deformerPracticeBusy || !selectedFile || !decodedAudio ||
+    deformerPracticeBusy || deformerPracticeChecking || !selectedFile || !decodedAudio ||
     !DEFORMER_SUPPORTED_EXTENSIONS.has(extension) || !fileWithinByteLimit ||
     !audioWithinDurationLimit;
-  deformerPracticeClearButton.disabled = deformerPracticeBusy || !deformerSession;
+  deformerPracticeClearButton.disabled = deformerPracticeBusy || deformerPracticeChecking || !deformerSession;
   deformerPracticeStems.querySelectorAll("button").forEach((button) => {
-    button.disabled = deformerPracticeBusy;
+    button.disabled = deformerPracticeBusy || deformerPracticeChecking;
   });
 }
 
@@ -10334,7 +10337,9 @@ function setDeformerSessionStatus(session) {
 }
 
 async function refreshDeformerPracticeStatus() {
-  hideDeformerRunDetails();
+  if (deformerPracticeChecking || deformerPracticeBusy) return;
+  deformerPracticeChecking = true;
+  updateDeformerPracticeControls();
   setLocalizedStatus(deformerPracticeStatus, appLocaleCatalog, "deformer.practice.checking");
   try {
     const response = await fetch("/api/deformer/status", { cache: "no-store" });
@@ -10342,13 +10347,18 @@ async function refreshDeformerPracticeStatus() {
     if (!response.ok || payload.available !== true) {
       throw new Error(payload.error || "Local DeFormer service is unavailable.");
     }
+    const previousSessionId = deformerSession?.id || null;
+    const previousSelectedStemId = deformerPracticeSelectedStemId;
     deformerServiceInfo = payload;
     deformerSession = payload.session || null;
-    deformerPracticeSelectedStemId = null;
+    deformerPracticeSelectedStemId = previousSessionId === deformerSession?.id &&
+      deformerSession?.stems.some((stem) => stem.id === previousSelectedStemId)
+      ? previousSelectedStemId : null;
     renderDeformerPracticeStems();
     if (deformerSession) {
       setDeformerSessionStatus(deformerSession);
     } else {
+      hideDeformerRunDetails();
       setLocalizedStatus(deformerPracticeStatus, appLocaleCatalog, "deformer.practice.ready", {
         device: payload.device || "unknown",
         hash: payload.checkpoint_sha256?.slice(0, 12) || "unknown",
@@ -10357,17 +10367,16 @@ async function refreshDeformerPracticeStatus() {
     }
   } catch {
     deformerServiceInfo = null;
-    deformerSession = null;
-    deformerPracticeSelectedStemId = null;
-    renderDeformerPracticeStems();
     setLocalizedStatus(deformerPracticeStatus, appLocaleCatalog, "deformer.practice.unavailable");
+  } finally {
+    deformerPracticeChecking = false;
+    updateDeformerPracticeControls();
   }
-  updateDeformerPracticeControls();
 }
 
 async function separateSelectedDeformerAudio() {
   const file = fileInput.files?.[0] || null;
-  if (!file || !deformerServiceInfo?.available || deformerPracticeBusy) return;
+  if (!file || !deformerServiceInfo?.available || deformerPracticeBusy || deformerPracticeChecking) return;
   deformerPracticeBusy = true;
   hideDeformerRunDetails();
   updateDeformerPracticeControls();
@@ -10404,7 +10413,7 @@ async function separateSelectedDeformerAudio() {
 
 async function loadDeformerPracticeStem(stem) {
   const session = deformerSession;
-  if (!session || deformerPracticeBusy || !STEM_IDS.includes(stem.id)) return;
+  if (!session || deformerPracticeBusy || deformerPracticeChecking || !STEM_IDS.includes(stem.id)) return;
   const expectedURL = `/api/deformer/sessions/${session.id}/stems/${stem.id}.wav`;
   if (stem.url !== expectedURL || stem.filename !== `${stem.id}.wav`) {
     setLocalizedStatus(deformerPracticeStatus, appLocaleCatalog, "deformer.practice.failed", {
@@ -10443,7 +10452,7 @@ async function loadDeformerPracticeStem(stem) {
 
 async function clearDeformerPracticeSession() {
   const session = deformerSession;
-  if (!session || deformerPracticeBusy) return;
+  if (!session || deformerPracticeBusy || deformerPracticeChecking) return;
   deformerPracticeBusy = true;
   updateDeformerPracticeControls();
   try {
@@ -10765,7 +10774,7 @@ async function runDeformerPracticeBrowserSelfTest({ clearAndRepeat = false, fail
   }
 }
 
-async function runDeformerUnavailableBrowserSelfTest() {
+async function runDeformerUnavailableBrowserSelfTest({ recoverAfterCheck = false } = {}) {
   testResult.hidden = false;
   testResult.dataset.status = "running";
   testResult.textContent = "Checking local playback while optional stem isolation is unavailable…";
@@ -10823,12 +10832,17 @@ async function runDeformerUnavailableBrowserSelfTest() {
 
     const help = document.querySelector('[data-locale-key="deformer.practice.help"]');
     const license = document.querySelector('[data-locale-key="deformer.practice.license"]');
+    const check = document.querySelector("#deformer-practice-check");
     assert(fileInput.files?.[0]?.name === "local-practice-song.wav" && decodedAudio?.duration === 1,
       "The selected local source did not load while DeFormer was unavailable.");
     assert(deformerServiceInfo === null && deformerSession === null &&
       deformerPracticeSeparateButton.disabled && deformerPracticeClearButton.disabled &&
       deformerPracticeStems.childElementCount === 0,
     "Unavailable DeFormer controls must stay disabled and must not show stale stems.");
+    if (recoverAfterCheck) {
+      assert(check && !check.disabled && check.textContent.trim().length > 0,
+        "The unavailable DeFormer panel must expose an enabled in-page connection recheck.");
+    }
     assert(deformerPracticeStatus.getAttribute("role") === "status" &&
       deformerPracticeStatus.getAttribute("aria-live") === "polite" &&
       deformerPracticeStatus.textContent.toLowerCase().includes("installed checkout and checkpoint"),
@@ -10866,17 +10880,58 @@ async function runDeformerUnavailableBrowserSelfTest() {
       practiceLoopEnabled && audioStatus.textContent.trim() === "Playing processed chain" &&
       findLastNonSilentInputMeter()?.output.peak > 0,
     "Ordinary A–B playback did not resume through the same Worklet while DeFormer was unavailable.");
+    let serviceRecovered = false;
+    let continuityBlocksChecked = 0;
+    let silentOrInvalidContinuityBlocks = 0;
+    if (recoverAfterCheck) {
+      assert(stats && statsFloats,
+        "The existing Worklet meter ring must be active before checking DeFormer service recovery.");
+      const sourceBeforeCheck = activeSource;
+      const meterSequenceBeforeCheck = Atomics.load(stats, 0);
+      let sourceEndedDuringCheck = false;
+      sourceBeforeCheck.addEventListener("ended", () => { sourceEndedDuringCheck = true; });
+      check.click();
+      await waitFor(() => deformerPracticeStatus.dataset.localeMessageKey === "deformer.practice.ready" &&
+        deformerServiceInfo?.available === true && !check.disabled &&
+        Atomics.load(stats, 0) - meterSequenceBeforeCheck >= 16,
+      "The manual connection check did not recover while the audio meter continued advancing.");
+      assert(activeSource === sourceBeforeCheck && workletNode === worklet && activeSource?.loop &&
+        activeSource.loopStart === practiceLoopStartSeconds &&
+        activeSource.loopEnd === practiceLoopEndSeconds && practiceLoopEnabled &&
+        fileInput.files?.[0]?.name === "local-practice-song.wav" && decodedAudio?.duration === 1 &&
+        !sourceEndedDuringCheck,
+      "Rechecking the local DeFormer service must preserve selected audio and active A–B playback.");
+      const meterSequenceAfterCheck = Atomics.load(stats, 0);
+      for (let sequence = meterSequenceBeforeCheck; sequence < meterSequenceAfterCheck; sequence += 1) {
+        const meter = readMetersAtSequence(sequence);
+        continuityBlocksChecked += 1;
+        if (!meter || meter.frames <= 0 || meter.input.peak <= 0 || meter.output.peak <= 0 ||
+            meter.input.invalidSamples !== 0 || meter.output.invalidSamples !== 0) {
+          silentOrInvalidContinuityBlocks += 1;
+        }
+      }
+      assert(continuityBlocksChecked >= 16 && silentOrInvalidContinuityBlocks === 0,
+        "Local service recheck must leave each observed processed-audio block finite and non-silent.");
+      assert(!deformerPracticeSeparateButton.disabled && deformerPracticeClearButton.disabled &&
+        deformerPracticeStems.childElementCount === 0,
+      "The recovered runtime must enable separation without inventing a session or stale stems.");
+      serviceRecovered = true;
+    }
     assert(activeSource !== null && activeSource.loopStart === practiceLoopStartSeconds &&
-      activeSource.loopEnd === practiceLoopEndSeconds && deformerPracticeSeparateButton.disabled &&
+      activeSource.loopEnd === practiceLoopEndSeconds &&
+      deformerPracticeSeparateButton.disabled === !recoverAfterCheck &&
       deformerPracticeStems.childElementCount === 0 &&
-      deformerPracticeStatus.dataset.localeMessageKey === "deformer.practice.unavailable",
+      deformerPracticeStatus.dataset.localeMessageKey === (recoverAfterCheck
+        ? "deformer.practice.ready" : "deformer.practice.unavailable"),
     "The active A–B loop or unavailable status changed unexpectedly.");
 
     testResult.dataset.status = "passed";
     testResult.textContent = JSON.stringify({
       result: "passed",
       browser: navigator.userAgent,
-      deformer: "local service absent; no model, dependency, or audio upload",
+      deformer: recoverAfterCheck
+        ? "local status stub unavailable then ready; no model, dependency, or audio upload"
+        : "local service absent; no model, dependency, or audio upload",
       selectedSource: fileInput.files[0].name,
       separateDisabled: deformerPracticeSeparateButton.disabled,
       clearDisabled: deformerPracticeClearButton.disabled,
@@ -10884,8 +10939,11 @@ async function runDeformerUnavailableBrowserSelfTest() {
       regularPlayback: audioStatus.textContent.trim(),
       loopEnabled: practiceLoopEnabled,
       sameWorklet: workletNode === worklet,
+      serviceRecovered,
+      continuityBlocksChecked,
+      silentOrInvalidContinuityBlocks,
     });
-    document.title = "PASS · DeFormer unavailable";
+    document.title = recoverAfterCheck ? "PASS · DeFormer recovery" : "PASS · DeFormer unavailable";
   } catch (error) {
     testResult.dataset.status = "failed";
     testResult.textContent = error instanceof Error ? error.stack || error.message : String(error);
@@ -23921,6 +23979,11 @@ fileInput.addEventListener("change", () => {
 
 deformerPracticeSeparateButton.addEventListener("click", () => {
   deformerTask = separateSelectedDeformerAudio();
+  deformerTask.catch(() => {});
+});
+
+deformerPracticeCheckButton.addEventListener("click", () => {
+  deformerTask = refreshDeformerPracticeStatus();
   deformerTask.catch(() => {});
 });
 
@@ -105473,6 +105536,8 @@ if (selftestMode === "practice-position") {
   void runDeformerPracticeBrowserSelfTest({ clearAndRepeat: true });
 } else if (selftestMode === "deformer-practice-unavailable") {
   void runDeformerUnavailableBrowserSelfTest();
+} else if (selftestMode === "deformer-practice-startup-recovery") {
+  void runDeformerUnavailableBrowserSelfTest({ recoverAfterCheck: true });
 } else if (selftestMode === "deformer-practice-retry") {
   void runDeformerPracticeBrowserSelfTest({ failureOnly: true });
 } else if (selftestMode === "fractal-chorus-controls") {

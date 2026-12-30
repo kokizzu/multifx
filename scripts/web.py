@@ -4777,11 +4777,38 @@ def deformer_practice_browser_test(
         sessions_root = Path(temp_name) / "sessions"
         sessions_root.mkdir(mode=0o700)
         runner = BrowserFailOnceRunner() if selftest_mode == "deformer-practice-retry" else BrowserFakeRunner()
-        handler = (
-            LocalWebHandler
-            if selftest_mode == "deformer-practice-unavailable"
-            else make_handler(LocalWebHandler, runner, sessions_root)
-        )
+        if selftest_mode == "deformer-practice-unavailable":
+            handler = LocalWebHandler
+        elif selftest_mode == "deformer-practice-startup-recovery":
+            base_handler = make_handler(LocalWebHandler, runner, sessions_root)
+
+            class BrowserStartupRecoveryHandler(base_handler):
+                request_paths: list[str] = []
+                status_checks = 0
+
+                def do_GET(self) -> None:
+                    path = urlsplit(self.path).path
+                    if path.startswith("/api/deformer/"):
+                        self.request_paths.append(path)
+                    if path == "/api/deformer/status":
+                        type(self).status_checks += 1
+                        if type(self).status_checks == 1:
+                            body = json.dumps({
+                                "available": False,
+                                "error": "Controlled startup state: local service not started yet.",
+                            }).encode("utf-8")
+                            self.send_response(503)
+                            self.send_header("Content-Type", "application/json")
+                            self.send_header("Cache-Control", "no-store")
+                            self.send_header("Content-Length", str(len(body)))
+                            self.end_headers()
+                            self.wfile.write(body)
+                            return
+                    super().do_GET()
+
+            handler = BrowserStartupRecoveryHandler
+        else:
+            handler = make_handler(LocalWebHandler, runner, sessions_root)
         if selftest_mode == "deformer-practice-retry":
             base_handler = handler
 
@@ -4844,6 +4871,36 @@ def deformer_practice_browser_test(
                         "const statusBox=status.getBoundingClientRect();"
                         "return document.activeElement===summary&&statusBox.top>=0&&"
                         "statusBox.bottom<=innerHeight&&document.documentElement.scrollWidth<=innerWidth+1})()"
+                    )
+                elif selftest_mode == "deformer-practice-startup-recovery":
+                    review_prepare_expression += (
+                        "const summary=details.querySelector('summary');"
+                        "const status=document.querySelector('#deformer-practice-status');"
+                        "const check=document.querySelector('#deformer-practice-check');"
+                        "const separate=document.querySelector('#deformer-practice-separate');"
+                        "const clear=document.querySelector('#deformer-practice-clear');"
+                        "const input=document.querySelector('#audio-file');"
+                        "const loop=document.querySelector('#practice-loop-toggle');"
+                        "const audio=document.querySelector('#audio-status');"
+                        "if(!summary||!status||!check||!separate||!clear||!input||!loop||!audio||"
+                        "status.dataset.localeMessageKey!=='deformer.practice.ready'||"
+                        "status.getAttribute('role')!=='status'||status.getAttribute('aria-live')!=='polite'||"
+                        "!check.isConnected||check.disabled||separate.disabled||!clear.disabled||"
+                        "input.files?.[0]?.name!=='local-practice-song.wav'||"
+                        "loop.getAttribute('aria-pressed')!=='true'||"
+                        "audio.textContent.trim()!=='Playing processed chain'||"
+                        "document.querySelector('#deformer-practice-stems')?.childElementCount!==0)return false;"
+                        "details.open=true;panel.scrollIntoView({block:'start'});"
+                        "window.scrollBy(0,-Math.ceil((nav?.getBoundingClientRect().height||0)+8));"
+                        "result.hidden=true;check.focus();"
+                        "const statusBox=status.getBoundingClientRect();"
+                        "const checkBox=check.getBoundingClientRect();"
+                        "const separateBox=separate.getBoundingClientRect();"
+                        "const clearBox=clear.getBoundingClientRect();"
+                        "return document.activeElement===check&&statusBox.top>=0&&"
+                        "statusBox.bottom<=innerHeight&&checkBox.height>=44&&separateBox.height>=44&&"
+                        "clearBox.height>=44&&checkBox.top>=((nav?.getBoundingClientRect().bottom||0)+2)&&"
+                        "checkBox.bottom<=innerHeight&&document.documentElement.scrollWidth<=innerWidth+1})()"
                     )
                 elif selftest_mode == "deformer-practice-retry":
                     review_prepare_expression += (
@@ -5001,6 +5058,17 @@ def deformer_practice_browser_test(
                 print(
                     "Unavailable DeFormer flow passed: selected audio stayed local, separation remained disabled, "
                     "and ordinary Play/A–B playback continued without an upload."
+                )
+            elif selftest_mode == "deformer-practice-startup-recovery":
+                api_paths = [path for path in handler.request_paths if path.startswith("/api/deformer/")]
+                if api_paths != ["/api/deformer/status", "/api/deformer/status"] or handler.status_checks != 2:
+                    raise SystemExit(
+                        "DeFormer startup recovery made unexpected local-service requests: " +
+                        json.dumps({"api_paths": api_paths, "status_checks": handler.status_checks})
+                    )
+                print(
+                    "DeFormer startup recovery passed: the first local status check was unavailable; a user-triggered "
+                    "second status check became ready while selected local audio and A–B playback stayed active."
                 )
             elif selftest_mode == "deformer-practice-retry":
                 api_paths = [path for path in handler.request_paths if path.startswith("/api/deformer/")]
@@ -7077,6 +7145,7 @@ def main() -> None:
         "serve-deformer", "test-deformer-practice", "test-deformer-practice-review",
         "test-deformer-practice-clear", "test-deformer-practice-clear-review",
         "test-deformer-practice-unavailable-review", "test-deformer-practice-retry-review",
+        "test-deformer-practice-startup-recovery-review",
         "test-guitar-graphic-eq",
         "test-jam-fretboard",
         "test-nam-inspector",
@@ -7312,6 +7381,7 @@ def main() -> None:
         "test-deformer-practice", "test-deformer-practice-review",
         "test-deformer-practice-clear", "test-deformer-practice-clear-review",
         "test-deformer-practice-unavailable-review", "test-deformer-practice-retry-review",
+        "test-deformer-practice-startup-recovery-review",
     ):
         deformer_practice_browser_test(
             review_output=(
@@ -7331,6 +7401,8 @@ def main() -> None:
                 if action == "test-deformer-practice-unavailable-review"
                 else "deformer-practice-retry"
                 if action == "test-deformer-practice-retry-review"
+                else "deformer-practice-startup-recovery"
+                if action == "test-deformer-practice-startup-recovery-review"
                 else "deformer-practice-clear"
                 if action in ("test-deformer-practice-clear", "test-deformer-practice-clear-review")
                 else "deformer-practice"
