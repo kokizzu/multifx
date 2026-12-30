@@ -4615,6 +4615,49 @@ def switch_browser_test(mode: str, review_output: Path | None = None,
         review_key = "Enter"
         review_key_count = 1
 
+    if (review_output is not None and mode == "rig-monosynth" and
+            os.environ.get("RIG_MONOSYNTH_ARP_PAGE_KEYBOARD_REVIEW") == "1"):
+        review_prepare_expression = (
+            "(async()=>{const result=document.querySelector('#browser-test-result');"
+            "const track=document.querySelector('#mono-editor .editor-pages button[aria-controls=\"mono-track\"]');"
+            "const arp=document.querySelector('#mono-editor .editor-pages button[aria-controls=\"mono-arp\"]');"
+            "const enabled=document.querySelector('#mono-guitar-synth-arp-enabled');"
+            "const play=document.querySelector('#play-button');const status=document.querySelector('#audio-status');"
+            "if(result?.dataset.status!=='passed'||!track||!arp||!enabled||!play||play.disabled||!status)return false;"
+            "if(enabled.checked)enabled.click();if(enabled.checked)return false;"
+            "result.hidden=true;track.click();if(track.getAttribute('aria-pressed')!=='true')return false;"
+            "const deadline=performance.now()+2000;play.click();"
+            "while(performance.now()<deadline){if(status.textContent.trim()==='Playing processed chain')return true;"
+            "await new Promise(resolve=>setTimeout(resolve,10))}return false})()"
+        )
+        review_after_capture_expression = (
+            "(async()=>{const track=document.querySelector('#mono-editor .editor-pages button[aria-controls=\"mono-track\"]');"
+            "const arp=document.querySelector('#mono-editor .editor-pages button[aria-controls=\"mono-arp\"]');"
+            "const trackPage=document.querySelector('#mono-track');const arpPage=document.querySelector('#mono-arp');"
+            "const enabled=document.querySelector('#mono-guitar-synth-arp-enabled');"
+            "const status=document.querySelector('#audio-status');const nav=document.querySelector('.workspace-nav');"
+            "if(!track||!arp||!trackPage||!arpPage||!enabled||!status||!nav)return false;"
+            "await new Promise(resolve=>setTimeout(resolve,75));const tabBox=arp.getBoundingClientRect();"
+            "const controlBox=enabled.parentElement.getBoundingClientRect();const navigationBottom=nav.getBoundingClientRect().bottom;"
+            "const state={status:status.textContent.trim(),selected:arp.getAttribute('aria-pressed'),"
+            "trackSelected:track.getAttribute('aria-pressed'),trackHidden:trackPage.hidden,arpHidden:arpPage.hidden,"
+            "arpEnabled:enabled.checked,active:document.activeElement?.id,focusVisible:arp.matches(':focus-visible'),"
+            "tabHeight:tabBox.height,tabTop:tabBox.top,controlTop:controlBox.top,controlBottom:controlBox.bottom,"
+            "controlHeight:controlBox.height,navigationBottom,viewportWidth:innerWidth,"
+            "documentWidth:document.documentElement.scrollWidth};"
+            "const passed=state.status==='Playing processed chain'&&state.selected==='true'&&"
+            "state.trackSelected==='false'&&state.trackHidden&&!state.arpHidden&&!state.arpEnabled&&"
+            "state.active===arp.id&&state.focusVisible&&state.tabHeight>=44&&state.controlHeight>=44&&"
+            "state.tabTop>=navigationBottom+2&&state.controlTop>=navigationBottom+2&&"
+            "state.controlBottom<=innerHeight&&state.documentWidth<=state.viewportWidth+1;"
+            "return {passed,...state}})()"
+        )
+        review_tab_start_selector = '#mono-editor .editor-pages button[aria-controls="mono-track"]'
+        review_tab_count = 1
+        review_focus_selector = '#mono-editor .editor-pages button[aria-controls="mono-arp"]'
+        review_key = "Enter"
+        review_key_count = 1
+
     LocalWebHandler.request_paths = []
     server = ThreadingHTTPServer(("127.0.0.1", 0), LocalWebHandler)
     server.daemon_threads = True
