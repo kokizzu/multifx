@@ -91,6 +91,7 @@ PYTHON ?= python3
 .PHONY: web-test-ui14f79-monosynth-steps-keyboard-review
 .PHONY: web-test-ui14f80-monosynth-step-controls-review
 .PHONY: plan-ui14f79-monosynth-steps-checkpoint test-ui14f79-monosynth-steps-checkpoint apply-ui14f79-monosynth-steps-checkpoint verify-ui14f79-monosynth-steps-checkpoint
+.PHONY: plan-ui14f80-monosynth-step-controls-checkpoint test-ui14f80-monosynth-step-controls-checkpoint apply-ui14f80-monosynth-step-controls-checkpoint verify-ui14f80-monosynth-step-controls-checkpoint
 
 DATA_DIR ?= auto
 FIXTURE_LINK ?= testdata/reference_audio

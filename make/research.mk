@@ -664,6 +664,19 @@ apply-ui14f79-monosynth-steps-checkpoint:
 verify-ui14f79-monosynth-steps-checkpoint:
 	$(PYTHON) scripts/record_ui14f79_monosynth_steps_keyboard_checkpoint.py verify
 
+.PHONY: plan-ui14f80-monosynth-step-controls-checkpoint test-ui14f80-monosynth-step-controls-checkpoint apply-ui14f80-monosynth-step-controls-checkpoint verify-ui14f80-monosynth-step-controls-checkpoint
+plan-ui14f80-monosynth-step-controls-checkpoint:
+	$(PYTHON) scripts/record_ui14f80_monosynth_step_controls_checkpoint.py plan
+
+test-ui14f80-monosynth-step-controls-checkpoint:
+	$(PYTHON) scripts/record_ui14f80_monosynth_step_controls_checkpoint.py test
+
+apply-ui14f80-monosynth-step-controls-checkpoint:
+	$(PYTHON) scripts/record_ui14f80_monosynth_step_controls_checkpoint.py apply
+
+verify-ui14f80-monosynth-step-controls-checkpoint:
+	$(PYTHON) scripts/record_ui14f80_monosynth_step_controls_checkpoint.py verify
+
 .PHONY: plan-prime-drum-mute-checkpoint apply-prime-drum-mute-checkpoint verify-prime-drum-mute-checkpoint test-prime-drum-mute-checkpoint
 plan-prime-drum-mute-checkpoint:
 	$(PYTHON) scripts/record_prime_drum_mute_checkpoint.py plan
