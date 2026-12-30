@@ -898,6 +898,19 @@ apply-ui14f97-preset-export-compact-checkpoint:
 verify-ui14f97-preset-export-compact-checkpoint:
 	$(PYTHON) scripts/record_ui14f97_preset_export_compact_checkpoint.py verify
 
+.PHONY: plan-ui14f98-preset-import-compact-checkpoint test-ui14f98-preset-import-compact-checkpoint apply-ui14f98-preset-import-compact-checkpoint verify-ui14f98-preset-import-compact-checkpoint
+plan-ui14f98-preset-import-compact-checkpoint:
+	$(PYTHON) scripts/record_ui14f98_preset_import_compact_checkpoint.py plan
+
+test-ui14f98-preset-import-compact-checkpoint:
+	$(PYTHON) scripts/record_ui14f98_preset_import_compact_checkpoint.py test
+
+apply-ui14f98-preset-import-compact-checkpoint:
+	$(PYTHON) scripts/record_ui14f98_preset_import_compact_checkpoint.py apply
+
+verify-ui14f98-preset-import-compact-checkpoint:
+	$(PYTHON) scripts/record_ui14f98_preset_import_compact_checkpoint.py verify
+
 .PHONY: plan-prime-drum-mute-checkpoint apply-prime-drum-mute-checkpoint verify-prime-drum-mute-checkpoint test-prime-drum-mute-checkpoint
 plan-prime-drum-mute-checkpoint:
 	$(PYTHON) scripts/record_prime_drum_mute_checkpoint.py plan
