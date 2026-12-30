@@ -80,6 +80,7 @@ PYTHON ?= python3
 	web-test-ui14f72-mobile-deformer-run-details-review plan-ui14f72-mobile-deformer-details-checkpoint test-ui14f72-mobile-deformer-details-checkpoint apply-ui14f72-mobile-deformer-details-checkpoint verify-ui14f72-mobile-deformer-details-checkpoint
 
 .PHONY: web-test-ui14f73-mobile-deformer-unavailable-review plan-ui14f73-deformer-unavailable-checkpoint test-ui14f73-deformer-unavailable-checkpoint apply-ui14f73-deformer-unavailable-checkpoint verify-ui14f73-deformer-unavailable-checkpoint
+.PHONY: web-test-ui14f74-mobile-deformer-retry-review plan-ui14f74-deformer-retry-checkpoint test-ui14f74-deformer-retry-checkpoint apply-ui14f74-deformer-retry-checkpoint verify-ui14f74-deformer-retry-checkpoint
 
 DATA_DIR ?= auto
 FIXTURE_LINK ?= testdata/reference_audio

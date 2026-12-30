@@ -1260,6 +1260,14 @@ web-test-ui14f73-mobile-deformer-unavailable-review: $(UI14F73_REVIEW_BUILD) tes
 	mkdir -p "$(UI14F73_DEFORMER_UNAVAILABLE_REVIEW_OUTPUT_DIR)"
 	$(PYTHON) scripts/web.py test-deformer-practice-unavailable-review --capture-test-review --review-output "$(UI14F73_DEFORMER_UNAVAILABLE_REVIEW_OUTPUT_DIR)/deformer-unavailable-390x844.png" --review-width 390 --review-height 844 --review-mobile true --review-selector "#deformer-practice-title"
 
+# Review phone-visible separation failure feedback and retry without a model.
+UI14F74_DEFORMER_RETRY_REVIEW_OUTPUT_DIR ?= /tmp/multifx-ui14f74-deformer-retry-review
+UI14F74_REVIEW_BUILD ?= web-build
+.PHONY: web-test-ui14f74-mobile-deformer-retry-review
+web-test-ui14f74-mobile-deformer-retry-review: $(UI14F74_REVIEW_BUILD) test-deformer-practice web-js-check
+	mkdir -p "$(UI14F74_DEFORMER_RETRY_REVIEW_OUTPUT_DIR)"
+	$(PYTHON) scripts/web.py test-deformer-practice-retry-review --capture-test-review --review-output "$(UI14F74_DEFORMER_RETRY_REVIEW_OUTPUT_DIR)/deformer-retry-390x844.png" --review-width 390 --review-height 844 --review-mobile true --review-selector "#deformer-practice-title"
+
 web-smoke-deformer-practice: test-deformer-practice
 	$(PYTHON) scripts/web.py test-deformer-practice
 

@@ -586,6 +586,19 @@ apply-ui14f73-deformer-unavailable-checkpoint:
 verify-ui14f73-deformer-unavailable-checkpoint:
 	$(PYTHON) scripts/record_ui14f73_deformer_unavailable_checkpoint.py verify
 
+.PHONY: plan-ui14f74-deformer-retry-checkpoint test-ui14f74-deformer-retry-checkpoint apply-ui14f74-deformer-retry-checkpoint verify-ui14f74-deformer-retry-checkpoint
+plan-ui14f74-deformer-retry-checkpoint:
+	$(PYTHON) scripts/record_ui14f74_deformer_retry_checkpoint.py plan
+
+test-ui14f74-deformer-retry-checkpoint:
+	$(PYTHON) scripts/record_ui14f74_deformer_retry_checkpoint.py test
+
+apply-ui14f74-deformer-retry-checkpoint:
+	$(PYTHON) scripts/record_ui14f74_deformer_retry_checkpoint.py apply
+
+verify-ui14f74-deformer-retry-checkpoint:
+	$(PYTHON) scripts/record_ui14f74_deformer_retry_checkpoint.py verify
+
 .PHONY: plan-prime-drum-mute-checkpoint apply-prime-drum-mute-checkpoint verify-prime-drum-mute-checkpoint test-prime-drum-mute-checkpoint
 plan-prime-drum-mute-checkpoint:
 	$(PYTHON) scripts/record_prime_drum_mute_checkpoint.py plan

@@ -10470,7 +10470,7 @@ async function clearDeformerPracticeSession() {
   }
 }
 
-async function runDeformerPracticeBrowserSelfTest({ clearAndRepeat = false } = {}) {
+async function runDeformerPracticeBrowserSelfTest({ clearAndRepeat = false, failureOnly = false } = {}) {
   testResult.hidden = false;
   testResult.dataset.status = "running";
   testResult.textContent = "Checking local DeFormer separation, isolated-stem playback, and A–B practice…";
@@ -10532,6 +10532,39 @@ async function runDeformerPracticeBrowserSelfTest({ clearAndRepeat = false } = {
       "A supported, decoded local audio file should enable separation.");
     assert(!practiceLoopEnabled && !hasValidPracticeLoop(),
       "A–B markers should be clear before selecting a separated stem.");
+
+    if (failureOnly) {
+      deformerPracticeSeparateButton.click();
+      await deformerTask;
+      assert(deformerPracticeStatus.dataset.localeMessageKey === "deformer.practice.failed" &&
+        deformerPracticeStatus.getAttribute("role") === "status" &&
+        deformerPracticeStatus.getAttribute("aria-live") === "polite" &&
+        deformerPracticeStatus.textContent.includes("Separation failed; see the local server terminal for details."),
+      "A failed separation must expose its message through the polite live status: " + JSON.stringify({
+        messageKey: deformerPracticeStatus.dataset.localeMessageKey,
+        role: deformerPracticeStatus.getAttribute("role"),
+        live: deformerPracticeStatus.getAttribute("aria-live"),
+        text: deformerPracticeStatus.textContent,
+      }));
+      assert(!deformerPracticeSeparateButton.disabled && deformerPracticeClearButton.disabled &&
+        deformerPracticeStems.childElementCount === 0 && fileInput.files?.[0]?.name === "local-practice-song.wav" &&
+        decodedAudio && !activeSource,
+      "A failed separation must preserve the selected source, expose retry, and leave empty session controls.");
+      assert(deformerPracticeSeparateButton.getBoundingClientRect().height >= 44 &&
+        document.documentElement.scrollWidth <= window.innerWidth + 1,
+      "The enabled retry control must remain touch-sized without page overflow.");
+      testResult.dataset.status = "passed";
+      testResult.textContent = JSON.stringify({
+        result: "passed",
+        separation: "first attempt failed in a local loopback stub; retry remains available",
+        messageKey: deformerPracticeStatus.dataset.localeMessageKey,
+        retryEnabled: !deformerPracticeSeparateButton.disabled,
+        sourceRetained: fileInput.files[0].name,
+        stemCount: deformerPracticeStems.childElementCount,
+      });
+      document.title = "PASS · DeFormer retry feedback";
+      return;
+    }
 
     deformerPracticeSeparateButton.click();
     await deformerTask;
@@ -105440,6 +105473,8 @@ if (selftestMode === "practice-position") {
   void runDeformerPracticeBrowserSelfTest({ clearAndRepeat: true });
 } else if (selftestMode === "deformer-practice-unavailable") {
   void runDeformerUnavailableBrowserSelfTest();
+} else if (selftestMode === "deformer-practice-retry") {
+  void runDeformerPracticeBrowserSelfTest({ failureOnly: true });
 } else if (selftestMode === "fractal-chorus-controls") {
   void runFractalChorusControlsBrowserSelfTest();
 } else if (selftestMode === "diagnostics-preset") {

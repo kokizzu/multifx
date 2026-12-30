@@ -1097,6 +1097,7 @@ def run_chrome_page(chrome: str, profile: Path, url: str,
                     review_mobile: bool = False,
                     review_selector: str = "",
                     review_prepare_expression: str = "",
+                    review_after_capture_expression: str = "",
                     review_tab_start_selector: str = "",
                     review_tab_count: int = 0,
                     review_focus_selector: str = "",
@@ -2011,6 +2012,26 @@ def run_chrome_page(chrome: str, profile: Path, url: str,
                 print(f"UI review screenshot captured: {review_output} "
                       f"({review_width}x{review_height}, {screenshot_bytes} bytes)",
                       flush=True)
+                if review_after_capture_expression:
+                    completed = cdp_call(sock, stream, command_id, "Runtime.evaluate", {
+                        "expression": review_after_capture_expression,
+                        "returnByValue": True,
+                        "awaitPromise": True,
+                        "userGesture": True,
+                    })
+                    command_id += 1
+                    remote = completed.get("result", {}).get("result", {})
+                    if (completed.get("result", {}).get("exceptionDetails") or
+                            not remote.get("value")):
+                        raise RuntimeError(
+                            "UI review follow-up did not reach its expected state: " +
+                            json.dumps({
+                                "value": remote.get("value"),
+                                "exception": completed.get("result", {}).get("exceptionDetails"),
+                            })
+                        )
+                    print("UI review post-capture interaction passed: " +
+                          json.dumps(remote.get("value"), sort_keys=True), flush=True)
             close_review_browser(sock, process, command_id + 1)
             sock.close()
             if not result:
@@ -4741,15 +4762,43 @@ def deformer_practice_browser_test(
                 "stems": stems,
             }
 
+    class BrowserFailOnceRunner(BrowserFakeRunner):
+        def __init__(self) -> None:
+            self.separation_attempts = 0
+
+        def separate_file(self, input_path: Path, output_root: Path) -> dict[str, object]:
+            self.separation_attempts += 1
+            if self.separation_attempts == 1:
+                raise RuntimeError("Controlled temporary separation failure. Retry is available.")
+            return super().separate_file(input_path, output_root)
+
     LocalWebHandler.request_paths = []
     with tempfile.TemporaryDirectory(prefix="multifx-deformer-browser-test-") as temp_name:
         sessions_root = Path(temp_name) / "sessions"
         sessions_root.mkdir(mode=0o700)
+        runner = BrowserFailOnceRunner() if selftest_mode == "deformer-practice-retry" else BrowserFakeRunner()
         handler = (
             LocalWebHandler
             if selftest_mode == "deformer-practice-unavailable"
-            else make_handler(LocalWebHandler, BrowserFakeRunner(), sessions_root)
+            else make_handler(LocalWebHandler, runner, sessions_root)
         )
+        if selftest_mode == "deformer-practice-retry":
+            base_handler = handler
+
+            class BrowserRequestRecordingHandler(base_handler):
+                request_paths: list[str] = []
+
+                def do_GET(self) -> None:
+                    path = urlsplit(self.path).path
+                    if path.startswith("/api/deformer/"):
+                        self.request_paths.append(path)
+                    super().do_GET()
+
+                def do_POST(self) -> None:
+                    self.request_paths.append(urlsplit(self.path).path)
+                    super().do_POST()
+
+            handler = BrowserRequestRecordingHandler
         server = ThreadingHTTPServer(("127.0.0.1", 0), handler)
         server.daemon_threads = True
         server_thread = threading.Thread(target=server.serve_forever, daemon=True)
@@ -4762,6 +4811,7 @@ def deformer_practice_browser_test(
                 f"?selftest={selftest_mode}"
             )
             review_prepare_expression = ""
+            review_after_capture_expression = ""
             if review_output is not None:
                 review_prepare_expression = (
                     "(()=>{const details=document.querySelector('.deformer-details');"
@@ -4794,6 +4844,48 @@ def deformer_practice_browser_test(
                         "const statusBox=status.getBoundingClientRect();"
                         "return document.activeElement===summary&&statusBox.top>=0&&"
                         "statusBox.bottom<=innerHeight&&document.documentElement.scrollWidth<=innerWidth+1})()"
+                    )
+                elif selftest_mode == "deformer-practice-retry":
+                    review_prepare_expression += (
+                        "const summary=details.querySelector('summary');"
+                        "const status=document.querySelector('#deformer-practice-status');"
+                        "const separate=document.querySelector('#deformer-practice-separate');"
+                        "const clear=document.querySelector('#deformer-practice-clear');"
+                        "const input=document.querySelector('#audio-file');"
+                        "const grid=document.querySelector('#deformer-practice-stems');"
+                        "if(!summary||!status||!separate||!clear||!input||!grid||"
+                        "status.dataset.localeMessageKey!=='deformer.practice.failed'||"
+                        "status.getAttribute('role')!=='status'||status.getAttribute('aria-live')!=='polite'||"
+                        "!status.textContent.includes('Separation failed; see the local server terminal for details.')||"
+                        "separate.disabled||!clear.disabled||grid.childElementCount!==0||"
+                        "input.files?.[0]?.name!=='local-practice-song.wav')return false;"
+                        "details.open=true;panel.scrollIntoView({block:'start'});"
+                        "window.scrollBy(0,-Math.ceil((nav?.getBoundingClientRect().height||0)+8));"
+                        "result.hidden=true;separate.focus();"
+                        "const statusBox=status.getBoundingClientRect();"
+                        "const separateBox=separate.getBoundingClientRect();"
+                        "return document.activeElement===separate&&statusBox.top>=0&&"
+                        "statusBox.bottom<=innerHeight&&separateBox.height>=44&&"
+                        "separateBox.top>=((nav?.getBoundingClientRect().bottom||0)+2)&&"
+                        "separateBox.bottom<=innerHeight&&document.documentElement.scrollWidth<=innerWidth+1})()"
+                    )
+                    review_after_capture_expression = (
+                        "(async()=>{const status=document.querySelector('#deformer-practice-status');"
+                        "const separate=document.querySelector('#deformer-practice-separate');"
+                        "const clear=document.querySelector('#deformer-practice-clear');"
+                        "const grid=document.querySelector('#deformer-practice-stems');"
+                        "const waitFor=async predicate=>{const deadline=performance.now()+5000;"
+                        "while(performance.now()<deadline){if(predicate())return true;"
+                        "await new Promise(resolve=>setTimeout(resolve,10))}return false};"
+                        "if(!status||!separate||!clear||!grid||separate.disabled||"
+                        "status.dataset.localeMessageKey!=='deformer.practice.failed')return false;"
+                        "separate.click();"
+                        "const completed=await waitFor(()=>status.dataset.localeMessageKey==="
+                        "'deformer.practice.doneSummary'&&grid.querySelectorAll('button[data-stem-id]').length===12&&"
+                        "!clear.disabled&&!separate.disabled);"
+                        "return completed?{passed:true,retryStatus:status.dataset.localeMessageKey,"
+                        "stemCount:grid.querySelectorAll('button[data-stem-id]').length,"
+                        "clearEnabled:!clear.disabled}:false})()"
                     )
                 elif selftest_mode == "deformer-practice-clear":
                     review_prepare_expression += (
@@ -4887,6 +4979,7 @@ def deformer_practice_browser_test(
                 review_mobile=review_mobile,
                 review_selector=review_selector,
                 review_prepare_expression=review_prepare_expression,
+                review_after_capture_expression=review_after_capture_expression,
                 review_tab_start_selector=review_tab_start_selector,
                 review_tab_count=review_tab_count,
                 review_focus_selector=review_focus_selector,
@@ -4908,6 +5001,21 @@ def deformer_practice_browser_test(
                 print(
                     "Unavailable DeFormer flow passed: selected audio stayed local, separation remained disabled, "
                     "and ordinary Play/A–B playback continued without an upload."
+                )
+            elif selftest_mode == "deformer-practice-retry":
+                api_paths = [path for path in handler.request_paths if path.startswith("/api/deformer/")]
+                if api_paths != [
+                    "/api/deformer/status",
+                    "/api/deformer/separate",
+                    "/api/deformer/separate",
+                ] or runner.separation_attempts != 2:
+                    raise SystemExit(
+                        "DeFormer retry flow made unexpected requests or attempts: " +
+                        json.dumps({"api_paths": api_paths, "attempts": runner.separation_attempts})
+                    )
+                print(
+                    "DeFormer retry flow passed: the first local separation failed with accessible retry feedback; "
+                    "the second request succeeded with 12 stems. No model or dependency was downloaded."
                 )
             else:
                 print("The stub-backed local upload isolated and played an aligned stem through the existing chain.")
@@ -6968,7 +7076,7 @@ def main() -> None:
         "test-rig-swell", "test-rig-rotary", "test-rig-ring", "test-rig-slicer", "test-rig-step-filter", "test-rig-notch", "test-rig-spectral", "test-rig-chamber", "test-rig-dattorro", "test-rig-formant", "test-rig-resonator", "test-rig-crusher", "test-rig-mbc", "test-rig-reverse", "test-rig-ducking", "test-rig-modulated", "test-rig-memory", "test-rig-small-hall", "test-rig-large-hall", "test-rig-studio-delay", "test-rig-texture", "test-rig-inline", "test-rig-catalog", "test-rig-handoff", "test-rig-load", "test-rig-tuner", "test-rig-boost", "test-rig-treble", "test-rig-mice", "test-rig-overdrive", "test-rig-mid-overdrive", "test-rig-high-gain", "test-rig-round-fuzz", "test-rig-soft-drive", "test-rig-tremolo", "test-rig-chorus", "test-rig-flanger", "test-rig-phaser", "test-rig-vibrato", "test-rig-peq", "test-rig-digital-delay", "test-rig-poly-pitch", "test-rig-guitar-eq", "test-rig-bass-eq", "test-rig-shelf-tilt", "test-rig-room", "test-rig-hall-reverb", "test-rig-plate", "test-rig-spring", "test-rig-filtered", "test-rig-sweep", "test-rig-dimension", "test-rig-triple", "test-rig-fourband", "test-rig-diatonic", "test-rig-arp", "test-rig-monosynth", "test-rig-note", "test-rig-grain", "test-rig-pitch-feedback", "test-rig-sustain", "test-rig-shimmer", "test-rig-convolution", "test-rig-five-eq", "test-rig-phrase", "test-rig-enhancer", "test-rig-resonant-delay", "test-rig-harmonic", "test-rig-autoswell", "test-rig-shuffle", "test-rig-tentap", "test-rig-autopan", "test-rig-megatap", "test-rig-deesser", "test-rig-dual", "test-rig-vibe", "test-rig-multidelay", "test-rig-porta", "test-rig-pseq", "test-rig-rhythm", "test-rig-plex", "test-rig-celestial", "test-rig-tri", "test-rig-cloud", "test-rig-merc", "test-rig-tzf", "test-rig-octo", "test-rig-am", "test-rig-tape", "test-rig-ofuzz", "test-rig-xvr", "test-rig-ash", "test-rig-pan", "test-rig-hold", "test-rig-sfd", "test-rig-vp", "test-rig-outgain", "test-rig-peak", "test-rig-sf", "test-rig-strem", "test-rig-dlp", "test-rig-cpd", "test-rig-cir", "test-rig-odiv", "test-rig-dtake", "test-rig-eqfive", "test-rig-optrem", "test-rig-btrem", "test-rig-vibra", "test-rig-uvibe", "test-rig-osc4", "test-rig-pdet", "test-rig-heel", "test-rig-mutant", "test-rig-fchr", "test-rig-xeq", "test-rig-speq", "test-rig-fdh", "test-rig-c3d", "test-rig-fsd", "test-rig-prm", "test-rig-frs", "test-rig-ess", "test-rig-euc", "test-rig-drm", "test-rig-flr", "test-rig-tsf", "test-rig-tlp", "test-rig-ldr", "test-rig-rat", "test-rig-nlr", "test-rig-hsp", "test-rig-dbl", "test-rig-cex", "test-rig-ccx", "test-rig-tes", "test-rig-acs", "test-rig-pbx", "test-rig-elv", "test-rig-rrv", "test-rig-bpp", "test-rig-csh", "test-rig-pbd", "test-rig-fbk", "test-rig-shv", "test-rig-tsd", "test-rig-tbt", "test-rig-mbd", "test-rig-bas", "test-rig-cuts", "test-rig-wah", "test-rig-replace", "test-rig-order", "test-rig-copy-order", "test-rig-export", "test-rig-recovery", "test-rig-saved", "test-rig-drive-preset", "test-rig-capture-fir", "test-rig-capture", "test-rig-scene-share", "test-rig-scene-drives", "test-rig-move", "test-rig-drag", "test-rig-scene-order", "test-source-level", "test-source-stereo",
         "serve-deformer", "test-deformer-practice", "test-deformer-practice-review",
         "test-deformer-practice-clear", "test-deformer-practice-clear-review",
-        "test-deformer-practice-unavailable-review",
+        "test-deformer-practice-unavailable-review", "test-deformer-practice-retry-review",
         "test-guitar-graphic-eq",
         "test-jam-fretboard",
         "test-nam-inspector",
@@ -7203,7 +7311,7 @@ def main() -> None:
     elif action in (
         "test-deformer-practice", "test-deformer-practice-review",
         "test-deformer-practice-clear", "test-deformer-practice-clear-review",
-        "test-deformer-practice-unavailable-review",
+        "test-deformer-practice-unavailable-review", "test-deformer-practice-retry-review",
     ):
         deformer_practice_browser_test(
             review_output=(
@@ -7221,6 +7329,8 @@ def main() -> None:
             selftest_mode=(
                 "deformer-practice-unavailable"
                 if action == "test-deformer-practice-unavailable-review"
+                else "deformer-practice-retry"
+                if action == "test-deformer-practice-retry-review"
                 else "deformer-practice-clear"
                 if action in ("test-deformer-practice-clear", "test-deformer-practice-clear-review")
                 else "deformer-practice"
