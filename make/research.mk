@@ -742,6 +742,19 @@ apply-ui14f85-monosynth-step-boundary-checkpoint:
 verify-ui14f85-monosynth-step-boundary-checkpoint:
 	$(PYTHON) scripts/record_ui14f85_monosynth_step_boundary_checkpoint.py verify
 
+.PHONY: plan-ui14f86-monosynth-arp-timing-checkpoint test-ui14f86-monosynth-arp-timing-checkpoint apply-ui14f86-monosynth-arp-timing-checkpoint verify-ui14f86-monosynth-arp-timing-checkpoint
+plan-ui14f86-monosynth-arp-timing-checkpoint:
+	$(PYTHON) scripts/record_ui14f86_monosynth_arp_timing_checkpoint.py plan
+
+test-ui14f86-monosynth-arp-timing-checkpoint:
+	$(PYTHON) scripts/record_ui14f86_monosynth_arp_timing_checkpoint.py test
+
+apply-ui14f86-monosynth-arp-timing-checkpoint:
+	$(PYTHON) scripts/record_ui14f86_monosynth_arp_timing_checkpoint.py apply
+
+verify-ui14f86-monosynth-arp-timing-checkpoint:
+	$(PYTHON) scripts/record_ui14f86_monosynth_arp_timing_checkpoint.py verify
+
 .PHONY: plan-prime-drum-mute-checkpoint apply-prime-drum-mute-checkpoint verify-prime-drum-mute-checkpoint test-prime-drum-mute-checkpoint
 plan-prime-drum-mute-checkpoint:
 	$(PYTHON) scripts/record_prime_drum_mute_checkpoint.py plan
