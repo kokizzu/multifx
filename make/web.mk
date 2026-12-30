@@ -1011,6 +1011,13 @@ web-test-ui14f66-tablet-add-replace-review: web-js-check
 	mkdir -p "$(UI14F66_TABLET_ADD_REPLACE_REVIEW_OUTPUT_DIR)"
 	RIG_CHANGE_KEYBOARD_REVIEW=1 $(PYTHON) scripts/web.py --capture-test-review --review-output "$(UI14F66_TABLET_ADD_REPLACE_REVIEW_OUTPUT_DIR)/categorized-add-replace-800x900.png" --review-width 800 --review-height 900 --review-mobile false --review-selector ".rig-change-tool" test-rig-replace
 
+# Review tablet categorized Add/Keep and its focused active-chain result.
+UI14F67_TABLET_ADD_KEEP_REVIEW_OUTPUT_DIR ?= /tmp/multifx-ui14f67-tablet-add-keep-review
+.PHONY: web-test-ui14f67-tablet-add-keep-review
+web-test-ui14f67-tablet-add-keep-review: web-js-check
+	mkdir -p "$(UI14F67_TABLET_ADD_KEEP_REVIEW_OUTPUT_DIR)"
+	RIG_CHANGE_TABLET_ADD_KEEP_REVIEW=1 $(PYTHON) scripts/web.py --capture-test-review --review-output "$(UI14F67_TABLET_ADD_KEEP_REVIEW_OUTPUT_DIR)/categorized-add-keep-800x900.png" --review-width 800 --review-height 900 --review-mobile false --review-selector "#vibrato-editor" test-rig-replace
+
 # Review the phone-width keyboard path for assigning, saving and resetting scenes.
 SCENE_ASSIGNMENT_KEYBOARD_REVIEW_OUTPUT_DIR ?= /tmp/multifx-scene-assignment-keyboard-mobile-review
 .PHONY: web-test-scene-assignment-keyboard-mobile-review

@@ -91356,6 +91356,25 @@ async function runRigAddKeepKeyboardReview() {
       addedBlock && document.activeElement === addedBlock && addedBlock.matches(":focus-visible") &&
       activeSource === review.source && workletNode === review.node,
     "Keep did not commit the added block, restore its visible focus, and retain playback.");
+
+    if (new URLSearchParams(location.search).has("tabletAddKeepReview")) {
+      const editNext = document.getElementById("rig-next-editor");
+      assert(editNext?.checkVisibility() && editNext.dataset.target === "19" &&
+        editNext.textContent.includes("Vibrato"),
+      "Keep did not expose the named Edit next handoff for Vibrato.");
+      editNext.focus();
+      assertVisibleFocus(editNext, "Edit next · Vibrato");
+      await press("rig-add-edit-next-enter", editNext, "Enter");
+      const vibratoEditor = document.getElementById("vibrato-editor");
+      const rate = document.getElementById("vibrato-rate-hz");
+      const rateOutput = document.getElementById("vibrato-rate-value");
+      assert(activeRigSelectedEffectIndex === 19 && rigEditorHome?.id === 19 &&
+        vibratoEditor?.parentElement === rigEditor && vibratoEditor.checkVisibility() &&
+        rate?.checkVisibility() && Math.abs(Number(rate.value) - 5) < 1e-6 &&
+        rateOutput?.value === "5.0 Hz" && document.activeElement === rate &&
+        activeSource === review.source && workletNode === review.node,
+      "Edit next did not open Vibrato's default parameter editor on the same live source and Worklet.");
+    }
     const controls = [rigChangeSource, rigChangeSearch, rigChangeTarget, rigChangePreviewButton]
       .map((element) => measureControl(element, element.id));
     const panelBounds = rigChangeTool.getBoundingClientRect();
@@ -91363,7 +91382,7 @@ async function runRigAddKeepKeyboardReview() {
       control.left >= panelBounds.left - 1 && control.right <= panelBounds.right + 1) &&
       rigChangeTool.scrollWidth <= rigChangeTool.clientWidth + 1 &&
       document.documentElement.scrollWidth <= window.innerWidth + 1,
-    "The committed Add controls are cramped, clipped, or overflow at the compact viewport.");
+    "The committed Add controls are cramped, clipped, or overflow at the review viewport.");
 
     const end = Math.max(beforePreview, previewAck.captureSampleCount || 0) + 2048;
     await waitForCapture(review.counts, end);
@@ -91399,6 +91418,7 @@ async function runRigAddKeepKeyboardReview() {
       addedEffect: "Vibrato · Modulation",
       matchingCandidates: candidates.length,
       kept: true,
+      editNextOpened: new URLSearchParams(location.search).has("tabletAddKeepReview"),
       sameSourceAndWorklet: true,
       transitionFrames: previewAck.transitionFrames,
       previewResourceSummary,

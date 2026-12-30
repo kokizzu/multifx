@@ -1398,6 +1398,7 @@ def run_chrome_page(chrome: str, profile: Path, url: str,
                         "rig-add-preview-tab": ("Tab", "Tab", 9),
                         "rig-add-preview-enter": ("Enter", "Enter", 13),
                         "rig-add-keep-enter": ("Enter", "Enter", 13),
+                        "rig-add-edit-next-enter": ("Enter", "Enter", 13),
                         "rig-add-open-enter": ("Enter", "Enter", 13),
                         "rig-add-source-shift-tab": ("Tab", "Tab", 9),
                         "rig-add-source-home": ("Home", "Home", 36),
@@ -4264,6 +4265,28 @@ def switch_browser_test(mode: str, review_output: Path | None = None,
             "document.documentElement.scrollWidth<=window.innerWidth+1})()"
         )
     elif (review_output is not None and mode == "rig-replace" and
+          os.environ.get("RIG_CHANGE_TABLET_ADD_KEEP_REVIEW") == "1"):
+        review_prepare_expression = (
+            "(()=>{const editor=document.querySelector('#vibrato-editor');"
+            "const rate=document.querySelector('#vibrato-rate-hz');"
+            "const output=document.querySelector('#vibrato-rate-value');"
+            "const block=document.querySelector('#active-rig-effects [data-focus-effect=\"19\"]');"
+            "const panel=document.querySelector('#rig-editor');"
+            "const neighbors=document.querySelector('#rig-neighbors');"
+            "const nav=document.querySelector('.workspace-nav');"
+            "const result=document.querySelector('#browser-test-result');"
+            "if(!editor||!rate||!output||!block||!panel||!neighbors||!nav||!result||!editor.isConnected)return false;"
+            "neighbors.scrollIntoView({block:'center'});result.hidden=true;"
+            "const rect=rate.getBoundingClientRect();"
+            "const navBottom=nav.getBoundingClientRect().bottom;"
+            "const neighborRect=neighbors.getBoundingClientRect();"
+            "return result.dataset.status==='passed'&&block.getAttribute('aria-pressed')==='true'&&"
+            "editor.checkVisibility()&&rate.value==='5'&&output.value==='5.0 Hz'&&"
+            "neighborRect.top>=navBottom+4&&neighborRect.bottom<=innerHeight&&"
+            "rect.top>=0&&rect.bottom<=innerHeight&&"
+            "document.documentElement.scrollWidth<=innerWidth+1})()"
+        )
+    elif (review_output is not None and mode == "rig-replace" and
           os.environ.get("RIG_CHANGE_KEYBOARD_REVIEW") == "1"):
         review_prepare_expression = (
             "(()=>{const panel=document.querySelector('.rig-change-tool');"
@@ -4310,7 +4333,9 @@ def switch_browser_test(mode: str, review_output: Path | None = None,
                 url += "&slotReview=1"
             if mode == "rig-replace" and os.environ.get("RIG_CHANGE_KEYBOARD_REVIEW") == "1":
                 url += "&keyboard=1"
-            if mode == "rig-replace" and os.environ.get("RIG_CHANGE_ADD_KEEP_REVIEW") == "1":
+            if mode == "rig-replace" and os.environ.get("RIG_CHANGE_TABLET_ADD_KEEP_REVIEW") == "1":
+                url += "&addKeepKeyboard=1&tabletAddKeepReview=1"
+            elif mode == "rig-replace" and os.environ.get("RIG_CHANGE_ADD_KEEP_REVIEW") == "1":
                 url += "&addKeepKeyboard=1"
             if mode == "rig-replace" and os.environ.get("RIG_CHANGE_ADD_KEEP_TOUCH_REVIEW") == "1":
                 url += "&addKeepTouch=1"
@@ -4382,7 +4407,8 @@ def switch_browser_test(mode: str, review_output: Path | None = None,
                     (mode == "rig-replace" and
                      os.environ.get("RIG_CHANGE_KEYBOARD_REVIEW") == "1") or
                     (mode == "rig-replace" and
-                     os.environ.get("RIG_CHANGE_ADD_KEEP_REVIEW") == "1") or
+                     (os.environ.get("RIG_CHANGE_ADD_KEEP_REVIEW") == "1" or
+                      os.environ.get("RIG_CHANGE_TABLET_ADD_KEEP_REVIEW") == "1")) or
                     (mode == "rig-move" and
                      os.environ.get("RIG_REORDER_KEYBOARD_REVIEW") == "1") or
                     mode == "scene-keyboard" or
