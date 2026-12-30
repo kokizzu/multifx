@@ -18,7 +18,8 @@ CROSSWALK_PATH = ROOT / "FLAGSHIP_EFFECT_COMPARISON.md"
 IMPLEMENTATION_PATH = ROOT / "IMPLEMENTATION_CHECKLIST.md"
 DATE = "2026-12-30"
 BASE_HEAD = "9f50691cc32ecc943e0005857872acb37b657190"
-IMPLEMENTATION_COMMIT = "c5ef0d909a620686373bf4dadba5cc5afbb8d231"
+IMPLEMENTATION_COMMIT = "832608d368e016308ab9a5bfc220765063993379"
+PREVIOUS_IMPLEMENTATION_COMMIT = "c5ef0d909a620686373bf4dadba5cc5afbb8d231"
 PREVIOUS_NAME = "Flagship active-chain Mono Synth Arp step-release keyboard review — UI-14f91"
 NEXT_FEATURE = (
     "UI-14f93: review the Free-step slider accessibility-tree name, value and range; verify the Tempo slider is "
@@ -49,7 +50,7 @@ VISUAL_ITEM = (
     "slider and 61px/90px rows stay visible below sticky navigation, with no document overflow. Both screenshots "
     "were inspected, marked `-revied`, and removed through exact plan/apply; sizes and hashes are in the crosswalk. "
     "`web-js-check`, artifact 3/3 and scratch 10/10 pass. Free-step semantics and OS screen-reader speech remain "
-    "open. No production DSP changed. Implementation/test commit c5ef0d909a620686373bf4dadba5cc5afbb8d231 is "
+    "open. No production DSP changed. Implementation/test commit 832608d368e016308ab9a5bfc220765063993379 is "
     "verified on upstream main at 0/0."
 )
 
@@ -98,8 +99,8 @@ RECORD: dict[str, object] = {
             "research-state, JSON, and git diff validation are recorded in the guarded closeout."
         ),
         "publication": (
-            "Implementation/test commit c5ef0d909a620686373bf4dadba5cc5afbb8d231 is published on the verified "
-            "upstream primary branch. This record is the separate comparison and research closeout."
+            "The UI-14f92 implementation, browser test, comparison, and research closeout were published together "
+            "in commit 832608d368e016308ab9a5bfc220765063993379 on upstream main."
         ),
     },
     "remaining": [
@@ -182,7 +183,7 @@ def base_inputs() -> tuple[dict[str, object], str, str, str]:
     counts = tuple(len(state.get(key, [])) for key in ("completed_checkpoints", "active_goal_checkpoints", "next_research"))
     if state.get("current_checkpoint", {}).get("name") != PREVIOUS_NAME or counts != (556, 324, 19):
         raise ValueError(f"unexpected prior checkpoint or research counts: {counts}")
-    if state.get("latest_audit", {}).get("implementation_commit") != IMPLEMENTATION_COMMIT:
+    if state.get("latest_audit", {}).get("implementation_commit") != PREVIOUS_IMPLEMENTATION_COMMIT:
         raise ValueError("published UI-14f91 implementation commit differs from expected predecessor")
     if "UI-14f91" not in crosswalk_text or "UI-14f92" in crosswalk_text:
         raise ValueError("published crosswalk is not at the expected UI-14f91 state")
@@ -202,7 +203,7 @@ def updated_state(base: dict[str, object]) -> dict[str, object]:
         raise ValueError("independent research queue changed")
     result["updated"] = DATE
     result["previous_checkpoint"] = previous
-    result["previous_checkpoint_commit"] = IMPLEMENTATION_COMMIT
+    result["previous_checkpoint_commit"] = PREVIOUS_IMPLEMENTATION_COMMIT
     result["current_checkpoint"] = copy.deepcopy(CURRENT)
     result["latest_audit"] = copy.deepcopy(RECORD)
     cursor = copy.deepcopy(result["continuation_cursor"])
@@ -232,7 +233,7 @@ def render_state_text(base_text: str, expected: dict[str, object]) -> str:
 def verify_state(state: dict[str, object]) -> None:
     if state.get("current_checkpoint") != CURRENT or state.get("latest_audit") != RECORD:
         raise ValueError("current checkpoint/latest audit do not identify UI-14f92")
-    if state.get("previous_checkpoint_commit") != IMPLEMENTATION_COMMIT:
+    if state.get("previous_checkpoint_commit") != PREVIOUS_IMPLEMENTATION_COMMIT:
         raise ValueError("previous checkpoint commit does not match published UI-14f91")
     if state.get("continuation_cursor", {}).get("next_feature") != NEXT_FEATURE:
         raise ValueError("continuation cursor did not advance to UI-14f93")
