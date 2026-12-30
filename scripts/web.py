@@ -1099,7 +1099,8 @@ def run_chrome_page(chrome: str, profile: Path, url: str,
                     review_prepare_expression: str = "",
                     review_tab_start_selector: str = "",
                     review_tab_count: int = 0,
-                    review_focus_selector: str = "") -> tuple[dict, str]:
+                    review_focus_selector: str = "",
+                    review_disclosure_selector: str = "") -> tuple[dict, str]:
     command = [
         chrome, "--headless=new", "--no-first-run", "--no-default-browser-check",
         "--no-sandbox", "--disable-dev-shm-usage", "--autoplay-policy=no-user-gesture-required",
@@ -1775,6 +1776,7 @@ def run_chrome_page(chrome: str, profile: Path, url: str,
                         + json.dumps(post_test_report)
                     )
             if review_output is not None and result.get("status") == "passed":
+                review_screenshot = None
                 if review_prepare_expression:
                     prepared = cdp_call(sock, stream, command_id, "Runtime.evaluate", {
                         "expression": review_prepare_expression,
@@ -1867,13 +1869,140 @@ def run_chrome_page(chrome: str, profile: Path, url: str,
                             "UI review Tab sequence did not leave visible keyboard focus on: " +
                             review_focus_selector
                         )
-                screenshot = cdp_call(sock, stream, command_id,
-                                      "Page.captureScreenshot", {
-                                          "format": "png",
-                                          "fromSurface": True,
-                                          "captureBeyondViewport": False,
-                                      })
-                encoded = screenshot.get("result", {}).get("data")
+                if review_disclosure_selector:
+                    focused = cdp_call(sock, stream, command_id, "Runtime.evaluate", {
+                        "expression": (
+                            "(()=>{const summary=document.querySelector(" +
+                            json.dumps(review_disclosure_selector) +
+                            ");const details=summary?.closest('details');"
+                            "const metrics=document.querySelector('#deformer-practice-run-metrics');"
+                            "const stems=[...document.querySelectorAll("
+                            "'#deformer-practice-stems button[data-stem-id]')];"
+                            "const selected=stems.filter(button=>button.getAttribute('aria-pressed')==='true');"
+                            "const audio=document.querySelector('#audio-status');"
+                            "const loop=document.querySelector('#practice-loop-toggle');"
+                            "if(!summary||!details||details.hidden||details.open||!metrics?.textContent.trim()||"
+                            "stems.length!==12||selected.length!==1||!audio||"
+                            "audio.textContent.trim()!=='Playing processed chain'||"
+                            "loop?.getAttribute('aria-pressed')!=='true')return false;"
+                            "window.__multifxRunDetailsReview=JSON.stringify({audio:audio.textContent,"
+                            "summary:document.querySelector('#deformer-practice-status')?.textContent||'',"
+                            "metrics:metrics.textContent,stemIds:stems.map(button=>button.dataset.stemId),"
+                            "selected:selected.map(button=>button.dataset.stemId),"
+                            "loopStatus:document.querySelector('#practice-loop-status')?.textContent||''});"
+                            "summary.focus();return document.activeElement===summary})()"
+                        ),
+                        "returnByValue": True,
+                    })
+                    command_id += 1
+                    if not focused.get("result", {}).get("result", {}).get("value"):
+                        raise RuntimeError(
+                            "DeFormer run-details review did not start collapsed with active local playback."
+                        )
+                    for event_type in ("keyDown", "char", "keyUp"):
+                        cdp_call(sock, stream, command_id, "Input.dispatchKeyEvent", {
+                            "type": event_type,
+                            "key": "Enter",
+                            "code": "Enter",
+                            "windowsVirtualKeyCode": 13,
+                            "nativeVirtualKeyCode": 13,
+                            **({"text": "\r", "unmodifiedText": "\r"}
+                               if event_type == "char" else {}),
+                        })
+                        command_id += 1
+                    cdp_call(sock, stream, command_id, "Runtime.evaluate", {
+                        "expression": "new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))",
+                        "returnByValue": True,
+                        "awaitPromise": True,
+                    })
+                    command_id += 1
+                    opened = cdp_call(sock, stream, command_id, "Runtime.evaluate", {
+                        "expression": (
+                            "(()=>{const details=document.querySelector('#deformer-practice-run-details');"
+                            "const summary=details?.querySelector('summary');"
+                            "const metrics=document.querySelector('#deformer-practice-run-metrics');"
+                            "const audio=document.querySelector('#audio-status');"
+                            "const loop=document.querySelector('#practice-loop-toggle');"
+                            "const box=metrics?.getBoundingClientRect();return {"
+                            "passed:Boolean(details?.open&&!details.hidden&&metrics?.textContent.trim()&&"
+                            "box&&box.width>0&&box.left>=0&&box.right<=innerWidth+1&&"
+                            "document.documentElement.scrollWidth<=innerWidth+1&&"
+                            "audio?.textContent.trim()==='Playing processed chain'&&"
+                            "loop?.getAttribute('aria-pressed')==='true'&&"
+                            "document.activeElement===summary&&summary.matches(':focus-visible')),"
+                            "open:details?.open,hidden:details?.hidden,focus:document.activeElement?.tagName,"
+                            "focusVisible:Boolean(summary?.matches(':focus-visible')),"
+                            "metricText:metrics?.textContent.trim(),metricBox:box&&{left:box.left,right:box.right,width:box.width},"
+                            "pageWidth:document.documentElement.scrollWidth,viewportWidth:innerWidth,"
+                            "audio:audio?.textContent,loop:loop?.getAttribute('aria-pressed')}})()"
+                        ),
+                        "returnByValue": True,
+                    })
+                    command_id += 1
+                    opened_state = opened.get("result", {}).get("result", {}).get("value")
+                    if not isinstance(opened_state, dict) or not opened_state.get("passed"):
+                        raise RuntimeError(
+                            "Enter did not expose visible, in-bounds DeFormer run details without horizontal overflow: "
+                            + json.dumps(opened_state)
+                        )
+                    review_screenshot = cdp_call(sock, stream, command_id,
+                                                 "Page.captureScreenshot", {
+                                                     "format": "png",
+                                                     "fromSurface": True,
+                                                     "captureBeyondViewport": False,
+                                                 })
+                    command_id += 1
+                    for event_type in ("keyDown", "keyUp"):
+                        cdp_call(sock, stream, command_id, "Input.dispatchKeyEvent", {
+                            "type": event_type,
+                            "key": " ",
+                            "code": "Space",
+                            "windowsVirtualKeyCode": 32,
+                            "nativeVirtualKeyCode": 32,
+                            **({"text": " "} if event_type == "keyDown" else {}),
+                        })
+                        command_id += 1
+                    closed = cdp_call(sock, stream, command_id, "Runtime.evaluate", {
+                        "expression": (
+                            "(()=>{const details=document.querySelector('#deformer-practice-run-details');"
+                            "const state=window.__multifxRunDetailsReview;"
+                            "const stems=document.querySelectorAll("
+                            "'#deformer-practice-stems button[data-stem-id]');"
+                            "const selected=[...stems].filter(button=>button.getAttribute('aria-pressed')==='true');"
+                            "const metrics=document.querySelector('#deformer-practice-run-metrics');"
+                            "const audio=document.querySelector('#audio-status');"
+                            "const loop=document.querySelector('#practice-loop-toggle');"
+                            "const summary=details?.querySelector('summary');"
+                            "const current=JSON.stringify({audio:audio?.textContent||'',"
+                            "summary:document.querySelector('#deformer-practice-status')?.textContent||'',"
+                            "metrics:metrics?.textContent||'',stemIds:[...stems].map(button=>button.dataset.stemId),"
+                            "selected:selected.map(button=>button.dataset.stemId),"
+                            "loopStatus:document.querySelector('#practice-loop-status')?.textContent||''});"
+                            "return Boolean(details&&!details.open&&!details.hidden&&state&&"
+                            "stems.length===12&&selected.length===1&&audio?.textContent.trim()==="
+                            "'Playing processed chain'&&loop?.getAttribute('aria-pressed')==='true'&&"
+                            "current===state&&document.activeElement===summary&&summary.matches(':focus-visible'))})()"
+                        ),
+                        "returnByValue": True,
+                    })
+                    command_id += 1
+                    if not closed.get("result", {}).get("result", {}).get("value"):
+                        raise RuntimeError(
+                            "Space did not close run details while preserving the 12-stem session and active audio chain."
+                        )
+                    print(
+                        "DeFormer run-details review passed: Chromium Enter expanded the timing/RSS details; "
+                        "Space collapsed them with all 12 stems and A–B playback intact.",
+                        flush=True,
+                    )
+                if review_screenshot is None:
+                    review_screenshot = cdp_call(sock, stream, command_id,
+                                                 "Page.captureScreenshot", {
+                                                     "format": "png",
+                                                     "fromSurface": True,
+                                                     "captureBeyondViewport": False,
+                                                 })
+                encoded = review_screenshot.get("result", {}).get("data")
                 if not isinstance(encoded, str):
                     raise RuntimeError("Chrome did not return browser review screenshot data.")
                 screenshot_bytes = write_review_screenshot(
@@ -4550,6 +4679,7 @@ def deformer_practice_browser_test(
     review_tab_start_selector: str = "",
     review_tab_count: int = 0,
     review_focus_selector: str = "",
+    review_disclosure_selector: str = "",
     selftest_mode: str = "deformer-practice",
 ) -> None:
     """Exercise local DeFormer upload, stem isolation, and playback with a stub."""
@@ -4695,6 +4825,30 @@ def deformer_practice_browser_test(
                         "'#deformer-practice-stems button[data-stem-id=\"e_guitar\"]');"
                         "if(!active)return false;active.focus();return document.activeElement===active})()"
                     )
+                if review_disclosure_selector:
+                    review_prepare_expression = (
+                        "Promise.resolve(" + review_prepare_expression + ").then(async ready=>{"
+                        "if(!ready)return false;const stem=document.querySelector("
+                        "'#deformer-practice-stems button[data-stem-id=\"e_guitar\"]');"
+                        "if(!stem)return false;stem.click();"
+                        "const waitFor=async predicate=>{const deadline=performance.now()+4000;"
+                        "while(performance.now()<deadline){if(predicate())return true;"
+                        "await new Promise(resolve=>setTimeout(resolve,10))}return false};"
+                        "const audio=document.querySelector('#audio-status');"
+                        "if(!await waitFor(()=>audio?.textContent.trim()==='Playing processed chain'))return false;"
+                        "const markA=document.querySelector('#practice-loop-mark-a');"
+                        "const markB=document.querySelector('#practice-loop-mark-b');"
+                        "const stop=document.querySelector('#stop-button');"
+                        "const toggle=document.querySelector('#practice-loop-toggle');"
+                        "const play=document.querySelector('#play-button');"
+                        "if(!markA||!markB||!stop||!toggle||!play||markA.disabled)return false;"
+                        "markA.click();await new Promise(resolve=>setTimeout(resolve,100));"
+                        "if(markB.disabled)return false;markB.click();stop.click();"
+                        "if(toggle.disabled)return false;toggle.click();play.click();"
+                        "return await waitFor(()=>audio?.textContent.trim()==='Playing processed chain'&&"
+                        "toggle.getAttribute('aria-pressed')==='true'&&"
+                        "document.querySelector('#deformer-practice-stems button[aria-pressed=\"true\"]')===stem)})"
+                    )
             result, chrome_log = run_chrome_page(
                 chrome,
                 temp_dir / "chrome-profile",
@@ -4711,6 +4865,7 @@ def deformer_practice_browser_test(
                 review_tab_start_selector=review_tab_start_selector,
                 review_tab_count=review_tab_count,
                 review_focus_selector=review_focus_selector,
+                review_disclosure_selector=review_disclosure_selector,
             )
             print(json.dumps(result, indent=2))
             if chrome_log:
@@ -6762,6 +6917,7 @@ def main() -> None:
     parser.add_argument("--review-tab-start-selector", default="")
     parser.add_argument("--review-tab-count", type=int, default=0)
     parser.add_argument("--review-focus-selector", default="")
+    parser.add_argument("--review-disclosure-selector", default="")
     parser.add_argument("--review-dismiss-selector", default="")
     parser.add_argument("--review-wait-selector", default="")
     parser.add_argument("--capture-test-review", action="store_true")
@@ -7021,6 +7177,7 @@ def main() -> None:
             review_tab_start_selector=args.review_tab_start_selector,
             review_tab_count=args.review_tab_count,
             review_focus_selector=args.review_focus_selector,
+            review_disclosure_selector=args.review_disclosure_selector,
             selftest_mode=(
                 "deformer-practice-clear"
                 if action in ("test-deformer-practice-clear", "test-deformer-practice-clear-review")

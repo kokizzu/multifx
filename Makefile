@@ -76,7 +76,8 @@ PYTHON ?= python3
 	plan-ui14f68-tablet-practice-loop-checkpoint test-ui14f68-tablet-practice-loop-checkpoint apply-ui14f68-tablet-practice-loop-checkpoint verify-ui14f68-tablet-practice-loop-checkpoint \
 	plan-ui14f69-tablet-deformer-checkpoint test-ui14f69-tablet-deformer-checkpoint apply-ui14f69-tablet-deformer-checkpoint verify-ui14f69-tablet-deformer-checkpoint \
 	plan-ui14f70-tablet-deformer-clear-checkpoint test-ui14f70-tablet-deformer-clear-checkpoint apply-ui14f70-tablet-deformer-clear-checkpoint verify-ui14f70-tablet-deformer-clear-checkpoint \
-	plan-ui14f71-mobile-deformer-checkpoint test-ui14f71-mobile-deformer-checkpoint apply-ui14f71-mobile-deformer-checkpoint verify-ui14f71-mobile-deformer-checkpoint
+	plan-ui14f71-mobile-deformer-checkpoint test-ui14f71-mobile-deformer-checkpoint apply-ui14f71-mobile-deformer-checkpoint verify-ui14f71-mobile-deformer-checkpoint \
+	web-test-ui14f72-mobile-deformer-run-details-review plan-ui14f72-mobile-deformer-details-checkpoint test-ui14f72-mobile-deformer-details-checkpoint apply-ui14f72-mobile-deformer-details-checkpoint verify-ui14f72-mobile-deformer-details-checkpoint
 
 DATA_DIR ?= auto
 FIXTURE_LINK ?= testdata/reference_audio

@@ -1244,6 +1244,14 @@ web-test-ui14f71-mobile-deformer-clear-review: $(UI14F71_REVIEW_BUILD) test-defo
 	$(PYTHON) scripts/web.py test-deformer-practice-clear-review --capture-test-review --review-output "$(UI14F71_DEFORMER_CLEAR_MOBILE_REVIEW_OUTPUT_DIR)/deformer-clear-reseparate-390x844.png" --review-width 390 --review-height 844 --review-mobile true --review-selector ".deformer-details" --review-tab-start-selector "#deformer-practice-separate" --review-tab-count 1 --review-focus-selector "#deformer-practice-clear"
 	$(PYTHON) scripts/web.py test-deformer-practice-clear-review --capture-test-review --review-output "$(UI14F71_DEFORMER_CLEAR_MOBILE_REVIEW_OUTPUT_DIR)/deformer-clear-reseparate-stem-bottom-390x844.png" --review-width 390 --review-height 844 --review-mobile true --review-selector "#deformer-practice-stems button[data-stem-id='strings']" --review-tab-start-selector "#deformer-practice-clear" --review-tab-count 12 --review-focus-selector "#deformer-practice-stems button[data-stem-id='strings']"
 
+# Verify native Enter/Space disclosure behavior on a phone while local stub-backed playback stays active.
+UI14F72_DEFORMER_DETAILS_MOBILE_REVIEW_OUTPUT_DIR ?= /tmp/multifx-ui14f72-deformer-details-mobile-review
+UI14F72_REVIEW_BUILD ?= web-build
+.PHONY: web-test-ui14f72-mobile-deformer-run-details-review
+web-test-ui14f72-mobile-deformer-run-details-review: $(UI14F72_REVIEW_BUILD) test-deformer-practice
+	mkdir -p "$(UI14F72_DEFORMER_DETAILS_MOBILE_REVIEW_OUTPUT_DIR)"
+	$(PYTHON) scripts/web.py test-deformer-practice-clear-review --capture-test-review --review-output "$(UI14F72_DEFORMER_DETAILS_MOBILE_REVIEW_OUTPUT_DIR)/deformer-run-details-expanded-390x844.png" --review-width 390 --review-height 844 --review-mobile true --review-selector "#deformer-practice-run-details > summary" --review-disclosure-selector "#deformer-practice-run-details > summary"
+
 web-smoke-deformer-practice: test-deformer-practice
 	$(PYTHON) scripts/web.py test-deformer-practice
 
