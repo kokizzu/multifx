@@ -368,6 +368,14 @@ web-test-ui14f89-monosynth-arp-synced-return-review: web-js-check
 	RIG_MONOSYNTH_ARP_SYNCED_RETURN_KEYBOARD_REVIEW=1 SYNTH_VOICE=fm-four-operator $(PYTHON) scripts/web.py --capture-test-review --review-output "$(UI14F89_MONOSYNTH_REVIEW_OUTPUT_DIR)/arp-synced-return-320x700.png" --review-width 320 --review-height 700 --review-mobile true --review-selector "#mono-arp" --review-tab-start-selector "#mono-guitar-synth-arp-enabled" --review-tab-count 1 --review-focus-selector "#mono-guitar-synth-arp-tempo-bpm-exact-value" test-rig-monosynth
 	RIG_MONOSYNTH_ARP_SYNCED_RETURN_KEYBOARD_REVIEW=1 SYNTH_VOICE=fm-four-operator $(PYTHON) scripts/web.py --capture-test-review --review-output "$(UI14F89_MONOSYNTH_REVIEW_OUTPUT_DIR)/arp-synced-return-800x900.png" --review-width 800 --review-height 900 --review-mobile false --review-selector "#mono-arp" --review-tab-start-selector "#mono-guitar-synth-arp-enabled" --review-tab-count 1 --review-focus-selector "#mono-guitar-synth-arp-tempo-bpm-exact-value" test-rig-monosynth
 
+# Review keyboard disabling and re-enabling of the Mono Guitar Synth Arp during local playback.
+UI14F90_MONOSYNTH_REVIEW_OUTPUT_DIR ?= /tmp/multifx-ui14f90-monosynth-arp-enable-review
+.PHONY: web-test-ui14f90-monosynth-arp-enable-review
+web-test-ui14f90-monosynth-arp-enable-review: web-js-check
+	mkdir -p "$(UI14F90_MONOSYNTH_REVIEW_OUTPUT_DIR)"
+	RIG_MONOSYNTH_ARP_KEYBOARD_ENABLE_REVIEW=1 SYNTH_VOICE=fm-four-operator $(PYTHON) scripts/web.py --capture-test-review --review-output "$(UI14F90_MONOSYNTH_REVIEW_OUTPUT_DIR)/arp-enable-320x700.png" --review-width 320 --review-height 700 --review-mobile true --review-selector "#mono-arp" --review-tab-start-selector '#mono-editor .editor-pages button[aria-controls="mono-steps"]' --review-tab-count 1 --review-focus-selector "#mono-guitar-synth-arp-enabled" test-rig-monosynth
+	RIG_MONOSYNTH_ARP_KEYBOARD_ENABLE_REVIEW=1 SYNTH_VOICE=fm-four-operator $(PYTHON) scripts/web.py --capture-test-review --review-output "$(UI14F90_MONOSYNTH_REVIEW_OUTPUT_DIR)/arp-enable-800x900.png" --review-width 800 --review-height 900 --review-mobile false --review-selector "#mono-arp" --review-tab-start-selector '#mono-editor .editor-pages button[aria-controls="mono-steps"]' --review-tab-count 1 --review-focus-selector "#mono-guitar-synth-arp-enabled" test-rig-monosynth
+
 .PHONY: web-test-rig-note
 web-test-rig-note: web-js-check
 	$(PYTHON) scripts/web.py test-rig-note
