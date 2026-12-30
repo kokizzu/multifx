@@ -52,7 +52,7 @@ CROSSWALK_EVIDENCE = (
     "footswitches, hardware output/listening, and target-device timing remain open."
 )
 CHECKLIST_ITEM = (
-    "- [x] 2026-12-30 20:18 (0:11) UI-14f95: `make -s web-test-ui14f95-perform-switch-accessibility-review` "
+    "- [x] 2026-12-30 20:24 (0:16) UI-14f95: `make -s web-test-ui14f95-perform-switch-accessibility-review` "
     "passes at 320x700 and 800x900. Chromium exposes the named Perform dialog and eight-slot group, Clean/Lead "
     "button names, and disabled Empty slots. Keyboard Enter recalls Clean; its name says `Last recalled Clean`, "
     "DOM `aria-current` is true, and the polite status reports `Loaded Clean`. The existing scene-keyboard test "
