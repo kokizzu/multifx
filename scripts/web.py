@@ -6097,6 +6097,93 @@ def switch_browser_test(mode: str, review_output: Path | None = None,
             },
         }
 
+    if (review_output is not None and mode == "scene-keyboard" and
+            os.environ.get("UI14F95_PERFORM_SWITCH_ACCESSIBILITY_REVIEW") == "1"):
+        review_prepare_expression = (
+            "(async()=>{const result=document.querySelector('#browser-test-result');"
+            "const dialog=document.querySelector('#perform-dialog');const close=document.querySelector('#perform-close');"
+            "const group=document.querySelector('#scene-switches');const buttons=[...group?.querySelectorAll('button')||[]];"
+            "if(result?.dataset.status!=='passed'||!dialog?.matches(':modal')||!close||buttons.length!==8||"
+            "buttons[0].disabled||buttons[1].disabled||buttons.slice(2).some(button=>!button.disabled))return false;"
+            "let evidence;try{evidence=JSON.parse(result.textContent)}catch{return false}"
+            "if(!evidence.localAudio?.includes('Guitar-TECHS source and Worklet')||"
+            "!evidence.localAudio.includes('non-silent 128-frame blocks')||!evidence.stopped)return false;"
+            "window.__ui14f95={evidence};"
+            "result.hidden=true;return true})()"
+        )
+        review_before_capture_expression = (
+            "(async()=>{const dialog=document.querySelector('#perform-dialog');"
+            "const group=document.querySelector('#scene-switches');const buttons=[...group?.querySelectorAll('button')||[]];"
+            "const status=document.querySelector('#effect-scene-status');const audio=document.querySelector('#audio-status');"
+            "const nav=document.querySelector('.workspace-nav');const review=window.__ui14f95;"
+            "if(!dialog||!group||buttons.length!==8||!status||!audio||!nav||!review)return false;"
+            "const deadline=performance.now()+3000;while((buttons[0].getAttribute('aria-current')!=='true'||!status.value.includes('Clean'))&&"
+            "performance.now()<deadline)await new Promise(resolve=>setTimeout(resolve,10));"
+            "const first=buttons[0].getBoundingClientRect();const second=buttons[1].getBoundingClientRect();"
+            "const box=dialog.getBoundingClientRect();const state={status:audio.textContent.trim(),dialogOpen:dialog.open,"
+            "dialogModal:dialog.matches(':modal'),focusFirst:document.activeElement===buttons[0],"
+            "focusVisible:buttons[0].matches(':focus-visible'),names:buttons.map(button=>button.textContent.trim()),"
+            "current:buttons.map(button=>button.getAttribute('aria-current')),disabled:buttons.map(button=>button.disabled),"
+            "sceneStatus:status.value,sceneStatusLive:status.getAttribute('aria-live'),"
+            "livePlaybackVerified:review.evidence.localAudio,stopped:review.evidence.stopped,"
+            "buttonHeight:first.height,firstBox:{left:first.left,top:first.top,right:first.right,bottom:first.bottom},"
+            "secondBox:{left:second.left,top:second.top,right:second.right,bottom:second.bottom},"
+            "dialogBox:{left:box.left,top:box.top,right:box.right,bottom:box.bottom},"
+            "bankWidth:group.clientWidth,bankScrollWidth:group.scrollWidth,"
+            "viewportWidth:innerWidth,viewportHeight:innerHeight,documentWidth:document.documentElement.scrollWidth,"
+            "stickyBottom:nav.getBoundingClientRect().bottom};"
+            "state.passed=state.status==='Stopped'&&state.dialogOpen&&state.dialogModal&&"
+            "state.focusFirst&&state.focusVisible&&state.current.join(',')==='true,false,false,false,false,false,false,false'&&"
+            "state.disabled.join(',')==='false,false,true,true,true,true,true,true'&&"
+            "state.names[0].includes('Clean')&&state.names[0].includes('Last recalled')&&state.names[1].includes('Lead')&&"
+            "state.sceneStatusLive==='polite'&&state.sceneStatus.includes('Clean')&&state.livePlaybackVerified&&state.stopped&&"
+            "state.buttonHeight>=72&&state.firstBox.left>=box.left&&state.secondBox.right<=box.right&&"
+            "state.firstBox.top>=box.top&&state.secondBox.bottom<=box.bottom&&group.scrollWidth<=group.clientWidth+1&&"
+            "state.dialogBox.left>=0&&state.dialogBox.top>=0&&state.dialogBox.right<=innerWidth+1&&"
+            "state.dialogBox.bottom<=innerHeight+1&&state.documentWidth<=state.viewportWidth+1;return state})()"
+        )
+        review_after_capture_expression = (
+            "(()=>{const review=window.__ui14f95;const stop=document.querySelector('#stop-button');"
+            "return Boolean(review?.evidence?.stopped&&stop?.disabled)})()"
+        )
+        review_selector = "#perform-dialog"
+        review_tab_start_selector = "#perform-close"
+        review_tab_count = 1
+        review_focus_selector = "#scene-switches button:first-child"
+        review_key = "Enter"
+        review_key_count = 1
+        review_accessibility_selectors = [
+            "#perform-dialog",
+            "#scene-switches",
+            "#scene-switches button:nth-child(1)",
+            "#scene-switches button:nth-child(2)",
+            "#scene-switches button:nth-child(8)",
+            "#effect-scene-status",
+        ]
+        review_accessibility_expectations = {
+            "#perform-dialog": {
+                "ignored": False, "role": "dialog", "name": "Performance · edits locked",
+            },
+            "#scene-switches": {
+                "ignored": False, "role": "group", "name": "Effect scenes · eight local slots",
+            },
+            "#scene-switches button:nth-child(1)": {
+                "ignored": False, "role": "button", "name": "01 · Last recalled Clean",
+                "focused": True, "focusable": True,
+            },
+            "#scene-switches button:nth-child(2)": {
+                "ignored": False, "role": "button", "name": "02 Lead",
+                "focusable": True,
+            },
+            "#scene-switches button:nth-child(8)": {
+                "ignored": False, "role": "button", "name": "08 Empty",
+                "disabled": True,
+            },
+            "#effect-scene-status": {
+                "ignored": False, "role": "status",
+            },
+        }
+
     LocalWebHandler.request_paths = []
     server = ThreadingHTTPServer(("127.0.0.1", 0), LocalWebHandler)
     server.daemon_threads = True

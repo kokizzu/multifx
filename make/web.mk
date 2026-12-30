@@ -408,6 +408,14 @@ web-test-ui14f94-monosynth-bank-accessibility-review: web-js-check
 	UI14F94_MONOSYNTH_BANK_ACCESSIBILITY_REVIEW=1 SYNTH_VOICE=fm-four-operator $(PYTHON) scripts/web.py --capture-test-review --review-output "$(UI14F94_MONOSYNTH_REVIEW_OUTPUT_DIR)/step-banks-320x700.png" --review-width 320 --review-height 700 --review-mobile true --review-selector "#mono-steps" --review-tab-start-selector '#mono-editor .editor-pages button[aria-controls="mono-bank-0"]' --review-tab-count 1 --review-focus-selector '#mono-editor .editor-pages button[aria-controls="mono-bank-1"]' test-rig-monosynth
 	UI14F94_MONOSYNTH_BANK_ACCESSIBILITY_REVIEW=1 SYNTH_VOICE=fm-four-operator $(PYTHON) scripts/web.py --capture-test-review --review-output "$(UI14F94_MONOSYNTH_REVIEW_OUTPUT_DIR)/step-banks-800x900.png" --review-width 800 --review-height 900 --review-mobile false --review-selector "#mono-steps" --review-tab-start-selector '#mono-editor .editor-pages button[aria-controls="mono-bank-0"]' --review-tab-count 1 --review-focus-selector '#mono-editor .editor-pages button[aria-controls="mono-bank-1"]' test-rig-monosynth
 
+# Review named/current scene switches and their live Perform feedback on phone and tablet.
+UI14F95_PERFORM_REVIEW_OUTPUT_DIR ?= /tmp/multifx-ui14f95-perform-switch-accessibility-review
+.PHONY: web-test-ui14f95-perform-switch-accessibility-review
+web-test-ui14f95-perform-switch-accessibility-review: web-js-check
+	mkdir -p "$(UI14F95_PERFORM_REVIEW_OUTPUT_DIR)"
+	UI14F95_PERFORM_SWITCH_ACCESSIBILITY_REVIEW=1 $(PYTHON) scripts/web.py --capture-test-review --review-output "$(UI14F95_PERFORM_REVIEW_OUTPUT_DIR)/perform-switches-320x700.png" --review-width 320 --review-height 700 --review-mobile true --review-selector "#perform-dialog" --review-tab-start-selector "#perform-close" --review-tab-count 1 --review-focus-selector "#scene-switches button:first-child" test-scene-keyboard
+	UI14F95_PERFORM_SWITCH_ACCESSIBILITY_REVIEW=1 $(PYTHON) scripts/web.py --capture-test-review --review-output "$(UI14F95_PERFORM_REVIEW_OUTPUT_DIR)/perform-switches-800x900.png" --review-width 800 --review-height 900 --review-mobile false --review-selector "#perform-dialog" --review-tab-start-selector "#perform-close" --review-tab-count 1 --review-focus-selector "#scene-switches button:first-child" test-scene-keyboard
+
 .PHONY: web-test-rig-note
 web-test-rig-note: web-js-check
 	$(PYTHON) scripts/web.py test-rig-note
