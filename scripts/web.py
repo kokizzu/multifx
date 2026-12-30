@@ -4815,6 +4815,91 @@ def switch_browser_test(mode: str, review_output: Path | None = None,
         review_key = "ArrowRight"
         review_key_count = 1
 
+    if (review_output is not None and mode == "rig-monosynth" and
+            os.environ.get("RIG_MONOSYNTH_STEPS_UPPER_BANK_KEYBOARD_REVIEW")):
+        review_case = os.environ["RIG_MONOSYNTH_STEPS_UPPER_BANK_KEYBOARD_REVIEW"]
+        review_cases = {
+            "bank-9-12": {"bank": 2, "step": 9, "start_bank": 0, "tabs": 2, "key": "Enter", "key_count": 1},
+            "bank-13-16": {"bank": 3, "step": 13, "start_bank": 0, "tabs": 3, "key": "Enter", "key_count": 1},
+            "step-16-high": {"bank": 3, "step": 16, "start_bank": 3, "tabs": 7, "key": "ArrowRight", "key_count": 12},
+        }
+        if review_case not in review_cases:
+            raise RuntimeError("Unknown Mono Guitar Synth upper step-bank review case: " + review_case)
+        review_spec = review_cases[review_case]
+        bank_index = int(review_spec["bank"])
+        start_bank_index = int(review_spec["start_bank"])
+        step_index = int(review_spec["step"])
+        active_bank_selector = f'#mono-editor .editor-pages button[aria-controls="mono-bank-{bank_index}"]'
+        start_bank_selector = f'#mono-editor .editor-pages button[aria-controls="mono-bank-{start_bank_index}"]'
+        step_selector = f"#mono-guitar-synth-arp-step-{step_index}"
+        focus_selector = active_bank_selector if review_case != "step-16-high" else step_selector
+        bank_queries = ",".join(
+            "document.querySelector(" + json.dumps(
+                f'#mono-editor .editor-pages button[aria-controls="mono-bank-{index}"]'
+            ) + ")"
+            for index in range(4)
+        )
+        focus_expression = "document.activeElement===bank" if review_case != "step-16-high" else "document.activeElement===step"
+        review_prepare_expression = (
+            "(async()=>{const result=document.querySelector('#browser-test-result');"
+            "const stepsTab=document.querySelector('#mono-editor .editor-pages button[aria-controls=\"mono-steps\"]');"
+            "const enabled=document.querySelector('#mono-guitar-synth-arp-enabled');"
+            "const activeSteps=document.querySelector('#mono-guitar-synth-arp-steps');"
+            "const stepControls=Array.from({length:16},(_,index)=>document.querySelector('#mono-guitar-synth-arp-step-'+(index+1)));"
+            "const banks=[" + bank_queries + "];"
+            "const startBank=banks[" + str(start_bank_index) + "];"
+            "const selectedBank=banks[" + str(bank_index) + "];"
+            "const play=document.querySelector('#play-button');const status=document.querySelector('#audio-status');"
+            "if(result?.dataset.status!=='passed'||!stepsTab||!enabled||!activeSteps||banks.some(bank=>!bank)||"
+            "!startBank||!selectedBank||!play||play.disabled||!status)return false;"
+            "if(!enabled.checked)enabled.click();if(!enabled.checked||stepsTab.disabled)return false;"
+            "stepsTab.click();if(stepsTab.getAttribute('aria-pressed')!=='true')return false;"
+            "activeSteps.value='16';activeSteps.dispatchEvent(new Event('input',{bubbles:true}));"
+            "activeSteps.dispatchEvent(new Event('change',{bubbles:true}));"
+            "if(activeSteps.value!=='16'||selectedBank.disabled)return false;"
+            "if(stepControls.some(step=>!step))return false;"
+            "for(const step of stepControls){step.value='0';step.dispatchEvent(new Event('input',{bubbles:true}));"
+            "step.dispatchEvent(new Event('change',{bubbles:true}))}"
+            "if(stepControls.some(step=>step.value!=='0'))return false;"
+            "startBank.click();if(startBank.getAttribute('aria-pressed')!=='true')return false;"
+            "result.hidden=true;const deadline=performance.now()+2000;play.click();"
+            "while(performance.now()<deadline){if(status.textContent.trim()==='Playing processed chain')return true;"
+            "await new Promise(resolve=>setTimeout(resolve,10))}return false})()"
+        )
+        expected_value = 12 if review_case == "step-16-high" else 0
+        expected_text = f"+{expected_value} semitones" if expected_value > 0 else "0 semitones"
+        review_after_capture_expression = (
+            "(async()=>{const stepsTab=document.querySelector('#mono-editor .editor-pages button[aria-controls=\"mono-steps\"]');"
+            "const page=document.querySelector('#mono-steps');const activeSteps=document.querySelector('#mono-guitar-synth-arp-steps');"
+            "const bank=document.querySelector(" + json.dumps(active_bank_selector) + ");"
+            "const bankPage=document.querySelector(" + json.dumps(f"#mono-bank-{bank_index}") + ");"
+            "const step=document.querySelector(" + json.dumps(step_selector) + ");"
+            "const output=document.querySelector(" + json.dumps(f"#mono-guitar-synth-arp-step-{step_index}-value") + ");"
+            "const status=document.querySelector('#audio-status');const nav=document.querySelector('.workspace-nav');"
+            "if(!stepsTab||!page||!activeSteps||!bank||!bankPage||!step||!output||!status||!nav)return false;"
+            "await new Promise(resolve=>setTimeout(resolve,75));const box=step.parentElement.getBoundingClientRect();"
+            "const tabBox=stepsTab.getBoundingClientRect();const navigationBottom=nav.getBoundingClientRect().bottom;"
+            "const state={status:status.textContent.trim(),stepsSelected:stepsTab.getAttribute('aria-pressed'),"
+            "pageHidden:page.hidden,activeSteps:Number(activeSteps.value),bankSelected:bank.getAttribute('aria-pressed'),"
+            "bankHidden:bankPage.hidden,stepHidden:step.parentElement.hidden,active:document.activeElement?.id,"
+            "focusVisible:document.activeElement?.matches(':focus-visible'),value:Number(step.value),output:output.value,"
+            "tabTop:tabBox.top,tabBottom:tabBox.bottom,tabHeight:tabBox.height,boxTop:box.top,boxBottom:box.bottom,"
+            "boxHeight:box.height,navigationBottom,viewportWidth:innerWidth,documentWidth:document.documentElement.scrollWidth};"
+            "const passed=state.status==='Playing processed chain'&&state.stepsSelected==='true'&&!state.pageHidden&&"
+            "state.activeSteps===16&&state.bankSelected==='true'&&!state.bankHidden&&!state.stepHidden&&"
+            + focus_expression + "&&state.focusVisible&&state.value===" +
+            str(expected_value) + "&&state.output===" + json.dumps(expected_text) + "&&state.boxHeight>=44&&"
+            "state.boxTop>=navigationBottom+2&&state.boxBottom<=innerHeight&&state.tabHeight>=44&&"
+            "state.tabTop>=navigationBottom+2&&state.tabBottom<=innerHeight&&state.documentWidth<=state.viewportWidth+1;"
+            "return {passed,...state}})()"
+        )
+        review_selector = "#mono-steps"
+        review_tab_start_selector = start_bank_selector
+        review_tab_count = int(review_spec["tabs"])
+        review_focus_selector = focus_selector
+        review_key = str(review_spec["key"])
+        review_key_count = int(review_spec["key_count"])
+
     LocalWebHandler.request_paths = []
     server = ThreadingHTTPServer(("127.0.0.1", 0), LocalWebHandler)
     server.daemon_threads = True
