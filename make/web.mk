@@ -344,6 +344,14 @@ web-test-ui14f86-monosynth-arp-timing-review: web-js-check
 	RIG_MONOSYNTH_ARP_TIMING_KEYBOARD_REVIEW=1 SYNTH_VOICE=fm-four-operator $(PYTHON) scripts/web.py --capture-test-review --review-output "$(UI14F86_MONOSYNTH_REVIEW_OUTPUT_DIR)/arp-tempo-gate-320x700.png" --review-width 320 --review-height 700 --review-mobile true --review-selector "#mono-arp" --review-tab-start-selector "#mono-guitar-synth-arp-division" --review-tab-count 2 --review-focus-selector "#mono-guitar-synth-arp-tempo-bpm-exact-value" test-rig-monosynth
 	RIG_MONOSYNTH_ARP_TIMING_KEYBOARD_REVIEW=1 SYNTH_VOICE=fm-four-operator $(PYTHON) scripts/web.py --capture-test-review --review-output "$(UI14F86_MONOSYNTH_REVIEW_OUTPUT_DIR)/arp-tempo-gate-800x900.png" --review-width 800 --review-height 900 --review-mobile false --review-selector "#mono-arp" --review-tab-start-selector "#mono-guitar-synth-arp-division" --review-tab-count 2 --review-focus-selector "#mono-guitar-synth-arp-tempo-bpm-exact-value" test-rig-monosynth
 
+# Review keyboard selection of the Mono Guitar Synth Arp subdivision during local guitar playback.
+UI14F87_MONOSYNTH_REVIEW_OUTPUT_DIR ?= /tmp/multifx-ui14f87-monosynth-arp-division-review
+.PHONY: web-test-ui14f87-monosynth-arp-division-review
+web-test-ui14f87-monosynth-arp-division-review: web-js-check
+	mkdir -p "$(UI14F87_MONOSYNTH_REVIEW_OUTPUT_DIR)"
+	RIG_MONOSYNTH_ARP_DIVISION_KEYBOARD_REVIEW=1 SYNTH_VOICE=fm-four-operator $(PYTHON) scripts/web.py --capture-test-review --review-output "$(UI14F87_MONOSYNTH_REVIEW_OUTPUT_DIR)/arp-division-320x700.png" --review-width 320 --review-height 700 --review-mobile true --review-selector "#mono-arp" --review-tab-start-selector "#mono-guitar-synth-arp-enabled" --review-tab-count 1 --review-focus-selector "#mono-guitar-synth-arp-division" test-rig-monosynth
+	RIG_MONOSYNTH_ARP_DIVISION_KEYBOARD_REVIEW=1 SYNTH_VOICE=fm-four-operator $(PYTHON) scripts/web.py --capture-test-review --review-output "$(UI14F87_MONOSYNTH_REVIEW_OUTPUT_DIR)/arp-division-800x900.png" --review-width 800 --review-height 900 --review-mobile false --review-selector "#mono-arp" --review-tab-start-selector "#mono-guitar-synth-arp-enabled" --review-tab-count 1 --review-focus-selector "#mono-guitar-synth-arp-division" test-rig-monosynth
+
 .PHONY: web-test-rig-note
 web-test-rig-note: web-js-check
 	$(PYTHON) scripts/web.py test-rig-note

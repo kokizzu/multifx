@@ -1914,7 +1914,10 @@ def run_chrome_page(chrome: str, profile: Path, url: str,
                     })
                     command_id += 1
                 if review_before_capture_keys:
-                    key_codes = {"Tab": 9, "Enter": 13, "ArrowLeft": 37, "ArrowRight": 39}
+                    key_codes = {
+                        "Tab": 9, "Enter": 13, "ArrowLeft": 37, "ArrowRight": 39,
+                        "ArrowUp": 38, "ArrowDown": 40,
+                    }
                     for key, shift in review_before_capture_keys:
                         if key not in key_codes:
                             raise RuntimeError("UI review pre-capture uses an unsupported browser key: " + key)
@@ -5351,6 +5354,80 @@ def switch_browser_test(mode: str, review_output: Path | None = None,
         review_focus_selector = "#mono-guitar-synth-arp-tempo-bpm-exact-value"
         review_before_capture_text = "140"
         review_before_capture_keys = [("Tab", False)] + [("ArrowLeft", False)] * 15
+
+    if (review_output is not None and mode == "rig-monosynth" and
+            os.environ.get("RIG_MONOSYNTH_ARP_DIVISION_KEYBOARD_REVIEW") == "1"):
+        review_prepare_expression = (
+            "(async()=>{const result=document.querySelector('#browser-test-result');"
+            "const arp=document.querySelector('#mono-editor .editor-pages button[aria-controls=\"mono-arp\"]');"
+            "const enabled=document.querySelector('#mono-guitar-synth-arp-enabled');"
+            "const division=document.querySelector('#mono-guitar-synth-arp-division');"
+            "const gate=document.querySelector('#mono-guitar-synth-arp-gate-percent');"
+            "const tempo=document.querySelector('#mono-guitar-synth-arp-tempo-bpm');"
+            "const clock=document.querySelector('#mono-clock');const play=document.querySelector('#play-button');"
+            "const status=document.querySelector('#audio-status');"
+            "if(result?.dataset.status!=='passed'||!arp||!enabled||!division||!gate||!tempo||!clock||!play||play.disabled||!status)return false;"
+            "const originalPost=MessagePort.prototype.postMessage;"
+            "window.__ui14f87Worklet={originalPost,last:null,count:0,divisionHistory:[7]};"
+            "MessagePort.prototype.postMessage=function(message,...transfer){if(message?.type==='mono-guitar-synth'){"
+            "const values=Array.from(message.value||[]);window.__ui14f87Worklet.last=values;"
+            "window.__ui14f87Worklet.count++;const selected=Number(values[9]);"
+            "const history=window.__ui14f87Worklet.divisionHistory;"
+            "if(history.at(-1)!==selected)history.push(selected)}"
+            "return originalPost.call(this,message,...transfer)};"
+            "if(!enabled.checked)enabled.click();if(!enabled.checked)return false;"
+            "division.value='7';division.dispatchEvent(new Event('input',{bubbles:true}));"
+            "division.dispatchEvent(new Event('change',{bubbles:true}));"
+            "tempo.value='120';tempo.dispatchEvent(new Event('input',{bubbles:true}));"
+            "tempo.dispatchEvent(new Event('change',{bubbles:true}));"
+            "gate.value='80';gate.dispatchEvent(new Event('input',{bubbles:true}));"
+            "gate.dispatchEvent(new Event('change',{bubbles:true}));"
+            "if(division.value!=='7'||gate.value!=='80'||tempo.value!=='120'||clock.hidden){"
+            "throw new Error('Mono Arp division setup mismatch: '+JSON.stringify({division:division.value,"
+            "gate:gate.value,tempo:tempo.value,clockHidden:clock.hidden}));}"
+            "result.hidden=true;arp.click();if(arp.getAttribute('aria-pressed')!=='true')return false;"
+            "play.click();const deadline=performance.now()+2000;"
+            "while(performance.now()<deadline){if(status.textContent.trim()==='Playing processed chain')return true;"
+            "await new Promise(resolve=>setTimeout(resolve,10))}return false})()"
+        )
+        review_before_capture_expression = (
+            "(()=>{const arp=document.querySelector('#mono-editor .editor-pages button[aria-controls=\"mono-arp\"]');"
+            "const page=document.querySelector('#mono-arp');const enabled=document.querySelector('#mono-guitar-synth-arp-enabled');"
+            "const division=document.querySelector('#mono-guitar-synth-arp-division');"
+            "const divisionOutput=document.querySelector('#mono-guitar-synth-arp-division-value');"
+            "const tempo=document.querySelector('#mono-guitar-synth-arp-tempo-bpm');"
+            "const tempoOutput=document.querySelector('#mono-guitar-synth-arp-tempo-value');"
+            "const gate=document.querySelector('#mono-guitar-synth-arp-gate-percent');"
+            "const gateOutput=document.querySelector('#mono-guitar-synth-arp-gate-value');"
+            "const status=document.querySelector('#audio-status');const nav=document.querySelector('.workspace-nav');"
+            "if(!arp||!page||!enabled||!division||!divisionOutput||!tempo||!tempoOutput||!gate||!gateOutput||!status||!nav)return false;"
+            "const worklet=window.__ui14f87Worklet;const config=worklet?.last;"
+            "const row=division.parentElement.getBoundingClientRect();const navBottom=nav.getBoundingClientRect().bottom;"
+            "const history=worklet?.divisionHistory||[];"
+            "const state={status:status.textContent.trim(),arpSelected:arp.getAttribute('aria-pressed'),arpHidden:page.hidden,"
+            "arpEnabled:enabled.checked,division:Number(division.value),divisionLabel:divisionOutput.value,"
+            "selectedText:division.options[division.selectedIndex]?.text||'',tempo:Number(tempo.value),tempoOutput:tempoOutput.value,"
+            "gate:Number(gate.value),gateOutput:gateOutput.value,active:document.activeElement?.id||'',"
+            "focusVisible:division.matches(':focus-visible'),divisionHeight:division.getBoundingClientRect().height,"
+            "rowHeight:row.height,rowTop:row.top,rowBottom:row.bottom,navBottom,viewportWidth:innerWidth,"
+            "documentWidth:document.documentElement.scrollWidth,divisionHistory:history};"
+            "state.workletMessageCount=worklet?.count||0;state.workletDivision=Number(config?.[9]);"
+            "state.workletTempo=Number(config?.[10]);state.workletGate=Number(config?.[11]);"
+            "const passed=state.status==='Playing processed chain'&&state.arpSelected==='true'&&!state.arpHidden&&"
+            "state.arpEnabled&&state.division===8&&state.divisionLabel==='Dotted eighth'&&state.selectedText==='Dotted eighth'&&"
+            "history.slice(-3).join(',')==='8,9,8'&&state.workletMessageCount>=2&&state.workletDivision===8&&"
+            "state.workletTempo===120&&state.workletGate===80&&state.tempo===120&&state.tempoOutput==='120 BPM'&&"
+            "state.gate===80&&state.gateOutput==='80%'&&state.active===division.id&&state.focusVisible&&"
+            "state.divisionHeight>=44&&state.rowHeight>=44&&state.rowTop>=state.navBottom+2&&"
+            "state.rowBottom<=innerHeight&&state.documentWidth<=state.viewportWidth+1;"
+            "if(worklet?.originalPost)MessagePort.prototype.postMessage=worklet.originalPost;"
+            "return {passed,...state}})()"
+        )
+        review_selector = "#mono-arp"
+        review_tab_start_selector = "#mono-guitar-synth-arp-enabled"
+        review_tab_count = 1
+        review_focus_selector = "#mono-guitar-synth-arp-division"
+        review_before_capture_keys = [("ArrowDown", False), ("ArrowDown", False), ("ArrowUp", False)]
 
     LocalWebHandler.request_paths = []
     server = ThreadingHTTPServer(("127.0.0.1", 0), LocalWebHandler)
