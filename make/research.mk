@@ -703,6 +703,19 @@ apply-ui14f82-monosynth-bank-persistence-checkpoint:
 verify-ui14f82-monosynth-bank-persistence-checkpoint:
 	$(PYTHON) scripts/record_ui14f82_monosynth_bank_persistence_checkpoint.py verify
 
+.PHONY: plan-ui14f83-monosynth-step-count-checkpoint test-ui14f83-monosynth-step-count-checkpoint apply-ui14f83-monosynth-step-count-checkpoint verify-ui14f83-monosynth-step-count-checkpoint
+plan-ui14f83-monosynth-step-count-checkpoint:
+	$(PYTHON) scripts/record_ui14f83_monosynth_step_count_checkpoint.py plan
+
+test-ui14f83-monosynth-step-count-checkpoint:
+	$(PYTHON) scripts/record_ui14f83_monosynth_step_count_checkpoint.py test
+
+apply-ui14f83-monosynth-step-count-checkpoint:
+	$(PYTHON) scripts/record_ui14f83_monosynth_step_count_checkpoint.py apply
+
+verify-ui14f83-monosynth-step-count-checkpoint:
+	$(PYTHON) scripts/record_ui14f83_monosynth_step_count_checkpoint.py verify
+
 .PHONY: plan-prime-drum-mute-checkpoint apply-prime-drum-mute-checkpoint verify-prime-drum-mute-checkpoint test-prime-drum-mute-checkpoint
 plan-prime-drum-mute-checkpoint:
 	$(PYTHON) scripts/record_prime_drum_mute_checkpoint.py plan
