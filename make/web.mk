@@ -311,6 +311,14 @@ web-test-ui14f82-monosynth-bank-persistence-review: web-js-check
 	RIG_MONOSYNTH_STEPS_BANK_PERSISTENCE_KEYBOARD_REVIEW=bank-13-16 SYNTH_VOICE=fm-four-operator $(PYTHON) scripts/web.py --capture-test-review --review-output "$(UI14F82_MONOSYNTH_REVIEW_OUTPUT_DIR)/bank-13-16-320x700.png" --review-width 320 --review-height 700 --review-mobile true --review-selector "#mono-steps" --review-tab-start-selector '#mono-editor .editor-pages button[aria-controls="mono-bank-0"]' --review-tab-count 3 --review-focus-selector '#mono-editor .editor-pages button[aria-controls="mono-bank-3"]' test-rig-monosynth
 	RIG_MONOSYNTH_STEPS_BANK_PERSISTENCE_KEYBOARD_REVIEW=bank-13-16 SYNTH_VOICE=fm-four-operator $(PYTHON) scripts/web.py --capture-test-review --review-output "$(UI14F82_MONOSYNTH_REVIEW_OUTPUT_DIR)/bank-13-16-800x900.png" --review-width 800 --review-height 900 --review-mobile false --review-selector "#mono-steps" --review-tab-start-selector '#mono-editor .editor-pages button[aria-controls="mono-bank-0"]' --review-tab-count 3 --review-focus-selector '#mono-editor .editor-pages button[aria-controls="mono-bank-3"]' test-rig-monosynth
 
+# Review reducing the Mono Synth step count during Play and restoring its upper bank by keyboard.
+UI14F83_MONOSYNTH_REVIEW_OUTPUT_DIR ?= /tmp/multifx-ui14f83-monosynth-step-count-banks-review
+.PHONY: web-test-ui14f83-monosynth-step-count-banks-review
+web-test-ui14f83-monosynth-step-count-banks-review: web-js-check
+	mkdir -p "$(UI14F83_MONOSYNTH_REVIEW_OUTPUT_DIR)"
+	RIG_MONOSYNTH_STEPS_COUNT_BANKS_KEYBOARD_REVIEW=1 SYNTH_VOICE=fm-four-operator $(PYTHON) scripts/web.py --capture-test-review --review-output "$(UI14F83_MONOSYNTH_REVIEW_OUTPUT_DIR)/step-count-8-320x700.png" --review-width 320 --review-height 700 --review-mobile true --review-selector "#mono-steps" --review-tab-start-selector '#mono-editor .editor-pages button[aria-controls="mono-steps"]' --review-tab-count 1 --review-focus-selector "#mono-guitar-synth-arp-steps" test-rig-monosynth
+	RIG_MONOSYNTH_STEPS_COUNT_BANKS_KEYBOARD_REVIEW=1 SYNTH_VOICE=fm-four-operator $(PYTHON) scripts/web.py --capture-test-review --review-output "$(UI14F83_MONOSYNTH_REVIEW_OUTPUT_DIR)/step-count-8-800x900.png" --review-width 800 --review-height 900 --review-mobile false --review-selector "#mono-steps" --review-tab-start-selector '#mono-editor .editor-pages button[aria-controls="mono-steps"]' --review-tab-count 1 --review-focus-selector "#mono-guitar-synth-arp-steps" test-rig-monosynth
+
 .PHONY: web-test-rig-note
 web-test-rig-note: web-js-check
 	$(PYTHON) scripts/web.py test-rig-note

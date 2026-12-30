@@ -1097,6 +1097,7 @@ def run_chrome_page(chrome: str, profile: Path, url: str,
                     review_mobile: bool = False,
                     review_selector: str = "",
                     review_prepare_expression: str = "",
+                    review_before_capture_expression: str = "",
                     review_after_capture_expression: str = "",
                     review_tab_start_selector: str = "",
                     review_tab_count: int = 0,
@@ -1894,6 +1895,29 @@ def run_chrome_page(chrome: str, profile: Path, url: str,
                                    if event_type == "char" else {}),
                             })
                             command_id += 1
+                if review_before_capture_expression:
+                    prepared = cdp_call(sock, stream, command_id, "Runtime.evaluate", {
+                        "expression": review_before_capture_expression,
+                        "returnByValue": True,
+                        "awaitPromise": True,
+                        "userGesture": True,
+                    })
+                    command_id += 1
+                    remote = prepared.get("result", {}).get("result", {})
+                    prepared_value = remote.get("value")
+                    if (prepared.get("result", {}).get("exceptionDetails") or
+                            not prepared_value or
+                            (isinstance(prepared_value, dict) and
+                             prepared_value.get("passed") is False)):
+                        raise RuntimeError(
+                            "UI review pre-capture interaction did not reach its expected state: " +
+                            json.dumps({
+                                "value": prepared_value,
+                                "exception": prepared.get("result", {}).get("exceptionDetails"),
+                            })
+                        )
+                    print("UI review pre-capture interaction passed: " +
+                          json.dumps(prepared_value, sort_keys=True), flush=True)
                 if review_disclosure_selector:
                     focused = cdp_call(sock, stream, command_id, "Runtime.evaluate", {
                         "expression": (
@@ -2037,7 +2061,7 @@ def run_chrome_page(chrome: str, profile: Path, url: str,
                       f"({review_width}x{review_height}, {screenshot_bytes} bytes)",
                       flush=True)
                 if review_after_capture_keys:
-                    key_codes = {"Tab": 9, "Enter": 13}
+                    key_codes = {"Tab": 9, "Enter": 13, "ArrowLeft": 37, "ArrowRight": 39}
                     for key, shift in review_after_capture_keys:
                         if key not in key_codes:
                             raise RuntimeError("UI review follow-up uses an unsupported browser key: " + key)
@@ -4181,6 +4205,7 @@ def switch_browser_test(mode: str, review_output: Path | None = None,
             raise SystemExit(f"UI review output directory is missing: {review_output.parent}")
 
     review_prepare_expression = ""
+    review_before_capture_expression = ""
     review_after_capture_expression = ""
     review_tab_start_selector = ""
     review_tab_count = 0
@@ -5022,6 +5047,75 @@ def switch_browser_test(mode: str, review_output: Path | None = None,
             [("Tab", True), ("Enter", False), ("Tab", False), ("Enter", False)]
         )
 
+    if (review_output is not None and mode == "rig-monosynth" and
+            os.environ.get("RIG_MONOSYNTH_STEPS_COUNT_BANKS_KEYBOARD_REVIEW") == "1"):
+        review_prepare_expression = (
+            "(async()=>{const result=document.querySelector('#browser-test-result');"
+            "const stepsTab=document.querySelector('#mono-editor .editor-pages button[aria-controls=\"mono-steps\"]');"
+            "const enabled=document.querySelector('#mono-guitar-synth-arp-enabled');"
+            "const activeSteps=document.querySelector('#mono-guitar-synth-arp-steps');"
+            "const steps=Array.from({length:16},(_,index)=>document.querySelector('#mono-guitar-synth-arp-step-'+(index+1)));"
+            "const banks=Array.from({length:4},(_,index)=>document.querySelector('#mono-editor .editor-pages button[aria-controls=\"mono-bank-'+index+'\"]'));"
+            "const play=document.querySelector('#play-button');const status=document.querySelector('#audio-status');"
+            "if(result?.dataset.status!=='passed'||!stepsTab||!enabled||!activeSteps||steps.some(step=>!step)||"
+            "banks.some(bank=>!bank)||!play||play.disabled||!status)return false;"
+            "if(!enabled.checked)enabled.click();if(!enabled.checked||stepsTab.disabled)return false;"
+            "stepsTab.click();if(stepsTab.getAttribute('aria-pressed')!=='true')return false;"
+            "activeSteps.value='16';activeSteps.dispatchEvent(new Event('input',{bubbles:true}));"
+            "activeSteps.dispatchEvent(new Event('change',{bubbles:true}));if(activeSteps.value!=='16')return false;"
+            "for(const step of steps){step.value='0';step.dispatchEvent(new Event('input',{bubbles:true}));"
+            "step.dispatchEvent(new Event('change',{bubbles:true}))}"
+            "steps[8].value='7';steps[12].value='-5';for(const step of [steps[8],steps[12]]){"
+            "step.dispatchEvent(new Event('input',{bubbles:true}));step.dispatchEvent(new Event('change',{bubbles:true}))}"
+            "banks[3].click();if(banks[3].getAttribute('aria-pressed')!=='true')return false;"
+            "if(steps[8].value!=='7'||steps[12].value!=='-5')return false;"
+            "result.hidden=true;const deadline=performance.now()+2000;play.click();"
+            "while(performance.now()<deadline){if(status.textContent.trim()==='Playing processed chain')return true;"
+            "await new Promise(resolve=>setTimeout(resolve,10))}return false})()"
+        )
+        review_before_capture_expression = (
+            "(()=>{const page=document.querySelector('#mono-steps');"
+            "const stepsTab=document.querySelector('#mono-editor .editor-pages button[aria-controls=\"mono-steps\"]');"
+            "const activeSteps=document.querySelector('#mono-guitar-synth-arp-steps');"
+            "const banks=Array.from({length:4},(_,index)=>document.querySelector('#mono-editor .editor-pages button[aria-controls=\"mono-bank-'+index+'\"]'));"
+            "const bankPages=Array.from({length:4},(_,index)=>document.querySelector('#mono-bank-'+index));"
+            "const stepNine=document.querySelector('#mono-guitar-synth-arp-step-9');"
+            "const stepThirteen=document.querySelector('#mono-guitar-synth-arp-step-13');"
+            "const outputNine=document.querySelector('#mono-guitar-synth-arp-step-9-value');"
+            "const outputThirteen=document.querySelector('#mono-guitar-synth-arp-step-13-value');"
+            "const status=document.querySelector('#audio-status');const nav=document.querySelector('.workspace-nav');"
+            "if(!page||!stepsTab||!activeSteps||banks.some(bank=>!bank)||bankPages.some(bank=>!bank)||"
+            "!stepNine||!stepThirteen||!outputNine||!outputThirteen||!status||!nav)return false;"
+            "const countBox=activeSteps.parentElement.getBoundingClientRect();"
+            "const bankBox=banks[1].getBoundingClientRect();const navigationBottom=nav.getBoundingClientRect().bottom;"
+            "const state={status:status.textContent.trim(),stepsSelected:stepsTab.getAttribute('aria-pressed'),"
+            "count:Number(activeSteps.value),selected: banks.map(bank=>bank.getAttribute('aria-pressed')),disabled:banks.map(bank=>bank.disabled),hidden:bankPages.map(bank=>bank.hidden),active:document.activeElement?.id||'',focusVisible:activeSteps.matches(':focus-visible'),stepNine:Number(stepNine.value),outputNine:outputNine.value,stepThirteen:Number(stepThirteen.value),outputThirteen:outputThirteen.value,countTop:countBox.top,countBottom:countBox.bottom,countHeight:countBox.height,bankTop:bankBox.top,bankBottom:bankBox.bottom,bankHeight:bankBox.height,navigationBottom,viewportWidth:innerWidth,documentWidth:document.documentElement.scrollWidth};const passed=state.status==='Playing processed chain'&&state.stepsSelected==='true'&&state.count===8&&state.selected.join(',')==='false,true,false,false'&&state.disabled.join(',')==='false,false,true,true'&&state.hidden.join(',')==='true,false,true,true'&&state.active===activeSteps.id&&state.focusVisible&&state.stepNine===7&&state.outputNine==='+7 semitones'&&state.stepThirteen===-5&&state.outputThirteen==='-5 semitones'&&state.countHeight>=44&&state.countTop>=navigationBottom+2&&state.countBottom<=innerHeight&&state.bankHeight>=44&&state.bankTop>=navigationBottom+2&&state.bankBottom<=innerHeight&&state.documentWidth<=state.viewportWidth+1;return {passed,...state}})()"
+        )
+        review_after_capture_expression = (
+            "(async()=>{const page=document.querySelector('#mono-steps');"
+            "const stepsTab=document.querySelector('#mono-editor .editor-pages button[aria-controls=\"mono-steps\"]');"
+            "const activeSteps=document.querySelector('#mono-guitar-synth-arp-steps');"
+            "const bankTwo=document.querySelector('#mono-editor .editor-pages button[aria-controls=\"mono-bank-2\"]');"
+            "const bankThree=document.querySelector('#mono-editor .editor-pages button[aria-controls=\"mono-bank-3\"]');"
+            "const bankPage=document.querySelector('#mono-bank-3');"
+            "const stepNine=document.querySelector('#mono-guitar-synth-arp-step-9');"
+            "const stepThirteen=document.querySelector('#mono-guitar-synth-arp-step-13');"
+            "const outputNine=document.querySelector('#mono-guitar-synth-arp-step-9-value');"
+            "const outputThirteen=document.querySelector('#mono-guitar-synth-arp-step-13-value');"
+            "const status=document.querySelector('#audio-status');const nav=document.querySelector('.workspace-nav');"
+            "if(!page||!stepsTab||!activeSteps||!bankTwo||!bankThree||!bankPage||!stepNine||!stepThirteen||"
+            "!outputNine||!outputThirteen||!status||!nav)return false;"
+            "const row=stepThirteen.parentElement.getBoundingClientRect();const navigationBottom=nav.getBoundingClientRect().bottom;"
+            "const state={status:status.textContent.trim(),stepsSelected:stepsTab.getAttribute('aria-pressed'),count:Number(activeSteps.value),bankTwoDisabled:bankTwo.disabled,bankThreeDisabled:bankThree.disabled,bankTwoSelected:bankTwo.getAttribute('aria-pressed'),bankThreeSelected:bankThree.getAttribute('aria-pressed'),bankHidden:bankPage.hidden,active:document.activeElement?.getAttribute('aria-controls')||'',focusVisible:bankThree.matches(':focus-visible'),stepNine:Number(stepNine.value),outputNine:outputNine.value,stepThirteen:Number(stepThirteen.value),outputThirteen:outputThirteen.value,rowTop:row.top,rowBottom:row.bottom,rowHeight:row.height,navigationBottom,viewportWidth:innerWidth,documentWidth:document.documentElement.scrollWidth};const passed=state.status==='Playing processed chain'&&state.stepsSelected==='true'&&state.count===16&&!state.bankTwoDisabled&&!state.bankThreeDisabled&&state.bankTwoSelected==='false'&&state.bankThreeSelected==='true'&&!state.bankHidden&&state.active==='mono-bank-3'&&state.focusVisible&&state.stepNine===7&&state.outputNine==='+7 semitones'&&state.stepThirteen===-5&&state.outputThirteen==='-5 semitones'&&state.rowHeight>=44&&state.rowTop>=navigationBottom+2&&state.rowBottom<=innerHeight&&state.documentWidth<=state.viewportWidth+1;return {passed,...state}})()"
+        )
+        review_selector = "#mono-steps"
+        review_tab_start_selector = '#mono-editor .editor-pages button[aria-controls="mono-steps"]'
+        review_tab_count = 1
+        review_focus_selector = "#mono-guitar-synth-arp-steps"
+        review_key = "ArrowLeft"
+        review_key_count = 8
+        review_after_capture_keys = [("ArrowRight", False)] * 8 + [("Tab", False)] * 5 + [("Enter", False)]
+
     LocalWebHandler.request_paths = []
     server = ThreadingHTTPServer(("127.0.0.1", 0), LocalWebHandler)
     server.daemon_threads = True
@@ -5151,6 +5245,7 @@ def switch_browser_test(mode: str, review_output: Path | None = None,
                 review_mobile=review_mobile,
                 review_selector=review_selector,
                 review_prepare_expression=review_prepare_expression,
+                review_before_capture_expression=review_before_capture_expression,
                 review_after_capture_expression=review_after_capture_expression,
                 review_tab_start_selector=review_tab_start_selector,
                 review_tab_count=review_tab_count,
