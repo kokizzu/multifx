@@ -6322,6 +6322,8 @@ def switch_browser_test(mode: str, review_output: Path | None = None,
                 if phase not in {"loaded", "applied", "keyboard"}:
                     raise SystemExit("Preset-share import review phase must be loaded, applied, or keyboard.")
                 url += f"&importReview=1&phase={phase}"
+                if os.environ.get("UI14F98_COMPACT_IMPORT_REVIEW") == "1":
+                    url += "&compactImportReview=1"
             if mode == "rig-export" and os.environ.get("PRESET_SHARE_KEYBOARD_EXPORT_REVIEW") == "1":
                 url += "&keyboardExport=1"
                 if os.environ.get("UI14F97_PORTABLE_SHARE_COMPACT_REVIEW") == "1":

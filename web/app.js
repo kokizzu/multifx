@@ -93138,6 +93138,8 @@ async function runPresetShareImportReview() {
   testResult.hidden = false;
   try {
     const phase = new URLSearchParams(location.search).get("phase") ?? "applied";
+    const compactImportReview = new URLSearchParams(location.search).has("compactImportReview");
+    const compactViewportChecks = [];
     if (!["loaded", "applied", "keyboard"].includes(phase)) {
       throw new Error("Unknown preset-share review phase.");
     }
@@ -93211,6 +93213,33 @@ async function runPresetShareImportReview() {
       const outline = getComputedStyle(element);
       if (outline.outlineStyle === "none" || Number.parseFloat(outline.outlineWidth) < 2) {
         throw new Error(`${label} has no visible keyboard focus outline.`);
+      }
+      if (compactImportReview) {
+        const box = element.getBoundingClientRect();
+        const viewport = document.documentElement.clientWidth;
+        const navBottom = document.querySelector(".workspace-nav")?.getBoundingClientRect().bottom ?? 0;
+        if (document.documentElement.scrollWidth > viewport + 1 || box.left < 4 ||
+            box.right > viewport - 4 || box.top < navBottom + 4 || box.bottom > innerHeight - 4) {
+          throw new Error(
+            `${label} or its focus outline is clipped at 320x700 ` +
+            `(x=${Math.round(box.x)}, y=${Math.round(box.y)}, ` +
+            `width=${Math.round(box.width)}, height=${Math.round(box.height)}, ` +
+            `page=${document.documentElement.scrollWidth}/${viewport}, ` +
+            `navBottom=${Math.round(navBottom)}, viewportHeight=${innerHeight}).`,
+          );
+        }
+        if ([shareSummary, formatSummary, previewButton, importButton, applyLoadedPreset].includes(element) &&
+            box.height < 44) {
+          throw new Error(`${label} has a compact touch target below 44px.`);
+        }
+        compactViewportChecks.push({
+          label,
+          x: Math.round(box.x),
+          y: Math.round(box.y),
+          width: Math.round(box.width),
+          height: Math.round(box.height),
+          documentWidth: document.documentElement.scrollWidth,
+        });
       }
     };
     if (phase === "keyboard") {
@@ -93369,6 +93398,7 @@ async function runPresetShareImportReview() {
       applied: true, offset: acknowledgement.offset,
       sameSource: activeSource === review.source, sameWorklet: workletNode === review.node,
       checkedBlocks: 16,
+      compactViewportChecks: compactImportReview ? compactViewportChecks : undefined,
     });
     testResult.dataset.status = "passed";
   } catch (error) {
