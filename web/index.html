@@ -182,7 +182,13 @@
             <p class="eyebrow" data-locale-key="deformer.practice.eyebrow">OPTIONAL OFFLINE PRACTICE</p>
             <h3 id="deformer-practice-title" data-locale-key="deformer.practice.title">Instrument isolation</h3>
           </div>
-          <span id="deformer-practice-status" class="status" role="status" aria-live="polite" data-locale-key="deformer.practice.checking">Checking for the local DeFormer runtime…</span>
+          <div class="deformer-status-panel">
+            <span id="deformer-practice-status" class="status" role="status" aria-live="polite" data-locale-key="deformer.practice.checking">Checking for the local DeFormer runtime…</span>
+            <details id="deformer-practice-run-details" class="deformer-run-details" hidden>
+              <summary data-locale-key="deformer.practice.runDetails">Run details</summary>
+              <p id="deformer-practice-run-metrics" class="status" aria-live="off"></p>
+            </details>
+          </div>
         </div>
         <p class="hint" data-locale-key="deformer.practice.help">Separate the selected audio with a DeFormer checkout and checkpoint you already installed. The file is sent only to a local service on this computer; inference runs outside the audio callback. Isolating a stem loads it in the player, where A–B looping is available.</p>
         <div class="transport" role="group" data-locale-aria-label="deformer.practice.controls">

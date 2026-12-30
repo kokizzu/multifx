@@ -40,6 +40,8 @@
     "deformer.practice.help": "Separate the selected song with a DeFormer checkout and checkpoint already installed on this computer. Audio is sent only to this computer’s loopback service. Choose one of the 12 stems to load it in the player, then use the A–B loop to practice a phrase. Separation runs offline from the audio callback.",
     "deformer.practice.separate": "Separate selected audio",
     "deformer.practice.clear": "Clear stems",
+    "deformer.practice.doneSummary": "{name} · {stemCount} stems ready",
+    "deformer.practice.runDetails": "Run details",
     "deformer.practice.license": "DeFormer code and weights are CC-BY-NC 4.0. TabletFX does not include or download them; supply your own local checkout, dependencies, and checkpoint.",
     "deformer.practice.isolate": "Play {stem}",
     "deformer.practice.notMeasured": "not measured",

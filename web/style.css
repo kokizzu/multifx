@@ -182,7 +182,13 @@ h2 { margin-bottom: 0; font-size: 1.12rem; letter-spacing: -0.02em; }
 #output-route-help { scroll-margin-top: 68px; }
 .practice-loop-panel .section-heading { margin-bottom: 0; }
 .practice-loop-panel h3 { margin: 0; color: #e7edf4; font-size: 0.94rem; }
-.practice-loop-panel .status { max-width: 58%; overflow-wrap: anywhere; text-align: right; font-variant-numeric: tabular-nums; }
+.practice-loop-panel:has(#practice-loop-status) .status { max-width: 58%; overflow-wrap: anywhere; text-align: right; font-variant-numeric: tabular-nums; }
+.deformer-status-panel { width: min(58%, 30rem); min-width: 0; text-align: right; overflow-wrap: anywhere; }
+.deformer-status-panel #deformer-practice-status { max-width: 100%; margin: 0; }
+.deformer-run-details { margin-top: 5px; text-align: left; color: #aeb9c6; }
+.deformer-run-details > summary { display: flex; min-height: 44px; align-items: center; justify-content: flex-end; color: #8fe2cb; font-size: 0.72rem; font-weight: 650; cursor: pointer; }
+.deformer-run-details > summary:focus-visible { outline: 2px solid #8fe8d1; outline-offset: 2px; border-radius: 3px; }
+.deformer-run-details .status { max-width: 100%; margin: 0; text-align: left; font-size: 0.7rem; line-height: 1.45; font-variant-numeric: tabular-nums; }
 .practice-loop-help { margin: 10px 0 0; line-height: 1.45; }
 .deformer-practice-panel { margin-top: 12px; }
 .deformer-stem-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 8px; margin-top: 12px; }
@@ -1473,6 +1479,8 @@ code { padding: 2px 5px; border-radius: 5px; background: #222b38; color: #d7e2ee
   .file-meta { align-items: stretch; flex-direction: column; gap: 4px; }
   .panel { padding: 16px; border-radius: 15px; }
   .section-heading { align-items: flex-start; flex-direction: column; }
+  .deformer-status-panel { width: 100%; max-width: 100%; text-align: left; }
+  .deformer-run-details > summary { justify-content: flex-start; }
   .jam-controls { grid-template-columns: 1fr; gap: 10px; }
   .jam-track-filters, .jam-track-metadata, .jam-track-ab-controls { grid-template-columns: 1fr; }
   .jam-track-playback-controls { grid-template-columns: 1fr; }

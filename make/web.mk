@@ -1229,10 +1229,20 @@ web-test-ui14f69-tablet-deformer-practice-review: web-build test-deformer-practi
 
 # Review DeFormer session cleanup and fresh-source re-separation on a tablet viewport.
 UI14F70_DEFORMER_CLEAR_REVIEW_OUTPUT_DIR ?= /tmp/multifx-ui14f70-deformer-clear-review
+UI14F70_REVIEW_BUILD ?= web-build
 .PHONY: web-test-ui14f70-tablet-deformer-clear-review
-web-test-ui14f70-tablet-deformer-clear-review: web-build test-deformer-practice
+web-test-ui14f70-tablet-deformer-clear-review: $(UI14F70_REVIEW_BUILD) test-deformer-practice
 	mkdir -p "$(UI14F70_DEFORMER_CLEAR_REVIEW_OUTPUT_DIR)"
-	$(PYTHON) scripts/web.py test-deformer-practice-clear-review --capture-test-review --review-output "$(UI14F70_DEFORMER_CLEAR_REVIEW_OUTPUT_DIR)/deformer-clear-reseparate-800x900.png" --review-width 800 --review-height 900 --review-mobile false --review-selector ".deformer-details"
+	$(PYTHON) scripts/web.py test-deformer-practice-clear-review --capture-test-review --review-output "$(UI14F70_DEFORMER_CLEAR_REVIEW_OUTPUT_DIR)/deformer-clear-reseparate-800x900.png" --review-width 800 --review-height 900 --review-mobile false --review-selector ".deformer-details" --review-tab-start-selector "#deformer-practice-separate" --review-tab-count 1 --review-focus-selector "#deformer-practice-clear"
+
+# Review the same DeFormer lifecycle at a phone-sized browser viewport.
+UI14F71_DEFORMER_CLEAR_MOBILE_REVIEW_OUTPUT_DIR ?= /tmp/multifx-ui14f71-deformer-clear-mobile-review
+UI14F71_REVIEW_BUILD ?= web-build
+.PHONY: web-test-ui14f71-mobile-deformer-clear-review
+web-test-ui14f71-mobile-deformer-clear-review: $(UI14F71_REVIEW_BUILD) test-deformer-practice
+	mkdir -p "$(UI14F71_DEFORMER_CLEAR_MOBILE_REVIEW_OUTPUT_DIR)"
+	$(PYTHON) scripts/web.py test-deformer-practice-clear-review --capture-test-review --review-output "$(UI14F71_DEFORMER_CLEAR_MOBILE_REVIEW_OUTPUT_DIR)/deformer-clear-reseparate-390x844.png" --review-width 390 --review-height 844 --review-mobile true --review-selector ".deformer-details" --review-tab-start-selector "#deformer-practice-separate" --review-tab-count 1 --review-focus-selector "#deformer-practice-clear"
+	$(PYTHON) scripts/web.py test-deformer-practice-clear-review --capture-test-review --review-output "$(UI14F71_DEFORMER_CLEAR_MOBILE_REVIEW_OUTPUT_DIR)/deformer-clear-reseparate-stem-bottom-390x844.png" --review-width 390 --review-height 844 --review-mobile true --review-selector "#deformer-practice-stems button[data-stem-id='strings']" --review-tab-start-selector "#deformer-practice-clear" --review-tab-count 12 --review-focus-selector "#deformer-practice-stems button[data-stem-id='strings']"
 
 web-smoke-deformer-practice: test-deformer-practice
 	$(PYTHON) scripts/web.py test-deformer-practice

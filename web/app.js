@@ -2649,6 +2649,8 @@ const practiceLoopMarkBButton = document.querySelector("#practice-loop-mark-b");
 const practiceLoopToggleButton = document.querySelector("#practice-loop-toggle");
 const practiceLoopStatus = document.querySelector("#practice-loop-status");
 const deformerPracticeStatus = document.querySelector("#deformer-practice-status");
+const deformerPracticeRunDetails = document.querySelector("#deformer-practice-run-details");
+const deformerPracticeRunMetrics = document.querySelector("#deformer-practice-run-metrics");
 const deformerPracticeSeparateButton = document.querySelector("#deformer-practice-separate");
 const deformerPracticeClearButton = document.querySelector("#deformer-practice-clear");
 const deformerPracticeStems = document.querySelector("#deformer-practice-stems");
@@ -10297,14 +10299,24 @@ function updateDeformerPracticeStemSelection(stemId) {
   });
 }
 
-function setDeformerSessionStatus(session, key) {
+function hideDeformerRunDetails() {
+  deformerPracticeRunDetails.hidden = true;
+  deformerPracticeRunDetails.open = false;
+  deformerPracticeRunMetrics.textContent = "";
+}
+
+function setDeformerSessionStatus(session) {
   const hostMemory = session.peak_host_rss_bytes === null
     ? { localeKey: "deformer.practice.notMeasured" }
     : bytesLabel(session.peak_host_rss_bytes);
   const acceleratorMemory = session.peak_accelerator_memory_bytes === null
     ? { localeKey: "deformer.practice.notMeasured" }
     : bytesLabel(session.peak_accelerator_memory_bytes);
-  setLocalizedStatus(deformerPracticeStatus, appLocaleCatalog, key, {
+  setLocalizedStatus(deformerPracticeStatus, appLocaleCatalog, "deformer.practice.doneSummary", {
+    name: session.source_name,
+    stemCount: session.stems.length,
+  });
+  setLocalizedStatus(deformerPracticeRunMetrics, appLocaleCatalog, "deformer.practice.done", {
     name: session.source_name,
     duration: session.duration_seconds.toFixed(2),
     seconds: session.separation_seconds.toFixed(2),
@@ -10317,9 +10329,12 @@ function setDeformerSessionStatus(session, key) {
     acceleratorMemory,
     hash: session.checkpoint_sha256.slice(0, 12),
   });
+  deformerPracticeRunDetails.hidden = false;
+  deformerPracticeRunDetails.open = window.innerWidth > 620;
 }
 
 async function refreshDeformerPracticeStatus() {
+  hideDeformerRunDetails();
   setLocalizedStatus(deformerPracticeStatus, appLocaleCatalog, "deformer.practice.checking");
   try {
     const response = await fetch("/api/deformer/status", { cache: "no-store" });
@@ -10332,7 +10347,7 @@ async function refreshDeformerPracticeStatus() {
     deformerPracticeSelectedStemId = null;
     renderDeformerPracticeStems();
     if (deformerSession) {
-      setDeformerSessionStatus(deformerSession, "deformer.practice.done");
+      setDeformerSessionStatus(deformerSession);
     } else {
       setLocalizedStatus(deformerPracticeStatus, appLocaleCatalog, "deformer.practice.ready", {
         device: payload.device || "unknown",
@@ -10354,6 +10369,7 @@ async function separateSelectedDeformerAudio() {
   const file = fileInput.files?.[0] || null;
   if (!file || !deformerServiceInfo?.available || deformerPracticeBusy) return;
   deformerPracticeBusy = true;
+  hideDeformerRunDetails();
   updateDeformerPracticeControls();
   setLocalizedStatus(deformerPracticeStatus, appLocaleCatalog, "deformer.practice.separating", {
     name: file.name,
@@ -10375,7 +10391,7 @@ async function separateSelectedDeformerAudio() {
     deformerSession = payload.session;
     deformerPracticeSelectedStemId = null;
     renderDeformerPracticeStems();
-    setDeformerSessionStatus(deformerSession, "deformer.practice.done");
+    setDeformerSessionStatus(deformerSession);
   } catch (error) {
     setLocalizedStatus(deformerPracticeStatus, appLocaleCatalog, "deformer.practice.failed", {
       message: error instanceof Error ? error.message : String(error),
@@ -10442,6 +10458,7 @@ async function clearDeformerPracticeSession() {
     deformerSession = null;
     deformerPracticeSelectedStemId = null;
     renderDeformerPracticeStems();
+    hideDeformerRunDetails();
     setLocalizedStatus(deformerPracticeStatus, appLocaleCatalog, "deformer.practice.cleared");
   } catch (error) {
     setLocalizedStatus(deformerPracticeStatus, appLocaleCatalog, "deformer.practice.failed", {
@@ -10650,6 +10667,9 @@ async function runDeformerPracticeBrowserSelfTest({ clearAndRepeat = false } = {
       assert(deformerSession === null && deformerPracticeStems.childElementCount === 0 &&
         deformerPracticeClearButton.disabled && !deformerPracticeSeparateButton.disabled,
       "Clear stems must remove the session and stem controls while keeping the selected local source ready.");
+      assert(deformerPracticeRunDetails.hidden && !deformerPracticeRunDetails.open &&
+        deformerPracticeRunMetrics.textContent === "",
+      "Clearing stems must remove the previous run measurements from the interface.");
       assert(activeSource === sourceBeforeClear && workletNode === workletBeforeClear &&
         sourceBeforeClear?.loop === true,
       "Clearing the stem session must not interrupt the already-playing isolated audio chain.");
@@ -10660,13 +10680,15 @@ async function runDeformerPracticeBrowserSelfTest({ clearAndRepeat = false } = {
       assert(fileName.textContent === "local-practice-song-2.wav" && !activeSource &&
         !practiceLoopEnabled && !hasValidPracticeLoop() && deformerPracticeSelectedStemId === null &&
         deformerPracticeStems.childElementCount === 0 && deformerPracticeClearButton.disabled &&
-        !deformerPracticeSeparateButton.disabled,
+        !deformerPracticeSeparateButton.disabled && deformerPracticeRunDetails.hidden,
       "Choosing a fresh local source must stop the previous stem and reset its loop, selection, and session UI.");
       deformerPracticeSeparateButton.click();
       await deformerTask;
       assert(deformerSession?.stems.length === STEM_IDS.length &&
         deformerSession.source_name === "local-practice-song-2.wav" &&
         deformerPracticeClearButton.disabled === false &&
+        !deformerPracticeRunDetails.hidden &&
+        deformerPracticeRunDetails.open === (window.innerWidth > 620) &&
         [...deformerPracticeStems.querySelectorAll("button[data-stem-id]")].every((button) =>
           button.getAttribute("aria-pressed") === "false"),
       "A fresh local source must separate into 12 stems with a clearable, unselected session.");
@@ -23726,6 +23748,7 @@ function renderLoadRows(load) {
 }
 
 fileInput.addEventListener("change", () => {
+  hideDeformerRunDetails();
   deformerPracticeSelectedStemId = null;
   deformerPracticeStems.querySelectorAll('button[aria-pressed="true"]').forEach((button) => {
     button.setAttribute("aria-pressed", "false");

@@ -1096,7 +1096,10 @@ def run_chrome_page(chrome: str, profile: Path, url: str,
                     review_height: int = 900,
                     review_mobile: bool = False,
                     review_selector: str = "",
-                    review_prepare_expression: str = "") -> tuple[dict, str]:
+                    review_prepare_expression: str = "",
+                    review_tab_start_selector: str = "",
+                    review_tab_count: int = 0,
+                    review_focus_selector: str = "") -> tuple[dict, str]:
     command = [
         chrome, "--headless=new", "--no-first-run", "--no-default-browser-check",
         "--no-sandbox", "--disable-dev-shm-usage", "--autoplay-policy=no-user-gesture-required",
@@ -1820,6 +1823,50 @@ def run_chrome_page(chrome: str, profile: Path, url: str,
                         "awaitPromise": True,
                     })
                     command_id += 1
+                if review_tab_count:
+                    if (review_tab_count < 0 or not review_tab_start_selector or
+                            not review_focus_selector):
+                        raise RuntimeError("Keyboard review requires a start, positive Tab count, and expected focus target.")
+                    focused = cdp_call(sock, stream, command_id, "Runtime.evaluate", {
+                        "expression": (
+                            "(()=>{const target=document.querySelector(" +
+                            json.dumps(review_tab_start_selector) +
+                            ");if(!target||target.disabled||target.tabIndex<0)return false;"
+                            "target.focus();return document.activeElement===target})()"
+                        ),
+                        "returnByValue": True,
+                    })
+                    command_id += 1
+                    if not focused.get("result", {}).get("result", {}).get("value"):
+                        raise RuntimeError(
+                            "UI review keyboard start control is missing, disabled, or not focusable: " +
+                            review_tab_start_selector
+                        )
+                    for _ in range(review_tab_count):
+                        for event_type in ("keyDown", "keyUp"):
+                            cdp_call(sock, stream, command_id, "Input.dispatchKeyEvent", {
+                                "type": event_type,
+                                "key": "Tab",
+                                "code": "Tab",
+                                "windowsVirtualKeyCode": 9,
+                                "nativeVirtualKeyCode": 9,
+                            })
+                            command_id += 1
+                    focused = cdp_call(sock, stream, command_id, "Runtime.evaluate", {
+                        "expression": (
+                            "(()=>{const target=document.querySelector(" +
+                            json.dumps(review_focus_selector) +
+                            ");return Boolean(target&&document.activeElement===target&&"
+                            "target.matches(':focus-visible'))})()"
+                        ),
+                        "returnByValue": True,
+                    })
+                    command_id += 1
+                    if not focused.get("result", {}).get("result", {}).get("value"):
+                        raise RuntimeError(
+                            "UI review Tab sequence did not leave visible keyboard focus on: " +
+                            review_focus_selector
+                        )
                 screenshot = cdp_call(sock, stream, command_id,
                                       "Page.captureScreenshot", {
                                           "format": "png",
@@ -4500,6 +4547,9 @@ def deformer_practice_browser_test(
     review_height: int = 900,
     review_mobile: bool = False,
     review_selector: str = "#deformer-practice-title",
+    review_tab_start_selector: str = "",
+    review_tab_count: int = 0,
+    review_focus_selector: str = "",
     selftest_mode: str = "deformer-practice",
 ) -> None:
     """Exercise local DeFormer upload, stem isolation, and playback with a stub."""
@@ -4596,22 +4646,46 @@ def deformer_practice_browser_test(
                         "const clear=document.querySelector('#deformer-practice-clear');"
                         "const separate=document.querySelector('#deformer-practice-separate');"
                         "const summary=details.querySelector('summary');"
+                        "const status=document.querySelector('#deformer-practice-status');"
+                        "const runDetails=document.querySelector('#deformer-practice-run-details');"
+                        "const metrics=document.querySelector('#deformer-practice-run-metrics');"
+                        "const runSummary=runDetails?.querySelector('summary');"
+                        "const privacy=document.querySelector('[data-locale-key=\"deformer.practice.help\"]');"
+                        "const license=document.querySelector('[data-locale-key=\"deformer.practice.license\"]');"
                         "const buttons=[...grid.querySelectorAll('button[data-stem-id]')];"
-                        "if(!clear||!separate||!summary||clear.disabled||buttons.length!==12||"
+                        "if(!clear||!separate||!summary||!status||!runDetails||!runSummary||!metrics||!privacy||!license||"
+                        "runDetails.hidden||status.dataset.localeMessageKey!=='deformer.practice.doneSummary'||"
+                        "runSummary.dataset.localeKey!=='deformer.practice.runDetails'||"
+                        "runDetails.open!==(innerWidth>620)||!metrics.textContent.trim()||"
+                        "!privacy.textContent.toLowerCase().includes('loopback')||"
+                        "!license.textContent.includes('CC-BY-NC 4.0')||"
+                        "!license.textContent.toLowerCase().includes('does not include or download'))"
+                        "throw new Error('DeFormer run status must be concise and keep detailed measurements in the expected disclosure state');"
+                        "if(clear.disabled||buttons.length!==12||"
                         "buttons.some(button=>button.getAttribute('aria-pressed')!=='false'))return false;"
                         "details.scrollIntoView({block:'start'});"
                         "window.scrollBy(0,-Math.ceil((nav?.getBoundingClientRect().height||0)+64));"
                         "const navBottom=nav?.getBoundingClientRect().bottom||0;"
                         "const summaryBox=summary.getBoundingClientRect();"
-                        "const controls=[separate,clear,...buttons].map(button=>button.getBoundingClientRect());"
-                        "const controlsFit=controls.every(box=>box.width>=44&&box.height>=44&&"
-                        "box.left>=2&&box.right<=innerWidth-2&&box.top>=navBottom+2&&"
+                        "const targets=[separate,clear,...buttons];"
+                        "const controls=targets.map(button=>button.getBoundingClientRect());"
+                        "const controlsSized=targets.every(target=>target.tabIndex===0)&&"
+                        "controls.every(box=>box.width>=44&&box.height>=44&&"
+                        "box.left>=2&&box.right<=innerWidth-2);"
+                        "let controlsReachable=controls.every(box=>box.top>=navBottom+2&&"
                         "box.bottom<=innerHeight-2);"
-                        "if(summaryBox.top<navBottom+2||!controlsFit||"
+                        "if(innerWidth<=400){const startY=window.scrollY;controlsReachable=true;"
+                        "for(const target of targets){target.scrollIntoView({block:'center'});"
+                        "const box=target.getBoundingClientRect();"
+                        "const stickyBottom=nav?.getBoundingClientRect().bottom||0;"
+                        "if(box.top<stickyBottom+2||box.bottom>innerHeight-2)controlsReachable=false;"
+                        "}window.scrollTo(0,startY)}"
+                        "if(summaryBox.top<navBottom+2||!controlsSized||!controlsReachable||"
                         "document.documentElement.scrollWidth>innerWidth+1)"
                         "throw new Error(JSON.stringify({summaryTop:summaryBox.top,navBottom,"
                         "controls:controls.map(box=>({left:box.left,right:box.right,top:box.top,"
                         "bottom:box.bottom,width:box.width,height:box.height})),"
+                        "controlsSized,controlsReachable,"
                         "pageWidth:document.documentElement.scrollWidth,viewportWidth:innerWidth}));"
                         "clear.focus();return document.activeElement===clear})()"
                     )
@@ -4634,6 +4708,9 @@ def deformer_practice_browser_test(
                 review_mobile=review_mobile,
                 review_selector=review_selector,
                 review_prepare_expression=review_prepare_expression,
+                review_tab_start_selector=review_tab_start_selector,
+                review_tab_count=review_tab_count,
+                review_focus_selector=review_focus_selector,
             )
             print(json.dumps(result, indent=2))
             if chrome_log:
@@ -6682,6 +6759,9 @@ def main() -> None:
     parser.add_argument("--review-height", type=int, default=900)
     parser.add_argument("--review-mobile", choices=("true", "false"), default="false")
     parser.add_argument("--review-selector", default="")
+    parser.add_argument("--review-tab-start-selector", default="")
+    parser.add_argument("--review-tab-count", type=int, default=0)
+    parser.add_argument("--review-focus-selector", default="")
     parser.add_argument("--review-dismiss-selector", default="")
     parser.add_argument("--review-wait-selector", default="")
     parser.add_argument("--capture-test-review", action="store_true")
@@ -6938,6 +7018,9 @@ def main() -> None:
             review_height=args.review_height,
             review_mobile=args.review_mobile == "true",
             review_selector=args.review_selector or "#deformer-practice-title",
+            review_tab_start_selector=args.review_tab_start_selector,
+            review_tab_count=args.review_tab_count,
+            review_focus_selector=args.review_focus_selector,
             selftest_mode=(
                 "deformer-practice-clear"
                 if action in ("test-deformer-practice-clear", "test-deformer-practice-clear-review")
