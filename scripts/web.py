@@ -4900,6 +4900,98 @@ def switch_browser_test(mode: str, review_output: Path | None = None,
         review_key = str(review_spec["key"])
         review_key_count = int(review_spec["key_count"])
 
+    if (review_output is not None and mode == "rig-monosynth" and
+            os.environ.get("RIG_MONOSYNTH_STEPS_BANK_PERSISTENCE_KEYBOARD_REVIEW")):
+        review_case = os.environ["RIG_MONOSYNTH_STEPS_BANK_PERSISTENCE_KEYBOARD_REVIEW"]
+        review_cases = {
+            "bank-9-12": {"bank": 2, "step": 9, "other_bank": 3, "tabs": 2, "value": 7},
+            "bank-13-16": {"bank": 3, "step": 13, "other_bank": 2, "tabs": 3, "value": -5},
+        }
+        if review_case not in review_cases:
+            raise RuntimeError("Unknown Mono Guitar Synth bank-persistence review case: " + review_case)
+        review_spec = review_cases[review_case]
+        bank_index = int(review_spec["bank"])
+        other_bank_index = int(review_spec["other_bank"])
+        step_index = int(review_spec["step"])
+        value = int(review_spec["value"])
+        bank_selector = f'#mono-editor .editor-pages button[aria-controls="mono-bank-{bank_index}"]'
+        other_bank_selector = f'#mono-editor .editor-pages button[aria-controls="mono-bank-{other_bank_index}"]'
+        step_selector = f"#mono-guitar-synth-arp-step-{step_index}"
+        output_selector = f"#mono-guitar-synth-arp-step-{step_index}-value"
+        review_prepare_expression = (
+            "(async()=>{const result=document.querySelector('#browser-test-result');"
+            "const stepsTab=document.querySelector('#mono-editor .editor-pages button[aria-controls=\"mono-steps\"]');"
+            "const enabled=document.querySelector('#mono-guitar-synth-arp-enabled');"
+            "const activeSteps=document.querySelector('#mono-guitar-synth-arp-steps');"
+            "const steps=Array.from({length:16},(_,index)=>document.querySelector('#mono-guitar-synth-arp-step-'+(index+1)));"
+            "const banks=Array.from({length:4},(_,index)=>document.querySelector('#mono-editor .editor-pages button[aria-controls=\"mono-bank-'+index+'\"]'));"
+            "const play=document.querySelector('#play-button');const status=document.querySelector('#audio-status');"
+            "if(result?.dataset.status!=='passed'||!stepsTab||!enabled||!activeSteps||steps.some(step=>!step)||"
+            "banks.some(bank=>!bank)||!play||play.disabled||!status)return false;"
+            "if(!enabled.checked)enabled.click();if(!enabled.checked||stepsTab.disabled)return false;"
+            "stepsTab.click();if(stepsTab.getAttribute('aria-pressed')!=='true')return false;"
+            "activeSteps.value='16';activeSteps.dispatchEvent(new Event('input',{bubbles:true}));"
+            "activeSteps.dispatchEvent(new Event('change',{bubbles:true}));if(activeSteps.value!=='16')return false;"
+            "for(const step of steps){step.value='0';step.dispatchEvent(new Event('input',{bubbles:true}));"
+            "step.dispatchEvent(new Event('change',{bubbles:true}))}"
+            "const first=steps[8];const last=steps[12];first.value='7';last.value='-5';"
+            "for(const step of [first,last]){step.dispatchEvent(new Event('input',{bubbles:true}));"
+            "step.dispatchEvent(new Event('change',{bubbles:true}))}"
+            "const firstOutput=document.querySelector('#mono-guitar-synth-arp-step-9-value');"
+            "const lastOutput=document.querySelector('#mono-guitar-synth-arp-step-13-value');"
+            "if(first.value!=='7'||last.value!=='-5'||firstOutput?.value!=='+7 semitones'||"
+            "lastOutput?.value!=='-5 semitones'||banks[0].getAttribute('aria-pressed')!=='true')return false;"
+            "result.hidden=true;const deadline=performance.now()+2000;play.click();"
+            "while(performance.now()<deadline){if(status.textContent.trim()==='Playing processed chain')return true;"
+            "await new Promise(resolve=>setTimeout(resolve,10))}return false})()"
+        )
+        selected_text = f"+{value} semitones" if value > 0 else f"{value} semitones"
+        review_after_capture_expression = (
+            "(async()=>{const page=document.querySelector('#mono-steps');"
+            "const stepsTab=document.querySelector('#mono-editor .editor-pages button[aria-controls=\"mono-steps\"]');"
+            "const target=document.querySelector(" + json.dumps(bank_selector) + ");"
+            "const other=document.querySelector(" + json.dumps(other_bank_selector) + ");"
+            "const targetPage=document.querySelector(" + json.dumps(f"#mono-bank-{bank_index}") + ");"
+            "const otherPage=document.querySelector(" + json.dumps(f"#mono-bank-{other_bank_index}") + ");"
+            "const step=document.querySelector(" + json.dumps(step_selector) + ");"
+            "const output=document.querySelector(" + json.dumps(output_selector) + ");"
+            "const stepNine=document.querySelector('#mono-guitar-synth-arp-step-9');"
+            "const stepThirteen=document.querySelector('#mono-guitar-synth-arp-step-13');"
+            "const outputNine=document.querySelector('#mono-guitar-synth-arp-step-9-value');"
+            "const outputThirteen=document.querySelector('#mono-guitar-synth-arp-step-13-value');"
+            "const status=document.querySelector('#audio-status');const nav=document.querySelector('.workspace-nav');"
+            "if(!page||!stepsTab||!target||!other||!targetPage||!otherPage||!step||!output||"
+            "!stepNine||!stepThirteen||!outputNine||!outputThirteen||!status||!nav)return false;"
+            "const expectedTargetValue=" + str(value) + ";const expectedTargetText=" + json.dumps(selected_text) + ";"
+            "if(Number(stepNine.value)!==7||Number(stepThirteen.value)!==-5||step.value!==String(expectedTargetValue)||output.value!==expectedTargetText)return false;"
+            "other.focus();other.click();if(other.getAttribute('aria-pressed')!=='true'||!targetPage.hidden||!otherPage||otherPage.hidden)return false;"
+            "target.focus();target.click();await new Promise(resolve=>requestAnimationFrame(resolve));"
+            "const tabBox=stepsTab.getBoundingClientRect();const box=step.parentElement.getBoundingClientRect();"
+            "const navigationBottom=nav.getBoundingClientRect().bottom;"
+            "const state={status:status.textContent.trim(),stepsSelected:stepsTab.getAttribute('aria-pressed'),"
+            "targetSelected:target.getAttribute('aria-pressed'),otherSelected:other.getAttribute('aria-pressed'),"
+            "targetHidden:targetPage.hidden,otherHidden:otherPage.hidden,active:document.activeElement?.getAttribute('aria-controls')||'',"
+            "focusVisible:target.matches(':focus-visible'),stepValue:Number(step.value),stepOutput:output.value,"
+            "stepNine:Number(stepNine.value),stepNineOutput:outputNine.value,stepThirteen:Number(stepThirteen.value),"
+            "stepThirteenOutput:outputThirteen.value,tabTop:tabBox.top,tabBottom:tabBox.bottom,tabHeight:tabBox.height,"
+            "boxTop:box.top,boxBottom:box.bottom,boxHeight:box.height,navigationBottom,viewportWidth:innerWidth,"
+            "documentWidth:document.documentElement.scrollWidth};"
+            "const passed=state.status==='Playing processed chain'&&state.stepsSelected==='true'&&"
+            "state.targetSelected==='true'&&state.otherSelected==='false'&&!state.targetHidden&&state.otherHidden&&"
+            "state.active===target.getAttribute('aria-controls')&&state.focusVisible&&state.stepValue===expectedTargetValue&&"
+            "state.stepOutput===expectedTargetText&&state.stepNine===7&&state.stepNineOutput==='+7 semitones'&&"
+            "state.stepThirteen===-5&&state.stepThirteenOutput==='-5 semitones'&&state.tabHeight>=44&&"
+            "state.tabTop>=navigationBottom+2&&state.tabBottom<=innerHeight&&state.boxHeight>=44&&"
+            "state.boxTop>=navigationBottom+2&&state.boxBottom<=innerHeight&&state.documentWidth<=state.viewportWidth+1;"
+            "return {passed,...state}})()"
+        )
+        review_selector = "#mono-steps"
+        review_tab_start_selector = '#mono-editor .editor-pages button[aria-controls="mono-bank-0"]'
+        review_tab_count = int(review_spec["tabs"])
+        review_focus_selector = bank_selector
+        review_key = "Enter"
+        review_key_count = 1
+
     LocalWebHandler.request_paths = []
     server = ThreadingHTTPServer(("127.0.0.1", 0), LocalWebHandler)
     server.daemon_threads = True
