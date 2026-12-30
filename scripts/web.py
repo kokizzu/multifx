@@ -2123,6 +2123,7 @@ def run_chrome_page(chrome: str, profile: Path, url: str,
                             "value": node.get("value", {}).get("value"),
                             "disabled": properties.get("disabled"),
                             "checked": properties.get("checked"),
+                            "pressed": properties.get("pressed"),
                             "focused": properties.get("focused"),
                             "focusable": properties.get("focusable"),
                             "valuemin": properties.get("valuemin"),
@@ -5999,6 +6000,100 @@ def switch_browser_test(mode: str, review_output: Path | None = None,
             },
             "#mono-guitar-synth-arp-tempo-bpm": {
                 "ignored": True, "role": "none",
+            },
+        }
+
+    if (review_output is not None and mode == "rig-monosynth" and
+            os.environ.get("UI14F94_MONOSYNTH_BANK_ACCESSIBILITY_REVIEW") == "1"):
+        review_prepare_expression = (
+            "(async()=>{const result=document.querySelector('#browser-test-result');"
+            "const stepsTab=document.querySelector('#mono-editor .editor-pages button[aria-controls=\"mono-steps\"]');"
+            "const enabled=document.querySelector('#mono-guitar-synth-arp-enabled');"
+            "const activeSteps=document.querySelector('#mono-guitar-synth-arp-steps');"
+            "const banks=Array.from({length:4},(_,index)=>document.querySelector('#mono-editor .editor-pages button[aria-controls=\"mono-bank-'+index+'\"]'));"
+            "const stepControls=Array.from({length:16},(_,index)=>document.querySelector('#mono-guitar-synth-arp-step-'+(index+1)));"
+            "const play=document.querySelector('#play-button');const status=document.querySelector('#audio-status');"
+            "if(result?.dataset.status!=='passed'||!stepsTab||!enabled||!activeSteps||banks.some(bank=>!bank)||"
+            "stepControls.some(step=>!step)||!play||play.disabled||!status)return false;"
+            "if(!enabled.checked)enabled.click();if(!enabled.checked||stepsTab.disabled)return false;"
+            "stepsTab.click();if(stepsTab.getAttribute('aria-pressed')!=='true')return false;"
+            "activeSteps.value='16';activeSteps.dispatchEvent(new Event('input',{bubbles:true}));"
+            "activeSteps.dispatchEvent(new Event('change',{bubbles:true}));"
+            "for(const step of stepControls){step.value='0';step.dispatchEvent(new Event('input',{bubbles:true}));"
+            "step.dispatchEvent(new Event('change',{bubbles:true}))}"
+            "if(activeSteps.value!=='16'||banks[0].disabled||banks[0].getAttribute('aria-pressed')!=='true'||"
+            "banks.slice(1).some(bank=>bank.getAttribute('aria-pressed')==='true'))return false;"
+            "const originalPost=MessagePort.prototype.postMessage;window.__ui14f94Worklet={originalPost,port:null,last:null,count:0,identityChanges:0};"
+            "MessagePort.prototype.postMessage=function(message,...transfer){if(message?.type==='mono-guitar-synth'){"
+            "const state=window.__ui14f94Worklet;const values=Array.from(message.value||[]);"
+            "if(!state.port)state.port=this;else if(state.port!==this)state.identityChanges++;"
+            "state.last=values;state.count++}return originalPost.call(this,message,...transfer)};"
+            "result.hidden=true;const deadline=performance.now()+2000;play.click();"
+            "while(performance.now()<deadline){if(status.textContent.trim()==='Playing processed chain')return true;"
+            "await new Promise(resolve=>setTimeout(resolve,10))}return false})()"
+        )
+        review_before_capture_expression = (
+            "(()=>{const stepsTab=document.querySelector('#mono-editor .editor-pages button[aria-controls=\"mono-steps\"]');"
+            "const page=document.querySelector('#mono-steps');const activeSteps=document.querySelector('#mono-guitar-synth-arp-steps');"
+            "const banks=Array.from({length:4},(_,index)=>document.querySelector('#mono-editor .editor-pages button[aria-controls=\"mono-bank-'+index+'\"]'));"
+            "const bankPages=Array.from({length:4},(_,index)=>document.querySelector('#mono-bank-'+index));"
+            "const step=document.querySelector('#mono-guitar-synth-arp-step-5');"
+            "const output=document.querySelector('#mono-guitar-synth-arp-step-5-value');"
+            "const status=document.querySelector('#audio-status');const nav=document.querySelector('.workspace-nav');"
+            "const worklet=window.__ui14f94Worklet;const config=worklet?.last;"
+            "if(!stepsTab||!page||!activeSteps||banks.some(bank=>!bank)||bankPages.some(bank=>!bank)||!step||!output||!status||!nav)return false;"
+            "const row=step.parentElement.getBoundingClientRect();const bankBox=banks[1].getBoundingClientRect();"
+            "const tabBox=stepsTab.getBoundingClientRect();const navBottom=nav.getBoundingClientRect().bottom;"
+            "const selected=banks.map(bank=>bank.getAttribute('aria-pressed'));"
+            "const state={status:status.textContent.trim(),stepsSelected:stepsTab.getAttribute('aria-pressed'),pageHidden:page.hidden,"
+            "activeSteps:Number(activeSteps.value),selected,hidden:bankPages.map(bank=>bank.hidden),disabled:banks.map(bank=>bank.disabled),"
+            "active:document.activeElement?.id||'',focusVisible:step.matches(':focus-visible'),value:Number(step.value),output:output.value,"
+            "tabHeight:tabBox.height,tabTop:tabBox.top,tabBottom:tabBox.bottom,bankHeight:bankBox.height,bankTop:bankBox.top,bankBottom:bankBox.bottom,"
+            "rowHeight:row.height,rowTop:row.top,rowBottom:row.bottom,navBottom,viewportWidth:innerWidth,documentWidth:document.documentElement.scrollWidth,"
+            "workletCount:worklet?.count||0,workletIdentityChanges:worklet?.identityChanges||0,workletSteps:Number(config?.[8]),workletStep5:Number(config?.[18])};"
+            "state.passed=state.status==='Playing processed chain'&&state.stepsSelected==='true'&&!state.pageHidden&&state.activeSteps===16&&"
+            "state.selected.join(',')==='false,true,false,false'&&state.hidden.join(',')==='true,false,true,true'&&"
+            "state.disabled.join(',')==='false,false,false,false'&&state.active==='mono-guitar-synth-arp-step-5'&&state.focusVisible&&"
+            "state.value===1&&state.output==='+1 semitones'&&state.tabHeight>=44&&state.tabTop>=state.navBottom+2&&state.tabBottom<=innerHeight&&"
+            "state.bankHeight>=44&&state.bankTop>=state.navBottom+2&&state.bankBottom<=innerHeight&&state.rowHeight>=44&&"
+            "state.rowTop>=state.navBottom+2&&state.rowBottom<=innerHeight&&state.documentWidth<=state.viewportWidth+1&&"
+            "state.workletCount>=1&&state.workletIdentityChanges===0&&state.workletSteps===16&&state.workletStep5===1;"
+            "if(worklet?.originalPost)MessagePort.prototype.postMessage=worklet.originalPost;return state})()"
+        )
+        review_selector = "#mono-steps"
+        review_tab_start_selector = '#mono-editor .editor-pages button[aria-controls="mono-bank-0"]'
+        review_tab_count = 1
+        review_focus_selector = '#mono-editor .editor-pages button[aria-controls="mono-bank-1"]'
+        review_key = "Enter"
+        review_key_count = 1
+        review_before_capture_keys = [("Tab", False)] * 3 + [("ArrowRight", False)]
+        review_accessibility_selectors = [
+            '#mono-steps .editor-pages[aria-label="Synth step bank"]',
+            *[
+                f'#mono-steps .editor-pages button[aria-controls="mono-bank-{index}"]'
+                for index in range(4)
+            ],
+            "#mono-guitar-synth-arp-step-5",
+        ]
+        review_accessibility_expectations = {
+            '#mono-steps .editor-pages[aria-label="Synth step bank"]': {
+                "ignored": False, "role": "group", "name": "Synth step bank",
+            },
+            '#mono-steps .editor-pages button[aria-controls="mono-bank-0"]': {
+                "ignored": False, "role": "button", "name": "1–4", "pressed": "false", "focusable": True,
+            },
+            '#mono-steps .editor-pages button[aria-controls="mono-bank-1"]': {
+                "ignored": False, "role": "button", "name": "5–8", "pressed": "true", "focusable": True,
+            },
+            '#mono-steps .editor-pages button[aria-controls="mono-bank-2"]': {
+                "ignored": False, "role": "button", "name": "9–12", "pressed": "false", "focusable": True,
+            },
+            '#mono-steps .editor-pages button[aria-controls="mono-bank-3"]': {
+                "ignored": False, "role": "button", "name": "13–16", "pressed": "false", "focusable": True,
+            },
+            "#mono-guitar-synth-arp-step-5": {
+                "ignored": False, "role": "slider", "name": "Step 5 semitone shift", "value": 1,
+                "valuemin": -24, "valuemax": 24, "focused": True, "focusable": True,
             },
         }
 
