@@ -85,6 +85,7 @@ PYTHON ?= python3
 .PHONY: plan-ui14f75-deformer-recovery-checkpoint test-ui14f75-deformer-recovery-checkpoint apply-ui14f75-deformer-recovery-checkpoint verify-ui14f75-deformer-recovery-checkpoint
 .PHONY: plan-ui14f76-monosynth-keyboard-checkpoint test-ui14f76-monosynth-keyboard-checkpoint apply-ui14f76-monosynth-keyboard-checkpoint verify-ui14f76-monosynth-keyboard-checkpoint
 .PHONY: web-test-ui14f77-monosynth-page-keyboard-review
+.PHONY: plan-ui14f77-monosynth-page-checkpoint test-ui14f77-monosynth-page-checkpoint apply-ui14f77-monosynth-page-checkpoint verify-ui14f77-monosynth-page-checkpoint
 
 DATA_DIR ?= auto
 FIXTURE_LINK ?= testdata/reference_audio
