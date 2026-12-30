@@ -103,6 +103,7 @@ PYTHON ?= python3
 .PHONY: plan-ui14f84-monosynth-exact-value-checkpoint test-ui14f84-monosynth-exact-value-checkpoint apply-ui14f84-monosynth-exact-value-checkpoint verify-ui14f84-monosynth-exact-value-checkpoint
 .PHONY: plan-ui14f85-monosynth-step-boundary-checkpoint test-ui14f85-monosynth-step-boundary-checkpoint apply-ui14f85-monosynth-step-boundary-checkpoint verify-ui14f85-monosynth-step-boundary-checkpoint
 .PHONY: plan-ui14f86-monosynth-arp-timing-checkpoint test-ui14f86-monosynth-arp-timing-checkpoint apply-ui14f86-monosynth-arp-timing-checkpoint verify-ui14f86-monosynth-arp-timing-checkpoint
+.PHONY: plan-ui14f87-monosynth-arp-division-checkpoint test-ui14f87-monosynth-arp-division-checkpoint apply-ui14f87-monosynth-arp-division-checkpoint verify-ui14f87-monosynth-arp-division-checkpoint
 
 DATA_DIR ?= auto
 FIXTURE_LINK ?= testdata/reference_audio
