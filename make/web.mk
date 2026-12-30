@@ -360,6 +360,14 @@ web-test-ui14f88-monosynth-arp-free-division-review: web-js-check
 	RIG_MONOSYNTH_ARP_FREE_DIVISION_KEYBOARD_REVIEW=1 SYNTH_VOICE=fm-four-operator $(PYTHON) scripts/web.py --capture-test-review --review-output "$(UI14F88_MONOSYNTH_REVIEW_OUTPUT_DIR)/arp-free-division-320x700.png" --review-width 320 --review-height 700 --review-mobile true --review-selector "#mono-arp" --review-tab-start-selector "#mono-guitar-synth-arp-enabled" --review-tab-count 1 --review-focus-selector "#mono-guitar-synth-arp-free-step-ms" test-rig-monosynth
 	RIG_MONOSYNTH_ARP_FREE_DIVISION_KEYBOARD_REVIEW=1 SYNTH_VOICE=fm-four-operator $(PYTHON) scripts/web.py --capture-test-review --review-output "$(UI14F88_MONOSYNTH_REVIEW_OUTPUT_DIR)/arp-free-division-800x900.png" --review-width 800 --review-height 900 --review-mobile false --review-selector "#mono-arp" --review-tab-start-selector "#mono-guitar-synth-arp-enabled" --review-tab-count 1 --review-focus-selector "#mono-guitar-synth-arp-free-step-ms" test-rig-monosynth
 
+# Review keyboard return from Free to synced Eighth Arp division during local guitar playback.
+UI14F89_MONOSYNTH_REVIEW_OUTPUT_DIR ?= /tmp/multifx-ui14f89-monosynth-arp-synced-return-review
+.PHONY: web-test-ui14f89-monosynth-arp-synced-return-review
+web-test-ui14f89-monosynth-arp-synced-return-review: web-js-check
+	mkdir -p "$(UI14F89_MONOSYNTH_REVIEW_OUTPUT_DIR)"
+	RIG_MONOSYNTH_ARP_SYNCED_RETURN_KEYBOARD_REVIEW=1 SYNTH_VOICE=fm-four-operator $(PYTHON) scripts/web.py --capture-test-review --review-output "$(UI14F89_MONOSYNTH_REVIEW_OUTPUT_DIR)/arp-synced-return-320x700.png" --review-width 320 --review-height 700 --review-mobile true --review-selector "#mono-arp" --review-tab-start-selector "#mono-guitar-synth-arp-enabled" --review-tab-count 1 --review-focus-selector "#mono-guitar-synth-arp-tempo-bpm-exact-value" test-rig-monosynth
+	RIG_MONOSYNTH_ARP_SYNCED_RETURN_KEYBOARD_REVIEW=1 SYNTH_VOICE=fm-four-operator $(PYTHON) scripts/web.py --capture-test-review --review-output "$(UI14F89_MONOSYNTH_REVIEW_OUTPUT_DIR)/arp-synced-return-800x900.png" --review-width 800 --review-height 900 --review-mobile false --review-selector "#mono-arp" --review-tab-start-selector "#mono-guitar-synth-arp-enabled" --review-tab-count 1 --review-focus-selector "#mono-guitar-synth-arp-tempo-bpm-exact-value" test-rig-monosynth
+
 .PHONY: web-test-rig-note
 web-test-rig-note: web-js-check
 	$(PYTHON) scripts/web.py test-rig-note
