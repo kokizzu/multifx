@@ -638,6 +638,19 @@ apply-ui14f77-monosynth-page-checkpoint:
 verify-ui14f77-monosynth-page-checkpoint:
 	$(PYTHON) scripts/record_ui14f77_monosynth_page_keyboard_checkpoint.py verify
 
+.PHONY: plan-ui14f78-monosynth-arp-checkpoint test-ui14f78-monosynth-arp-checkpoint apply-ui14f78-monosynth-arp-checkpoint verify-ui14f78-monosynth-arp-checkpoint
+plan-ui14f78-monosynth-arp-checkpoint:
+	$(PYTHON) scripts/record_ui14f78_monosynth_arp_keyboard_checkpoint.py plan
+
+test-ui14f78-monosynth-arp-checkpoint:
+	$(PYTHON) scripts/record_ui14f78_monosynth_arp_keyboard_checkpoint.py test
+
+apply-ui14f78-monosynth-arp-checkpoint:
+	$(PYTHON) scripts/record_ui14f78_monosynth_arp_keyboard_checkpoint.py apply
+
+verify-ui14f78-monosynth-arp-checkpoint:
+	$(PYTHON) scripts/record_ui14f78_monosynth_arp_keyboard_checkpoint.py verify
+
 .PHONY: plan-prime-drum-mute-checkpoint apply-prime-drum-mute-checkpoint verify-prime-drum-mute-checkpoint test-prime-drum-mute-checkpoint
 plan-prime-drum-mute-checkpoint:
 	$(PYTHON) scripts/record_prime_drum_mute_checkpoint.py plan
