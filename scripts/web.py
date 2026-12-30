@@ -4500,6 +4500,7 @@ def deformer_practice_browser_test(
     review_height: int = 900,
     review_mobile: bool = False,
     review_selector: str = "#deformer-practice-title",
+    selftest_mode: str = "deformer-practice",
 ) -> None:
     """Exercise local DeFormer upload, stem isolation, and playback with a stub."""
     from deformer_practice import STEM_IDS
@@ -4574,7 +4575,7 @@ def deformer_practice_browser_test(
             temp_dir.mkdir()
             url = (
                 f"http://127.0.0.1:{server.server_port}/web/index.html"
-                "?selftest=deformer-practice"
+                f"?selftest={selftest_mode}"
             )
             review_prepare_expression = ""
             if review_output is not None:
@@ -4587,10 +4588,39 @@ def deformer_practice_browser_test(
                     "details.open=true;panel.scrollIntoView({block:'start'});"
                     "const nav=document.querySelector('.workspace-nav');"
                     "window.scrollBy(0,-Math.ceil((nav?.getBoundingClientRect().height||0)+8));"
-                    "result.hidden=true;const active=document.querySelector("
-                    "'#deformer-practice-stems button[data-stem-id=\"e_guitar\"]');"
-                    "if(!active)return false;active.focus();return document.activeElement===active})()"
+                    "result.hidden=true;"
                 )
+                if selftest_mode == "deformer-practice-clear":
+                    review_prepare_expression += (
+                        "const grid=document.querySelector('#deformer-practice-stems');"
+                        "const clear=document.querySelector('#deformer-practice-clear');"
+                        "const separate=document.querySelector('#deformer-practice-separate');"
+                        "const summary=details.querySelector('summary');"
+                        "const buttons=[...grid.querySelectorAll('button[data-stem-id]')];"
+                        "if(!clear||!separate||!summary||clear.disabled||buttons.length!==12||"
+                        "buttons.some(button=>button.getAttribute('aria-pressed')!=='false'))return false;"
+                        "details.scrollIntoView({block:'start'});"
+                        "window.scrollBy(0,-Math.ceil((nav?.getBoundingClientRect().height||0)+64));"
+                        "const navBottom=nav?.getBoundingClientRect().bottom||0;"
+                        "const summaryBox=summary.getBoundingClientRect();"
+                        "const controls=[separate,clear,...buttons].map(button=>button.getBoundingClientRect());"
+                        "const controlsFit=controls.every(box=>box.width>=44&&box.height>=44&&"
+                        "box.left>=2&&box.right<=innerWidth-2&&box.top>=navBottom+2&&"
+                        "box.bottom<=innerHeight-2);"
+                        "if(summaryBox.top<navBottom+2||!controlsFit||"
+                        "document.documentElement.scrollWidth>innerWidth+1)"
+                        "throw new Error(JSON.stringify({summaryTop:summaryBox.top,navBottom,"
+                        "controls:controls.map(box=>({left:box.left,right:box.right,top:box.top,"
+                        "bottom:box.bottom,width:box.width,height:box.height})),"
+                        "pageWidth:document.documentElement.scrollWidth,viewportWidth:innerWidth}));"
+                        "clear.focus();return document.activeElement===clear})()"
+                    )
+                else:
+                    review_prepare_expression += (
+                        "const active=document.querySelector("
+                        "'#deformer-practice-stems button[data-stem-id=\"e_guitar\"]');"
+                        "if(!active)return false;active.focus();return document.activeElement===active})()"
+                    )
             result, chrome_log = run_chrome_page(
                 chrome,
                 temp_dir / "chrome-profile",
@@ -6663,6 +6693,7 @@ def main() -> None:
         "test-practice-position", "test-rig-trim", "test-rig-volume", "test-rig-gate", "test-rig-pedal-comp", "test-rig-studio", "test-rig-optical", "test-rig-fet",
         "test-rig-swell", "test-rig-rotary", "test-rig-ring", "test-rig-slicer", "test-rig-step-filter", "test-rig-notch", "test-rig-spectral", "test-rig-chamber", "test-rig-dattorro", "test-rig-formant", "test-rig-resonator", "test-rig-crusher", "test-rig-mbc", "test-rig-reverse", "test-rig-ducking", "test-rig-modulated", "test-rig-memory", "test-rig-small-hall", "test-rig-large-hall", "test-rig-studio-delay", "test-rig-texture", "test-rig-inline", "test-rig-catalog", "test-rig-handoff", "test-rig-load", "test-rig-tuner", "test-rig-boost", "test-rig-treble", "test-rig-mice", "test-rig-overdrive", "test-rig-mid-overdrive", "test-rig-high-gain", "test-rig-round-fuzz", "test-rig-soft-drive", "test-rig-tremolo", "test-rig-chorus", "test-rig-flanger", "test-rig-phaser", "test-rig-vibrato", "test-rig-peq", "test-rig-digital-delay", "test-rig-poly-pitch", "test-rig-guitar-eq", "test-rig-bass-eq", "test-rig-shelf-tilt", "test-rig-room", "test-rig-hall-reverb", "test-rig-plate", "test-rig-spring", "test-rig-filtered", "test-rig-sweep", "test-rig-dimension", "test-rig-triple", "test-rig-fourband", "test-rig-diatonic", "test-rig-arp", "test-rig-monosynth", "test-rig-note", "test-rig-grain", "test-rig-pitch-feedback", "test-rig-sustain", "test-rig-shimmer", "test-rig-convolution", "test-rig-five-eq", "test-rig-phrase", "test-rig-enhancer", "test-rig-resonant-delay", "test-rig-harmonic", "test-rig-autoswell", "test-rig-shuffle", "test-rig-tentap", "test-rig-autopan", "test-rig-megatap", "test-rig-deesser", "test-rig-dual", "test-rig-vibe", "test-rig-multidelay", "test-rig-porta", "test-rig-pseq", "test-rig-rhythm", "test-rig-plex", "test-rig-celestial", "test-rig-tri", "test-rig-cloud", "test-rig-merc", "test-rig-tzf", "test-rig-octo", "test-rig-am", "test-rig-tape", "test-rig-ofuzz", "test-rig-xvr", "test-rig-ash", "test-rig-pan", "test-rig-hold", "test-rig-sfd", "test-rig-vp", "test-rig-outgain", "test-rig-peak", "test-rig-sf", "test-rig-strem", "test-rig-dlp", "test-rig-cpd", "test-rig-cir", "test-rig-odiv", "test-rig-dtake", "test-rig-eqfive", "test-rig-optrem", "test-rig-btrem", "test-rig-vibra", "test-rig-uvibe", "test-rig-osc4", "test-rig-pdet", "test-rig-heel", "test-rig-mutant", "test-rig-fchr", "test-rig-xeq", "test-rig-speq", "test-rig-fdh", "test-rig-c3d", "test-rig-fsd", "test-rig-prm", "test-rig-frs", "test-rig-ess", "test-rig-euc", "test-rig-drm", "test-rig-flr", "test-rig-tsf", "test-rig-tlp", "test-rig-ldr", "test-rig-rat", "test-rig-nlr", "test-rig-hsp", "test-rig-dbl", "test-rig-cex", "test-rig-ccx", "test-rig-tes", "test-rig-acs", "test-rig-pbx", "test-rig-elv", "test-rig-rrv", "test-rig-bpp", "test-rig-csh", "test-rig-pbd", "test-rig-fbk", "test-rig-shv", "test-rig-tsd", "test-rig-tbt", "test-rig-mbd", "test-rig-bas", "test-rig-cuts", "test-rig-wah", "test-rig-replace", "test-rig-order", "test-rig-copy-order", "test-rig-export", "test-rig-recovery", "test-rig-saved", "test-rig-drive-preset", "test-rig-capture-fir", "test-rig-capture", "test-rig-scene-share", "test-rig-scene-drives", "test-rig-move", "test-rig-drag", "test-rig-scene-order", "test-source-level", "test-source-stereo",
         "serve-deformer", "test-deformer-practice", "test-deformer-practice-review",
+        "test-deformer-practice-clear", "test-deformer-practice-clear-review",
         "test-guitar-graphic-eq",
         "test-jam-fretboard",
         "test-nam-inspector",
@@ -6894,13 +6925,24 @@ def main() -> None:
         except (DeFormerPracticeError, OSError, ValueError) as error:
             raise SystemExit(str(error)) from error
         serve_deformer_web(LocalWebHandler, runner, args.port)
-    elif action in ("test-deformer-practice", "test-deformer-practice-review"):
+    elif action in (
+        "test-deformer-practice", "test-deformer-practice-review",
+        "test-deformer-practice-clear", "test-deformer-practice-clear-review",
+    ):
         deformer_practice_browser_test(
-            review_output=args.review_output if action == "test-deformer-practice-review" else None,
+            review_output=(
+                args.review_output if args.capture_test_review and
+                action != "test-deformer-practice" else None
+            ),
             review_width=args.review_width,
             review_height=args.review_height,
             review_mobile=args.review_mobile == "true",
             review_selector=args.review_selector or "#deformer-practice-title",
+            selftest_mode=(
+                "deformer-practice-clear"
+                if action in ("test-deformer-practice-clear", "test-deformer-practice-clear-review")
+                else "deformer-practice"
+            ),
         )
     elif action == "test-guitar-graphic-eq":
         browser_test(guitar_graphic_eq_only=True)

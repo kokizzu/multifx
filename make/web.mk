@@ -1213,7 +1213,7 @@ DEFORMER_CHECKPOINT ?=
 DEFORMER_DEVICE ?= auto
 DEFORMER_PORT ?= 8001
 
-.PHONY: web-serve-deformer web-test-deformer-practice web-smoke-deformer-practice
+.PHONY: web-serve-deformer web-test-deformer-practice web-smoke-deformer-practice web-smoke-deformer-clear-practice
 web-serve-deformer: web-build
 	$(PYTHON) scripts/web.py serve-deformer --deformer-root "$(DEFORMER_ROOT)" --checkpoint "$(DEFORMER_CHECKPOINT)" --device "$(DEFORMER_DEVICE)" --port "$(DEFORMER_PORT)"
 
@@ -1227,8 +1227,18 @@ web-test-ui14f69-tablet-deformer-practice-review: web-build test-deformer-practi
 	mkdir -p "$(UI14F69_DEFORMER_REVIEW_OUTPUT_DIR)"
 	$(PYTHON) scripts/web.py test-deformer-practice-review --capture-test-review --review-output "$(UI14F69_DEFORMER_REVIEW_OUTPUT_DIR)/deformer-practice-800x900.png" --review-width 800 --review-height 900 --review-mobile false --review-selector "#deformer-practice-title"
 
+# Review DeFormer session cleanup and fresh-source re-separation on a tablet viewport.
+UI14F70_DEFORMER_CLEAR_REVIEW_OUTPUT_DIR ?= /tmp/multifx-ui14f70-deformer-clear-review
+.PHONY: web-test-ui14f70-tablet-deformer-clear-review
+web-test-ui14f70-tablet-deformer-clear-review: web-build test-deformer-practice
+	mkdir -p "$(UI14F70_DEFORMER_CLEAR_REVIEW_OUTPUT_DIR)"
+	$(PYTHON) scripts/web.py test-deformer-practice-clear-review --capture-test-review --review-output "$(UI14F70_DEFORMER_CLEAR_REVIEW_OUTPUT_DIR)/deformer-clear-reseparate-800x900.png" --review-width 800 --review-height 900 --review-mobile false --review-selector ".deformer-details"
+
 web-smoke-deformer-practice: test-deformer-practice
 	$(PYTHON) scripts/web.py test-deformer-practice
+
+web-smoke-deformer-clear-practice: test-deformer-practice
+	$(PYTHON) scripts/web.py test-deformer-practice-clear
 
 # Bounded browser-local visual skins stay outside the audio route.
 .PHONY: test-pedal-skins web-test-pedal-skins

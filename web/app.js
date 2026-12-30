@@ -10453,7 +10453,7 @@ async function clearDeformerPracticeSession() {
   }
 }
 
-async function runDeformerPracticeBrowserSelfTest() {
+async function runDeformerPracticeBrowserSelfTest({ clearAndRepeat = false } = {}) {
   testResult.hidden = false;
   testResult.dataset.status = "running";
   testResult.textContent = "Checking local DeFormer separation, isolated-stem playback, and A–B practice…";
@@ -10470,7 +10470,7 @@ async function runDeformerPracticeBrowserSelfTest() {
     }
     throw new Error(message);
   };
-  const makeLocalToneFile = () => {
+  const makeLocalToneFile = (name = "local-practice-song.wav", frequencyHz = 220) => {
     const sampleRate = 48000;
     const frames = sampleRate;
     const buffer = new ArrayBuffer(44 + frames * 2);
@@ -10494,10 +10494,10 @@ async function runDeformerPracticeBrowserSelfTest() {
     tag(36, "data");
     view.setUint32(40, frames * 2, true);
     for (let frame = 0; frame < frames; frame += 1) {
-      const sample = Math.round(Math.sin(2 * Math.PI * 220 * frame / sampleRate) * 12000);
+      const sample = Math.round(Math.sin(2 * Math.PI * frequencyHz * frame / sampleRate) * 12000);
       view.setInt16(44 + frame * 2, sample, true);
     }
-    return new File([buffer], "local-practice-song.wav", { type: "audio/wav" });
+    return new File([buffer], name, { type: "audio/wav" });
   };
   const selectLocalFile = async (file) => {
     const transfer = new DataTransfer();
@@ -10638,17 +10638,60 @@ async function runDeformerPracticeBrowserSelfTest() {
     assert(silentOrInvalidBlocks === 0,
       `The isolated A–B loop had ${silentOrInvalidBlocks} silent or invalid processed blocks.`);
 
+    const isolatedStemName = fileName.textContent;
+    const alignedABLoopEnabled = practiceLoopEnabled;
+    const sourceEndedEventsDuringLoop = sourceEndedEvents;
+    let clearAndRepeatReport = null;
+    if (clearAndRepeat) {
+      const sourceBeforeClear = activeSource;
+      const workletBeforeClear = workletNode;
+      deformerPracticeClearButton.click();
+      await deformerTask;
+      assert(deformerSession === null && deformerPracticeStems.childElementCount === 0 &&
+        deformerPracticeClearButton.disabled && !deformerPracticeSeparateButton.disabled,
+      "Clear stems must remove the session and stem controls while keeping the selected local source ready.");
+      assert(activeSource === sourceBeforeClear && workletNode === workletBeforeClear &&
+        sourceBeforeClear?.loop === true,
+      "Clearing the stem session must not interrupt the already-playing isolated audio chain.");
+
+      await selectLocalFile(makeLocalToneFile("local-practice-song-2.wav", 330));
+      await waitFor(() => sourceEndedEvents === 1,
+        "Selecting a fresh local source did not stop the previous isolated stem.");
+      assert(fileName.textContent === "local-practice-song-2.wav" && !activeSource &&
+        !practiceLoopEnabled && !hasValidPracticeLoop() && deformerPracticeSelectedStemId === null &&
+        deformerPracticeStems.childElementCount === 0 && deformerPracticeClearButton.disabled &&
+        !deformerPracticeSeparateButton.disabled,
+      "Choosing a fresh local source must stop the previous stem and reset its loop, selection, and session UI.");
+      deformerPracticeSeparateButton.click();
+      await deformerTask;
+      assert(deformerSession?.stems.length === STEM_IDS.length &&
+        deformerSession.source_name === "local-practice-song-2.wav" &&
+        deformerPracticeClearButton.disabled === false &&
+        [...deformerPracticeStems.querySelectorAll("button[data-stem-id]")].every((button) =>
+          button.getAttribute("aria-pressed") === "false"),
+      "A fresh local source must separate into 12 stems with a clearable, unselected session.");
+      clearAndRepeatReport = {
+        cleared: true,
+        playbackContinuedThroughClear: true,
+        newSource: deformerSession.source_name,
+        newStemCount: deformerSession.stems.length,
+        oldLoopReset: !practiceLoopEnabled && !hasValidPracticeLoop(),
+        newStemSelectionReset: true,
+        oldStemStoppedForFreshSource: sourceEndedEvents === 1,
+      };
+    }
+
     testResult.dataset.status = "passed";
     testResult.textContent = JSON.stringify({
       result: "passed",
       browser: navigator.userAgent,
       separation: "stub-backed local loopback API; no model or dependency downloaded",
-      stemCount: deformerSession.stems.length,
-      isolatedStem: fileName.textContent,
+      stemCount: clearAndRepeatReport?.newStemCount || deformerSession.stems.length,
+      isolatedStem: isolatedStemName,
       sampleRate: decodedAudio.sampleRate,
       frames: decodedAudio.length,
       workletReady: Boolean(workletNode),
-      alignedABLoopEnabled: practiceLoopEnabled,
+      alignedABLoopEnabled,
       loopLengthSeconds: loopLength,
       observedWraps: wraps,
       sameSourceAcrossLoopBoundaries: true,
@@ -10656,7 +10699,8 @@ async function runDeformerPracticeBrowserSelfTest() {
       checkedAudioBlocks: checkedBlockCount,
       silentOrInvalidBlocks,
       minimumOutputBlockPeak,
-      sourceEndedEventsDuringLoop: sourceEndedEvents,
+      sourceEndedEventsDuringLoop,
+      ...(clearAndRepeatReport ? { clearAndRepeat: clearAndRepeatReport } : {}),
     });
     document.title = "PASS · DeFormer practice";
   } catch (error) {
@@ -105241,6 +105285,8 @@ if (selftestMode === "practice-position") {
   void runUIWorkspaceBrowserSelfTest();
 } else if (selftestMode === "deformer-practice") {
   void runDeformerPracticeBrowserSelfTest();
+} else if (selftestMode === "deformer-practice-clear") {
+  void runDeformerPracticeBrowserSelfTest({ clearAndRepeat: true });
 } else if (selftestMode === "fractal-chorus-controls") {
   void runFractalChorusControlsBrowserSelfTest();
 } else if (selftestMode === "diagnostics-preset") {
