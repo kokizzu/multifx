@@ -1873,17 +1873,20 @@ def run_chrome_page(chrome: str, profile: Path, url: str,
                             review_focus_selector
                         )
                 if review_key_count:
-                    key_codes = {"ArrowLeft": 37, "ArrowUp": 38, "ArrowRight": 39, "ArrowDown": 40}
+                    key_codes = {"ArrowLeft": 37, "ArrowUp": 38, "ArrowRight": 39, "ArrowDown": 40, "Enter": 13}
                     if review_key not in key_codes or review_key_count < 0:
-                        raise RuntimeError("UI review keyboard edit requires a supported arrow key and positive count.")
+                        raise RuntimeError("UI review keyboard action requires a supported key and non-negative count.")
                     for _ in range(review_key_count):
-                        for event_type in ("keyDown", "keyUp"):
+                        event_types = ("keyDown", "char", "keyUp") if review_key == "Enter" else ("keyDown", "keyUp")
+                        for event_type in event_types:
                             cdp_call(sock, stream, command_id, "Input.dispatchKeyEvent", {
                                 "type": event_type,
                                 "key": review_key,
                                 "code": review_key,
                                 "windowsVirtualKeyCode": key_codes[review_key],
                                 "nativeVirtualKeyCode": key_codes[review_key],
+                                **({"text": "\r", "unmodifiedText": "\r"}
+                                   if event_type == "char" else {}),
                             })
                             command_id += 1
                 if review_disclosure_selector:
@@ -2037,8 +2040,11 @@ def run_chrome_page(chrome: str, profile: Path, url: str,
                     })
                     command_id += 1
                     remote = completed.get("result", {}).get("result", {})
+                    completed_value = remote.get("value")
                     if (completed.get("result", {}).get("exceptionDetails") or
-                            not remote.get("value")):
+                            not completed_value or
+                            (isinstance(completed_value, dict) and
+                             completed_value.get("passed") is False)):
                         raise RuntimeError(
                             "UI review follow-up did not reach its expected state: " +
                             json.dumps({
@@ -4567,6 +4573,46 @@ def switch_browser_test(mode: str, review_output: Path | None = None,
         review_tab_count = 2
         review_focus_selector = "#mono-guitar-synth-fm-index"
         review_key = "ArrowRight"
+        review_key_count = 1
+
+    if (review_output is not None and mode == "rig-monosynth" and
+            os.environ.get("RIG_MONOSYNTH_PAGE_KEYBOARD_REVIEW") == "1"):
+        review_prepare_expression = (
+            "(async()=>{const result=document.querySelector('#browser-test-result');"
+            "const voice=document.querySelector('#mono-editor .editor-pages button[aria-controls=\"mono-voice\"]');"
+            "const track=document.querySelector('#mono-editor .editor-pages button[aria-controls=\"mono-track\"]');"
+            "const play=document.querySelector('#play-button');const status=document.querySelector('#audio-status');"
+            "if(result?.dataset.status!=='passed'||!voice||!track||!play||play.disabled||!status)return false;"
+            "result.hidden=true;if(voice.getAttribute('aria-pressed')!=='true')voice.click();"
+            "const deadline=performance.now()+2000;play.click();"
+            "while(performance.now()<deadline){if(status.textContent.trim()==='Playing processed chain')return true;"
+            "await new Promise(resolve=>setTimeout(resolve,10))}return false})()"
+        )
+        review_after_capture_expression = (
+            "(async()=>{const voice=document.querySelector('#mono-editor .editor-pages button[aria-controls=\"mono-voice\"]');"
+            "const track=document.querySelector('#mono-editor .editor-pages button[aria-controls=\"mono-track\"]');"
+            "const voicePage=document.querySelector('#mono-voice');const trackPage=document.querySelector('#mono-track');"
+            "const gate=document.querySelector('#mono-guitar-synth-gate-threshold-db');"
+            "const status=document.querySelector('#audio-status');const nav=document.querySelector('.workspace-nav');"
+            "if(!voice||!track||!voicePage||!trackPage||!gate||!status||!nav)return false;"
+            "await new Promise(resolve=>setTimeout(resolve,75));const tabBox=track.getBoundingClientRect();"
+            "const controlBox=gate.parentElement.getBoundingClientRect();const navigationBottom=nav.getBoundingClientRect().bottom;"
+            "const state={status:status.textContent.trim(),selected:track.getAttribute('aria-pressed'),"
+            "voiceSelected:voice.getAttribute('aria-pressed'),voiceHidden:voicePage.hidden,trackHidden:trackPage.hidden,"
+            "active:document.activeElement?.id,focusVisible:track.matches(':focus-visible'),tabHeight:tabBox.height,"
+            "tabTop:tabBox.top,controlTop:controlBox.top,controlBottom:controlBox.bottom,controlHeight:controlBox.height,"
+            "navigationBottom,viewportWidth:innerWidth,documentWidth:document.documentElement.scrollWidth};"
+            "const passed=state.status==='Playing processed chain'&&state.selected==='true'&&"
+            "state.voiceSelected==='false'&&state.voiceHidden&&!state.trackHidden&&state.active===track.id&&"
+            "state.focusVisible&&state.tabHeight>=44&&state.controlHeight>=44&&"
+            "state.tabTop>=navigationBottom+2&&state.controlTop>=navigationBottom+2&&"
+            "state.controlBottom<=innerHeight&&state.documentWidth<=state.viewportWidth+1;"
+            "return {passed,...state}})()"
+        )
+        review_tab_start_selector = '#mono-editor .editor-pages button[aria-controls="mono-voice"]'
+        review_tab_count = 1
+        review_focus_selector = '#mono-editor .editor-pages button[aria-controls="mono-track"]'
+        review_key = "Enter"
         review_key_count = 1
 
     LocalWebHandler.request_paths = []

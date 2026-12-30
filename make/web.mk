@@ -250,6 +250,14 @@ web-test-ui14f76-monosynth-keyboard-review: web-js-check
 	RIG_MONOSYNTH_KEYBOARD_REVIEW=1 SYNTH_VOICE=fm-four-operator $(PYTHON) scripts/web.py --capture-test-review --review-output "$(UI14F76_MONOSYNTH_REVIEW_OUTPUT_DIR)/fm-editor-390x844.png" --review-width 390 --review-height 844 --review-mobile true --review-selector "#mono-guitar-synth-fm-index" --review-tab-start-selector "#mono-guitar-synth-fm-controls > summary" --review-tab-count 2 --review-focus-selector "#mono-guitar-synth-fm-index" test-rig-monosynth
 	RIG_MONOSYNTH_KEYBOARD_REVIEW=1 SYNTH_VOICE=fm-four-operator $(PYTHON) scripts/web.py --capture-test-review --review-output "$(UI14F76_MONOSYNTH_REVIEW_OUTPUT_DIR)/fm-editor-1280x900.png" --review-width 1280 --review-height 900 --review-mobile false --review-selector "#mono-guitar-synth-fm-index" --review-tab-start-selector "#mono-guitar-synth-fm-controls > summary" --review-tab-count 2 --review-focus-selector "#mono-guitar-synth-fm-index" test-rig-monosynth
 
+# Review keyboard navigation between the Mono Guitar Synth Voice and Track pages during local-guitar playback.
+UI14F77_MONOSYNTH_REVIEW_OUTPUT_DIR ?= /tmp/multifx-ui14f77-monosynth-page-keyboard-review
+.PHONY: web-test-ui14f77-monosynth-page-keyboard-review
+web-test-ui14f77-monosynth-page-keyboard-review: web-js-check
+	mkdir -p "$(UI14F77_MONOSYNTH_REVIEW_OUTPUT_DIR)"
+	RIG_MONOSYNTH_PAGE_KEYBOARD_REVIEW=1 SYNTH_VOICE=fm-four-operator $(PYTHON) scripts/web.py --capture-test-review --review-output "$(UI14F77_MONOSYNTH_REVIEW_OUTPUT_DIR)/voice-to-track-320x700.png" --review-width 320 --review-height 700 --review-mobile true --review-selector "#mono-guitar-synth-gate-threshold-db" --review-tab-start-selector '#mono-editor .editor-pages button[aria-controls="mono-voice"]' --review-tab-count 1 --review-focus-selector '#mono-editor .editor-pages button[aria-controls="mono-track"]' test-rig-monosynth
+	RIG_MONOSYNTH_PAGE_KEYBOARD_REVIEW=1 SYNTH_VOICE=fm-four-operator $(PYTHON) scripts/web.py --capture-test-review --review-output "$(UI14F77_MONOSYNTH_REVIEW_OUTPUT_DIR)/voice-to-track-800x900.png" --review-width 800 --review-height 900 --review-mobile false --review-selector "#mono-guitar-synth-gate-threshold-db" --review-tab-start-selector '#mono-editor .editor-pages button[aria-controls="mono-voice"]' --review-tab-count 1 --review-focus-selector '#mono-editor .editor-pages button[aria-controls="mono-track"]' test-rig-monosynth
+
 .PHONY: web-test-rig-note
 web-test-rig-note: web-js-check
 	$(PYTHON) scripts/web.py test-rig-note
