@@ -93640,6 +93640,12 @@ async function runSavedRigKeyboardReview() {
   if (!params.has("keyboard")) return;
   const compactPresetReview = params.has("compactReview");
   const compactDeleteReview = params.has("compactDeleteReview");
+  const compactEmptySaveReview = params.has("compactEmptySaveReview");
+  if (compactEmptySaveReview && !compactDeleteReview) {
+    testResult.dataset.status = "failed";
+    testResult.textContent = "Empty-library save review requires the compact deletion setup.";
+    return;
+  }
   let review = null;
   try {
     await processorReady;
@@ -93876,6 +93882,7 @@ async function runSavedRigKeyboardReview() {
       if (!(energy > 0)) throw new Error("Apply produced a silent 128-frame block.");
     }
     let deleteReview = null;
+    let emptySaveReview = null;
     if (compactDeleteReview) {
       const deleteButton = document.getElementById("preset-library-delete");
       const deleteDialog = document.getElementById("preset-delete-dialog");
@@ -93993,6 +94000,77 @@ async function runSavedRigKeyboardReview() {
         cancelDialogLayout: dialogLayout,
         confirmDialogLayout: finalDialogLayout,
       };
+      if (compactEmptySaveReview) {
+        if (records.value || !records.disabled || records.options.length !== 1 ||
+            !deleteButton.disabled || nameInput !== document.activeElement ||
+            activeSource !== review.source || workletNode !== review.node) {
+          throw new Error("The local preset library did not reach its empty recovery state.");
+        }
+        const emptyStateGain = DEFAULT_PARAMETERS.cleanBoostDb;
+        const emptyStateDocument = JSON.stringify(browserPresetDocument);
+        const emptyStateSource = activeSource;
+        const emptyStateWorklet = workletNode;
+        nameInput.select();
+        assertKeyboardFocus(nameInput, "New local preset name after deletion");
+        assertCompactFocusVisible(nameInput, "New local preset name after deletion");
+        await waitForKeyboard("preset-empty-save-name-type", () =>
+          nameInput.value === "After Delete",
+        "Keyboard text entry did not name the replacement local preset.");
+        await waitForKeyboard("preset-empty-save-button-tab", () =>
+          document.activeElement === saveButton,
+        "Tab did not reach Save as new local copy from the empty library.");
+        assertKeyboardFocus(saveButton, "Save after deleting the last local preset");
+        assertCompactFocusVisible(saveButton, "Save after deleting the last local preset");
+        const emptyCountBeforeSave = records.options.length;
+        await waitForKeyboard("preset-empty-save-enter", () =>
+          records.options.length === emptyCountBeforeSave + 1 &&
+          records.value !== "" && !records.disabled &&
+          browserPresetEditState.dataset.dirty === "false" &&
+          libraryStatus.textContent.includes("saved in this browser"),
+        "Enter did not restore the empty library by saving a local copy.");
+        assertCompactFocusVisible(saveButton, "Save after deleting the last local preset");
+        const emptySavedId = records.value;
+        const emptySaveDatabase = await read(indexedDB.open("multifx-browser-preset-library"));
+        let emptySavedRecord;
+        try {
+          emptySavedRecord = await read(emptySaveDatabase.transaction("presets")
+            .objectStore("presets").get(emptySavedId));
+        } finally {
+          emptySaveDatabase.close();
+        }
+        const emptySavedGain = emptySavedRecord?.preset?.stages
+          .find(stage => stage.effect_id === "clean-boost")?.parameters
+          .find(parameter => parameter.id === "gain_db")?.value;
+        if (emptySavedRecord?.name !== "After Delete" ||
+            emptySavedGain !== emptyStateGain ||
+            JSON.stringify(browserPresetDocument) !== emptyStateDocument ||
+            DEFAULT_PARAMETERS.cleanBoostDb !== emptyStateGain ||
+            activeSource !== emptyStateSource || workletNode !== emptyStateWorklet ||
+            activeSource !== review.source || workletNode !== review.node ||
+            document.activeElement !== saveButton) {
+          throw new Error("Saving from the empty library changed live audio, focus, or preset data: " +
+            JSON.stringify({
+              recordName: emptySavedRecord?.name ?? "missing",
+              savedGain: emptySavedGain,
+              expectedGain: emptyStateGain,
+              documentUnchanged: JSON.stringify(browserPresetDocument) === emptyStateDocument,
+              liveGain: DEFAULT_PARAMETERS.cleanBoostDb,
+              sameSource: activeSource === emptyStateSource,
+              sameWorklet: workletNode === emptyStateWorklet,
+              focusId: document.activeElement?.id || document.activeElement?.tagName || "none",
+              expectedFocusId: saveButton.id,
+            }));
+        }
+        await verifyLiveAudio("Saving a new copy after deleting the last preset");
+        emptySaveReview = {
+          emptyLibraryRestored: true,
+          newCopySaved: true,
+          savedGainDb: emptySavedGain,
+          liveAudioUnchanged: true,
+          focusRemainsOnSave: true,
+          checkedBlocksAfterSave: 16,
+        };
+      }
     }
     let unsupportedImportStatus = "not requested";
     if (params.has("unsupportedOrderReview")) {
@@ -94067,7 +94145,8 @@ async function runSavedRigKeyboardReview() {
       })),
     };
     if (presetLayout.documentWidth > presetLayout.viewport + 1 ||
-        (!compactDeleteReview && presetLayout.applyTop < presetLayout.navBottom - 1) ||
+        (!(compactDeleteReview || compactEmptySaveReview) &&
+          presetLayout.applyTop < presetLayout.navBottom - 1) ||
         presetLayout.controls.some(control => control.height < 44)) {
       throw new Error("The preset keyboard flow overflowed, hid Apply, or has a control below 44 px: " +
         JSON.stringify(presetLayout));
@@ -94083,6 +94162,7 @@ async function runSavedRigKeyboardReview() {
       savedStageOrder: expectedStageIds,
       unsupportedImportStatus,
       deleteReview,
+      emptySaveReview,
       checkedBlocksAfterActions: params.has("unsupportedOrderReview") ? 80 : 64,
       viewport: window.innerWidth + "x" + window.innerHeight,
     });

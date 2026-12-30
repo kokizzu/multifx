@@ -446,6 +446,13 @@ web-test-ui14f99-preset-delete-compact-review: web-js-check
 	PRESET_LIBRARY_KEYBOARD_REVIEW=1 PRESET_LIBRARY_COMPACT_REVIEW=1 UI14F99_PRESET_DELETE_COMPACT_REVIEW=1 UI14F99_PRESET_DELETE_COMPACT_PREVIEW=1 $(PYTHON) scripts/web.py --capture-test-review --review-output "$(UI14F99_PRESET_DELETE_COMPACT_REVIEW_OUTPUT_DIR)/preset-delete-dialog-320x700.png" --review-width 320 --review-height 700 --review-mobile true --review-selector "#preset-delete-dialog" test-rig-saved
 	PRESET_LIBRARY_KEYBOARD_REVIEW=1 PRESET_LIBRARY_COMPACT_REVIEW=1 UI14F99_PRESET_DELETE_COMPACT_REVIEW=1 $(PYTHON) scripts/web.py --capture-test-review --review-output "$(UI14F99_PRESET_DELETE_COMPACT_REVIEW_OUTPUT_DIR)/preset-delete-result-320x700.png" --review-width 320 --review-height 700 --review-mobile true --review-selector "#preset-library-name" test-rig-saved
 
+# Review saving a fresh local copy from the compact empty-library state.
+UI14F100_EMPTY_LIBRARY_SAVE_REVIEW_OUTPUT_DIR ?= /tmp/multifx-ui14f100-empty-library-save-review
+.PHONY: web-test-ui14f100-empty-library-save-review
+web-test-ui14f100-empty-library-save-review: web-js-check
+	mkdir -p "$(UI14F100_EMPTY_LIBRARY_SAVE_REVIEW_OUTPUT_DIR)"
+	PRESET_LIBRARY_KEYBOARD_REVIEW=1 PRESET_LIBRARY_COMPACT_REVIEW=1 UI14F100_EMPTY_LIBRARY_SAVE_REVIEW=1 $(PYTHON) scripts/web.py --capture-test-review --review-output "$(UI14F100_EMPTY_LIBRARY_SAVE_REVIEW_OUTPUT_DIR)/preset-empty-library-resaved-320x700.png" --review-width 320 --review-height 700 --review-mobile true --review-selector "#preset-library-save" test-rig-saved
+
 .PHONY: web-test-rig-note
 web-test-rig-note: web-js-check
 	$(PYTHON) scripts/web.py test-rig-note

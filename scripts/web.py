@@ -1359,6 +1359,8 @@ def run_chrome_page(chrome: str, profile: Path, url: str,
                         "preset-delete-reopen-enter": ("Enter", "Enter", 13),
                         "preset-delete-confirm-tab": ("Tab", "Tab", 9),
                         "preset-delete-confirm-enter": ("Enter", "Enter", 13),
+                        "preset-empty-save-button-tab": ("Tab", "Tab", 9),
+                        "preset-empty-save-enter": ("Enter", "Enter", 13),
                         "rig-keyboard-browse-enter": ("Enter", "Enter", 13),
                         "rig-keyboard-back-tab": ("Tab", "Tab", 9),
                         "rig-keyboard-category-tab": ("Tab", "Tab", 9),
@@ -1566,12 +1568,13 @@ def run_chrome_page(chrome: str, profile: Path, url: str,
                         sent_keyboard_statuses.add(status)
                     if (drive_keyboard_waits and status in {
                             "scene-save-name-type", "scene-overwrite-name-type",
-                            "preset-save-name-type",
+                            "preset-save-name-type", "preset-empty-save-name-type",
                     } and status not in sent_keyboard_statuses):
                         cdp_call(sock, stream, command_id, "Input.insertText", {
                             "text": (
                                 "Practice" if status == "scene-save-name-type" else
                                 "Replacement" if status == "scene-overwrite-name-type" else
+                                "After Delete" if status == "preset-empty-save-name-type" else
                                 "Practice Lead"
                             ),
                         })
@@ -4462,7 +4465,8 @@ def switch_browser_test(mode: str, review_output: Path | None = None,
             "bounds.bottom<=window.innerHeight-3})()"
         )
     elif (review_output is not None and mode == "rig-saved" and
-          os.environ.get("UI14F99_PRESET_DELETE_COMPACT_REVIEW") != "1"):
+          os.environ.get("UI14F99_PRESET_DELETE_COMPACT_REVIEW") != "1" and
+          os.environ.get("UI14F100_EMPTY_LIBRARY_SAVE_REVIEW") != "1"):
         review_prepare_expression = (
             "(()=>{const select=document.querySelector('#preset-library-select');"
             "const open=document.querySelector('#preset-library-open');"
@@ -6321,6 +6325,8 @@ def switch_browser_test(mode: str, review_output: Path | None = None,
                 url += "&compactDeleteReview=1"
                 if os.environ.get("UI14F99_PRESET_DELETE_COMPACT_PREVIEW") == "1":
                     url += "&deletePreview=1"
+            if mode == "rig-saved" and os.environ.get("UI14F100_EMPTY_LIBRARY_SAVE_REVIEW") == "1":
+                url += "&compactDeleteReview=1&compactEmptySaveReview=1"
             if mode == "rig-saved" and os.environ.get("PRESET_UNSUPPORTED_ORDER_REVIEW") == "1":
                 url += "&unsupportedOrderReview=1"
             if keyboard_review and mode in {"rig-studio-delay", "rig-diatonic"}:
