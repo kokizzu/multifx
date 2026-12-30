@@ -4745,7 +4745,11 @@ def deformer_practice_browser_test(
     with tempfile.TemporaryDirectory(prefix="multifx-deformer-browser-test-") as temp_name:
         sessions_root = Path(temp_name) / "sessions"
         sessions_root.mkdir(mode=0o700)
-        handler = make_handler(LocalWebHandler, BrowserFakeRunner(), sessions_root)
+        handler = (
+            LocalWebHandler
+            if selftest_mode == "deformer-practice-unavailable"
+            else make_handler(LocalWebHandler, BrowserFakeRunner(), sessions_root)
+        )
         server = ThreadingHTTPServer(("127.0.0.1", 0), handler)
         server.daemon_threads = True
         server_thread = threading.Thread(target=server.serve_forever, daemon=True)
@@ -4770,7 +4774,28 @@ def deformer_practice_browser_test(
                     "window.scrollBy(0,-Math.ceil((nav?.getBoundingClientRect().height||0)+8));"
                     "result.hidden=true;"
                 )
-                if selftest_mode == "deformer-practice-clear":
+                if selftest_mode == "deformer-practice-unavailable":
+                    review_prepare_expression += (
+                        "const summary=details.querySelector('summary');"
+                        "const status=document.querySelector('#deformer-practice-status');"
+                        "const separate=document.querySelector('#deformer-practice-separate');"
+                        "const clear=document.querySelector('#deformer-practice-clear');"
+                        "const help=document.querySelector('[data-locale-key=\"deformer.practice.help\"]');"
+                        "const license=document.querySelector('[data-locale-key=\"deformer.practice.license\"]');"
+                        "if(!summary||!status||!separate||!clear||!help||!license||"
+                        "status.dataset.localeMessageKey!=='deformer.practice.unavailable'||"
+                        "!separate.disabled||!clear.disabled||"
+                        "!status.textContent.toLowerCase().includes('installed checkout and checkpoint')||"
+                        "!help.textContent.toLowerCase().includes('loopback service')||"
+                        "!license.textContent.includes('CC-BY-NC 4.0'))return false;"
+                        "details.open=true;panel.scrollIntoView({block:'start'});"
+                        "window.scrollBy(0,-Math.ceil((nav?.getBoundingClientRect().height||0)+8));"
+                        "result.hidden=true;summary.focus();"
+                        "const statusBox=status.getBoundingClientRect();"
+                        "return document.activeElement===summary&&statusBox.top>=0&&"
+                        "statusBox.bottom<=innerHeight&&document.documentElement.scrollWidth<=innerWidth+1})()"
+                    )
+                elif selftest_mode == "deformer-practice-clear":
                     review_prepare_expression += (
                         "const grid=document.querySelector('#deformer-practice-stems');"
                         "const clear=document.querySelector('#deformer-practice-clear');"
@@ -4873,16 +4898,29 @@ def deformer_practice_browser_test(
                 print(chrome_log)
             if result.get("status") != "passed":
                 raise SystemExit("Local DeFormer practice browser test failed.")
-            print("The stub-backed local upload isolated and played an aligned stem through the existing chain.")
+            if selftest_mode == "deformer-practice-unavailable":
+                api_paths = [path for path in LocalWebHandler.request_paths if path.startswith("/api/deformer/")]
+                if api_paths != ["/api/deformer/status"]:
+                    raise SystemExit(
+                        "Unavailable-runtime flow made unexpected DeFormer requests: " +
+                        json.dumps(api_paths)
+                    )
+                print(
+                    "Unavailable DeFormer flow passed: selected audio stayed local, separation remained disabled, "
+                    "and ordinary Play/A–B playback continued without an upload."
+                )
+            else:
+                print("The stub-backed local upload isolated and played an aligned stem through the existing chain.")
         finally:
             server.shutdown()
             server.server_close()
             server_thread.join(timeout=5)
-            with handler._state_lock:
-                active = handler._active_session
-                handler._active_session = None
-            if active is not None:
-                handler._remove_session_path(active["path"])
+            if selftest_mode != "deformer-practice-unavailable":
+                with handler._state_lock:
+                    active = handler._active_session
+                    handler._active_session = None
+                if active is not None:
+                    handler._remove_session_path(active["path"])
 
 
 def browser_test(*, volume_pan_only: bool = False, stereo_filter_only: bool = False,
@@ -6930,6 +6968,7 @@ def main() -> None:
         "test-rig-swell", "test-rig-rotary", "test-rig-ring", "test-rig-slicer", "test-rig-step-filter", "test-rig-notch", "test-rig-spectral", "test-rig-chamber", "test-rig-dattorro", "test-rig-formant", "test-rig-resonator", "test-rig-crusher", "test-rig-mbc", "test-rig-reverse", "test-rig-ducking", "test-rig-modulated", "test-rig-memory", "test-rig-small-hall", "test-rig-large-hall", "test-rig-studio-delay", "test-rig-texture", "test-rig-inline", "test-rig-catalog", "test-rig-handoff", "test-rig-load", "test-rig-tuner", "test-rig-boost", "test-rig-treble", "test-rig-mice", "test-rig-overdrive", "test-rig-mid-overdrive", "test-rig-high-gain", "test-rig-round-fuzz", "test-rig-soft-drive", "test-rig-tremolo", "test-rig-chorus", "test-rig-flanger", "test-rig-phaser", "test-rig-vibrato", "test-rig-peq", "test-rig-digital-delay", "test-rig-poly-pitch", "test-rig-guitar-eq", "test-rig-bass-eq", "test-rig-shelf-tilt", "test-rig-room", "test-rig-hall-reverb", "test-rig-plate", "test-rig-spring", "test-rig-filtered", "test-rig-sweep", "test-rig-dimension", "test-rig-triple", "test-rig-fourband", "test-rig-diatonic", "test-rig-arp", "test-rig-monosynth", "test-rig-note", "test-rig-grain", "test-rig-pitch-feedback", "test-rig-sustain", "test-rig-shimmer", "test-rig-convolution", "test-rig-five-eq", "test-rig-phrase", "test-rig-enhancer", "test-rig-resonant-delay", "test-rig-harmonic", "test-rig-autoswell", "test-rig-shuffle", "test-rig-tentap", "test-rig-autopan", "test-rig-megatap", "test-rig-deesser", "test-rig-dual", "test-rig-vibe", "test-rig-multidelay", "test-rig-porta", "test-rig-pseq", "test-rig-rhythm", "test-rig-plex", "test-rig-celestial", "test-rig-tri", "test-rig-cloud", "test-rig-merc", "test-rig-tzf", "test-rig-octo", "test-rig-am", "test-rig-tape", "test-rig-ofuzz", "test-rig-xvr", "test-rig-ash", "test-rig-pan", "test-rig-hold", "test-rig-sfd", "test-rig-vp", "test-rig-outgain", "test-rig-peak", "test-rig-sf", "test-rig-strem", "test-rig-dlp", "test-rig-cpd", "test-rig-cir", "test-rig-odiv", "test-rig-dtake", "test-rig-eqfive", "test-rig-optrem", "test-rig-btrem", "test-rig-vibra", "test-rig-uvibe", "test-rig-osc4", "test-rig-pdet", "test-rig-heel", "test-rig-mutant", "test-rig-fchr", "test-rig-xeq", "test-rig-speq", "test-rig-fdh", "test-rig-c3d", "test-rig-fsd", "test-rig-prm", "test-rig-frs", "test-rig-ess", "test-rig-euc", "test-rig-drm", "test-rig-flr", "test-rig-tsf", "test-rig-tlp", "test-rig-ldr", "test-rig-rat", "test-rig-nlr", "test-rig-hsp", "test-rig-dbl", "test-rig-cex", "test-rig-ccx", "test-rig-tes", "test-rig-acs", "test-rig-pbx", "test-rig-elv", "test-rig-rrv", "test-rig-bpp", "test-rig-csh", "test-rig-pbd", "test-rig-fbk", "test-rig-shv", "test-rig-tsd", "test-rig-tbt", "test-rig-mbd", "test-rig-bas", "test-rig-cuts", "test-rig-wah", "test-rig-replace", "test-rig-order", "test-rig-copy-order", "test-rig-export", "test-rig-recovery", "test-rig-saved", "test-rig-drive-preset", "test-rig-capture-fir", "test-rig-capture", "test-rig-scene-share", "test-rig-scene-drives", "test-rig-move", "test-rig-drag", "test-rig-scene-order", "test-source-level", "test-source-stereo",
         "serve-deformer", "test-deformer-practice", "test-deformer-practice-review",
         "test-deformer-practice-clear", "test-deformer-practice-clear-review",
+        "test-deformer-practice-unavailable-review",
         "test-guitar-graphic-eq",
         "test-jam-fretboard",
         "test-nam-inspector",
@@ -7164,6 +7203,7 @@ def main() -> None:
     elif action in (
         "test-deformer-practice", "test-deformer-practice-review",
         "test-deformer-practice-clear", "test-deformer-practice-clear-review",
+        "test-deformer-practice-unavailable-review",
     ):
         deformer_practice_browser_test(
             review_output=(
@@ -7179,7 +7219,9 @@ def main() -> None:
             review_focus_selector=args.review_focus_selector,
             review_disclosure_selector=args.review_disclosure_selector,
             selftest_mode=(
-                "deformer-practice-clear"
+                "deformer-practice-unavailable"
+                if action == "test-deformer-practice-unavailable-review"
+                else "deformer-practice-clear"
                 if action in ("test-deformer-practice-clear", "test-deformer-practice-clear-review")
                 else "deformer-practice"
             ),

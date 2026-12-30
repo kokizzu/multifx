@@ -10732,6 +10732,134 @@ async function runDeformerPracticeBrowserSelfTest({ clearAndRepeat = false } = {
   }
 }
 
+async function runDeformerUnavailableBrowserSelfTest() {
+  testResult.hidden = false;
+  testResult.dataset.status = "running";
+  testResult.textContent = "Checking local playback while optional stem isolation is unavailable…";
+  document.title = "RUN · DeFormer unavailable";
+
+  const assert = (condition, message) => {
+    if (!condition) throw new Error(message);
+  };
+  const waitFor = async (predicate, message, timeoutMs = 5000) => {
+    const deadline = performance.now() + timeoutMs;
+    while (performance.now() < deadline) {
+      if (predicate()) return;
+      await new Promise((resolve) => setTimeout(resolve, 10));
+    }
+    throw new Error(message);
+  };
+  const makeLocalPracticeFile = () => {
+    const sampleRate = 48000;
+    const frames = sampleRate;
+    const buffer = new ArrayBuffer(44 + frames * 2);
+    const view = new DataView(buffer);
+    const writeTag = (offset, value) => {
+      for (let index = 0; index < value.length; index += 1) {
+        view.setUint8(offset + index, value.charCodeAt(index));
+      }
+    };
+    writeTag(0, "RIFF");
+    view.setUint32(4, buffer.byteLength - 8, true);
+    writeTag(8, "WAVE");
+    writeTag(12, "fmt ");
+    view.setUint32(16, 16, true);
+    view.setUint16(20, 1, true);
+    view.setUint16(22, 1, true);
+    view.setUint32(24, sampleRate, true);
+    view.setUint32(28, sampleRate * 2, true);
+    view.setUint16(32, 2, true);
+    view.setUint16(34, 16, true);
+    writeTag(36, "data");
+    view.setUint32(40, frames * 2, true);
+    for (let frame = 0; frame < frames; frame += 1) {
+      view.setInt16(44 + frame * 2,
+        Math.round(Math.sin(2 * Math.PI * 220 * frame / sampleRate) * 12000), true);
+    }
+    return new File([buffer], "local-practice-song.wav", { type: "audio/wav" });
+  };
+
+  try {
+    await waitFor(() => deformerPracticeStatus.dataset.localeMessageKey === "deformer.practice.unavailable",
+      "The missing local DeFormer service did not produce its unavailable status.");
+    const transfer = new DataTransfer();
+    transfer.items.add(makeLocalPracticeFile());
+    fileInput.files = transfer.files;
+    fileInput.dispatchEvent(new Event("change", { bubbles: true }));
+    await loadTask;
+
+    const help = document.querySelector('[data-locale-key="deformer.practice.help"]');
+    const license = document.querySelector('[data-locale-key="deformer.practice.license"]');
+    assert(fileInput.files?.[0]?.name === "local-practice-song.wav" && decodedAudio?.duration === 1,
+      "The selected local source did not load while DeFormer was unavailable.");
+    assert(deformerServiceInfo === null && deformerSession === null &&
+      deformerPracticeSeparateButton.disabled && deformerPracticeClearButton.disabled &&
+      deformerPracticeStems.childElementCount === 0,
+    "Unavailable DeFormer controls must stay disabled and must not show stale stems.");
+    assert(deformerPracticeStatus.getAttribute("role") === "status" &&
+      deformerPracticeStatus.getAttribute("aria-live") === "polite" &&
+      deformerPracticeStatus.textContent.toLowerCase().includes("installed checkout and checkpoint"),
+    "The accessible unavailable status must explain how to enable the local runtime.");
+    assert(help?.textContent.toLowerCase().includes("loopback service") &&
+      help.textContent.toLowerCase().includes("offline from the audio callback") &&
+      license?.textContent.includes("CC-BY-NC 4.0") &&
+      license.textContent.toLowerCase().includes("does not include or download"),
+    `The optional local-only and model-license guidance must remain visible: ${JSON.stringify({
+      help: help?.textContent,
+      license: license?.textContent,
+    })}`);
+    assert(deformerPracticeSeparateButton.getBoundingClientRect().height >= 44 &&
+      deformerPracticeClearButton.getBoundingClientRect().height >= 44 &&
+      document.documentElement.scrollWidth <= innerWidth + 1,
+    "Unavailable controls must remain touch-sized without page overflow.");
+
+    playButton.click();
+    await playTask;
+    await waitFor(() => activeSource && workletNode &&
+      audioStatus.textContent.trim() === "Playing processed chain" &&
+      findLastNonSilentInputMeter()?.output.peak > 0,
+    "Local playback did not continue through the normal processed chain without DeFormer.");
+    const worklet = workletNode;
+    await new Promise((resolve) => setTimeout(resolve, 80));
+    practiceLoopMarkAButton.click();
+    await new Promise((resolve) => setTimeout(resolve, 140));
+    practiceLoopMarkBButton.click();
+    assert(hasValidPracticeLoop() && practiceLoopEndSeconds > practiceLoopStartSeconds,
+      "A–B markers were unavailable during ordinary local playback.");
+    stopButton.click();
+    practiceLoopToggleButton.click();
+    playButton.click();
+    await waitFor(() => activeSource?.loop && workletNode === worklet &&
+      practiceLoopEnabled && audioStatus.textContent.trim() === "Playing processed chain" &&
+      findLastNonSilentInputMeter()?.output.peak > 0,
+    "Ordinary A–B playback did not resume through the same Worklet while DeFormer was unavailable.");
+    assert(activeSource !== null && activeSource.loopStart === practiceLoopStartSeconds &&
+      activeSource.loopEnd === practiceLoopEndSeconds && deformerPracticeSeparateButton.disabled &&
+      deformerPracticeStems.childElementCount === 0 &&
+      deformerPracticeStatus.dataset.localeMessageKey === "deformer.practice.unavailable",
+    "The active A–B loop or unavailable status changed unexpectedly.");
+
+    testResult.dataset.status = "passed";
+    testResult.textContent = JSON.stringify({
+      result: "passed",
+      browser: navigator.userAgent,
+      deformer: "local service absent; no model, dependency, or audio upload",
+      selectedSource: fileInput.files[0].name,
+      separateDisabled: deformerPracticeSeparateButton.disabled,
+      clearDisabled: deformerPracticeClearButton.disabled,
+      visibleStems: deformerPracticeStems.childElementCount,
+      regularPlayback: audioStatus.textContent.trim(),
+      loopEnabled: practiceLoopEnabled,
+      sameWorklet: workletNode === worklet,
+    });
+    document.title = "PASS · DeFormer unavailable";
+  } catch (error) {
+    testResult.dataset.status = "failed";
+    testResult.textContent = error instanceof Error ? error.stack || error.message : String(error);
+    document.title = "FAIL · DeFormer unavailable";
+  }
+}
+
 function setBrowserPresetStatus(text) {
   browserPresetStatus.removeAttribute("data-locale-key");
   browserPresetStatus.value = String(text ?? "");
@@ -105310,6 +105438,8 @@ if (selftestMode === "practice-position") {
   void runDeformerPracticeBrowserSelfTest();
 } else if (selftestMode === "deformer-practice-clear") {
   void runDeformerPracticeBrowserSelfTest({ clearAndRepeat: true });
+} else if (selftestMode === "deformer-practice-unavailable") {
+  void runDeformerUnavailableBrowserSelfTest();
 } else if (selftestMode === "fractal-chorus-controls") {
   void runFractalChorusControlsBrowserSelfTest();
 } else if (selftestMode === "diagnostics-preset") {

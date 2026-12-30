@@ -1252,6 +1252,14 @@ web-test-ui14f72-mobile-deformer-run-details-review: $(UI14F72_REVIEW_BUILD) tes
 	mkdir -p "$(UI14F72_DEFORMER_DETAILS_MOBILE_REVIEW_OUTPUT_DIR)"
 	$(PYTHON) scripts/web.py test-deformer-practice-clear-review --capture-test-review --review-output "$(UI14F72_DEFORMER_DETAILS_MOBILE_REVIEW_OUTPUT_DIR)/deformer-run-details-expanded-390x844.png" --review-width 390 --review-height 844 --review-mobile true --review-selector "#deformer-practice-run-details > summary" --review-disclosure-selector "#deformer-practice-run-details > summary"
 
+# Review the phone fallback when the optional local DeFormer service is absent.
+UI14F73_DEFORMER_UNAVAILABLE_REVIEW_OUTPUT_DIR ?= /tmp/multifx-ui14f73-deformer-unavailable-review
+UI14F73_REVIEW_BUILD ?= web-build
+.PHONY: web-test-ui14f73-mobile-deformer-unavailable-review
+web-test-ui14f73-mobile-deformer-unavailable-review: $(UI14F73_REVIEW_BUILD) test-deformer-practice web-js-check
+	mkdir -p "$(UI14F73_DEFORMER_UNAVAILABLE_REVIEW_OUTPUT_DIR)"
+	$(PYTHON) scripts/web.py test-deformer-practice-unavailable-review --capture-test-review --review-output "$(UI14F73_DEFORMER_UNAVAILABLE_REVIEW_OUTPUT_DIR)/deformer-unavailable-390x844.png" --review-width 390 --review-height 844 --review-mobile true --review-selector "#deformer-practice-title"
+
 web-smoke-deformer-practice: test-deformer-practice
 	$(PYTHON) scripts/web.py test-deformer-practice
 

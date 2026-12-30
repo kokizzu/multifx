@@ -79,6 +79,8 @@ PYTHON ?= python3
 	plan-ui14f71-mobile-deformer-checkpoint test-ui14f71-mobile-deformer-checkpoint apply-ui14f71-mobile-deformer-checkpoint verify-ui14f71-mobile-deformer-checkpoint \
 	web-test-ui14f72-mobile-deformer-run-details-review plan-ui14f72-mobile-deformer-details-checkpoint test-ui14f72-mobile-deformer-details-checkpoint apply-ui14f72-mobile-deformer-details-checkpoint verify-ui14f72-mobile-deformer-details-checkpoint
 
+.PHONY: web-test-ui14f73-mobile-deformer-unavailable-review plan-ui14f73-deformer-unavailable-checkpoint test-ui14f73-deformer-unavailable-checkpoint apply-ui14f73-deformer-unavailable-checkpoint verify-ui14f73-deformer-unavailable-checkpoint
+
 DATA_DIR ?= auto
 FIXTURE_LINK ?= testdata/reference_audio
 WEB_PORT ?= 8000
