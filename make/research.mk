@@ -807,6 +807,19 @@ apply-ui14f90-monosynth-arp-enable-checkpoint:
 verify-ui14f90-monosynth-arp-enable-checkpoint:
 	$(PYTHON) scripts/record_ui14f90_monosynth_arp_enable_checkpoint.py verify
 
+.PHONY: plan-ui14f91-monosynth-arp-release-checkpoint test-ui14f91-monosynth-arp-release-checkpoint apply-ui14f91-monosynth-arp-release-checkpoint verify-ui14f91-monosynth-arp-release-checkpoint
+plan-ui14f91-monosynth-arp-release-checkpoint:
+	$(PYTHON) scripts/record_ui14f91_monosynth_arp_release_checkpoint.py plan
+
+test-ui14f91-monosynth-arp-release-checkpoint:
+	$(PYTHON) scripts/record_ui14f91_monosynth_arp_release_checkpoint.py test
+
+apply-ui14f91-monosynth-arp-release-checkpoint:
+	$(PYTHON) scripts/record_ui14f91_monosynth_arp_release_checkpoint.py apply
+
+verify-ui14f91-monosynth-arp-release-checkpoint:
+	$(PYTHON) scripts/record_ui14f91_monosynth_arp_release_checkpoint.py verify
+
 .PHONY: plan-prime-drum-mute-checkpoint apply-prime-drum-mute-checkpoint verify-prime-drum-mute-checkpoint test-prime-drum-mute-checkpoint
 plan-prime-drum-mute-checkpoint:
 	$(PYTHON) scripts/record_prime_drum_mute_checkpoint.py plan

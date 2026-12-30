@@ -1,0 +1,307 @@
+#!/usr/bin/env python3
+"""Record the Mono Guitar Synth Arp step-release keyboard review."""
+
+from __future__ import annotations
+
+import copy
+import json
+from pathlib import Path
+import sys
+
+from record_ui14f45_compact_scene_checkpoint import insert_record, replace_top_level_value
+from record_ui14f46_compact_scene_library_checkpoint import git, read_at, write_atomic
+
+
+ROOT = Path(__file__).resolve().parents[1]
+STATE_PATH = ROOT / "research-state.json"
+CROSSWALK_PATH = ROOT / "FLAGSHIP_EFFECT_COMPARISON.md"
+IMPLEMENTATION_PATH = ROOT / "IMPLEMENTATION_CHECKLIST.md"
+DATE = "2026-12-30"
+BASE_COMMIT = "c5ef0d909a620686373bf4dadba5cc5afbb8d231"
+PREVIOUS_IMPLEMENTATION_COMMIT = "aa89c32cd7bcd8f5a810d9027c0690abbc4a4080"
+PREVIOUS_NAME = "Flagship active-chain Mono Synth Arp keyboard enable/disable review — UI-14f90"
+NAME = "Flagship active-chain Mono Synth Arp step-release keyboard review — UI-14f91"
+NEXT_FEATURE = (
+    "UI-14f92: review Mono Guitar Synth Arp control accessibility-tree semantics during local Guitar-TECHS Play "
+    "at phone and tablet widths; verify slider role/name/range/value, focus, and same-Worklet continuity."
+)
+STATUS = (
+    "During local Guitar-TECHS Play at phone and tablet widths, real Chromium keyboard input moves from the Gate "
+    "exact-value control to Arp Step release and changes it from 5 ms to 20 ms. The output mirror and same Worklet "
+    "agree while playback stays active."
+)
+CROSSWALK_EVIDENCE = (
+    " UI-14f91 verifies keyboard editing of Mono Guitar Synth Arp Step release during local Guitar-TECHS Play at "
+    "320x700 and 800x900. Tab from the Gate exact-value field focuses the Step release slider; fifteen real "
+    "ArrowRight presses change 5 to 20 ms. The displayed 20 ms value and same Worklet parameter at index 12 "
+    "agree, while division 7 / tempo 140 / gate 80 and Play remain intact. The focused slider is 44px high; its "
+    "61px phone / 90px tablet row clears sticky navigation at y=63 and remains in-bounds. Document widths are "
+    "320px / 785px. Both screenshots were visually inspected, marked `-revied`, and removed through exact "
+    "plan/apply: 49,215 B SHA256 `4bba8f9967b3d95914c88e20ecf2b8eefeae65514114e0c4807815a55f3896d9`; "
+    "85,582 B SHA256 `d0f182b8a13f7889d2b0bb8c364ff2177bbd2c31aeceee5940eb4761d0232858`."
+)
+VISUAL_ITEM = (
+    "- [x] 2026-12-30 18:18 (0:08) UI-14f91: `make -s web-test-ui14f91-monosynth-arp-release-review` passes "
+    "at 320x700 and 800x900 during local Guitar-TECHS Play. Tab from the Gate exact-value field reaches Step "
+    "release; fifteen ArrowRight presses change 5→20 ms, and the same Worklet receives 20 while division 7, "
+    "tempo 140 and gate 80 remain intact. The 44px slider and 61px/90px row stay in-bounds below sticky nav; "
+    "the document has no horizontal overflow. Both screenshots were visually reviewed, marked `-revied`, and "
+    "removed by exact plan/apply; sizes and hashes are in the crosswalk. `web-js-check`, artifact 3/3 and scratch "
+    "10/10 pass. Whole-chain browser timing is host telemetry, not an isolated Arp/device DSP estimate; no "
+    "production DSP changed. Implementation/test commit c5ef0d909a620686373bf4dadba5cc5afbb8d231 is verified "
+    "on upstream main at 0/0."
+)
+
+RECORD: dict[str, object] = {
+    "name": NAME,
+    "date": DATE,
+    "category": "Flagship active-chain Mono Synth Arp step-release keyboard review",
+    "source_revision": {
+        "implementation_commit": BASE_COMMIT,
+        "reference": (
+            "FLAGSHIP_EFFECT_COMPARISON.md keyboard-editing and discrete-selection row; UI-14f91 verifies "
+            "keyboard Step release editing and same-Worklet delivery during Play."
+        ),
+        "runtime": (
+            "HeadlessChrome on Linux at 320x700 and 800x900 with muted browser output and repository-local "
+            "prerecorded Guitar-TECHS stereo DI through the browser audio path."
+        ),
+    },
+    "feature": (
+        "Verify keyboard focus and Step release slider adjustment during Play, displayed value, same-Worklet "
+        "delivery, retained Arp timing parameters, and responsive bounds."
+    ),
+    "verification": {
+        "automated": (
+            "make -s web-test-ui14f91-monosynth-arp-release-review passes its web-js-check prerequisite and two "
+            "Chromium review runs. With local Guitar-TECHS Play active and Step release at 5 ms, Tab from the "
+            "Gate exact-value control reaches the release slider. Fifteen real ArrowRight presses produce a "
+            "release history of 6 through 20 ms; the slider and output mirror show 20 ms, and the same Worklet "
+            "receives parameter index 12 as 20. Arp remains enabled/selected and Play remains active; division 7, "
+            "tempo 140 and gate 80 are retained."
+        ),
+        "visual_review": (
+            "At 320x700 and 800x900 the focused release slider is 44px high; its row is 61px on phone and 90px "
+            "on tablet, below the 63px sticky navigation and within the viewport. Document widths are 320px / "
+            "785px. The phone navigation retains its existing horizontal-scroll behavior; the document itself has "
+            "no horizontal overflow. Captures were inspected, marked `-revied`, and removed by exact plan/apply: "
+            "49,215 B SHA256 4bba8f9967b3d95914c88e20ecf2b8eefeae65514114e0c4807815a55f3896d9; 85,582 B "
+            "SHA256 d0f182b8a13f7889d2b0bb8c364ff2177bbd2c31aeceee5940eb4761d0232858."
+        ),
+        "resources": (
+            "The browser self-test reports 1,022,628 B state for the complete local chain. Host callback timing "
+            "varies and is not isolated to Arp; these values do not estimate target-device DSP use or latency. "
+            "No production processing or fixed latency changed."
+        ),
+        "repository_checks": (
+            "The focused two-viewport review and web-js-check pass; artifact/reviewed-scratch, documentation, "
+            "research-state, JSON, and git diff validation are recorded in the guarded closeout."
+        ),
+        "publication": (
+            "Implementation/test commit c5ef0d909a620686373bf4dadba5cc5afbb8d231 is published on the verified "
+            "upstream primary branch. This record is the separate comparison and research closeout."
+        ),
+    },
+    "remaining": [
+        NEXT_FEATURE,
+        "Physical keyboard, OS screen-reader speech, human listening, and target-device runtime/timing remain manual or gated.",
+    ],
+    "qualification": (
+        "This is browser keyboard and responsive-layout evidence for the project-authored Mono Guitar Synth "
+        "editor. It does not establish physical keyboard or screen-reader acceptance, human listening, flagship "
+        "hardware/UI parity, or target-device DSP performance."
+    ),
+    "implementation_commit": BASE_COMMIT,
+    "status": STATUS,
+}
+CURRENT: dict[str, object] = {
+    "name": NAME,
+    "date": DATE,
+    "category": RECORD["category"],
+    "status": STATUS,
+}
+
+
+def append_crosswalk(text: str) -> str:
+    lines = text.splitlines(keepends=True)
+    matches = [
+        index for index, line in enumerate(lines)
+        if line.startswith("| Keyboard editing and discrete parameter selection |")
+    ]
+    if len(matches) != 1:
+        raise ValueError(f"expected one keyboard-editing crosswalk row, found {len(matches)}")
+    index = matches[0]
+    line = lines[index]
+    if "UI-14f90" not in line or "UI-14f91" in line:
+        raise ValueError("published crosswalk is not at the expected UI-14f90 state")
+    ending = "\n" if line.endswith("\n") else ""
+    body = line[:-1] if ending else line
+    if not body.rstrip().endswith("|"):
+        raise ValueError("keyboard-editing row does not end with a Markdown table separator")
+    lines[index] = body.rstrip()[:-1].rstrip() + CROSSWALK_EVIDENCE + " |" + ending
+    return "".join(lines)
+
+
+def update_implementation(text: str) -> str:
+    lines = text.splitlines(keepends=True)
+    previous = [
+        index for index, line in enumerate(lines)
+        if line.startswith("- [x] 2026-12-30 17:58 (0:14) UI-14f90:")
+    ]
+    if len(previous) != 1 or any("UI-14f91:" in line for line in lines):
+        raise ValueError("implementation checklist is not at the expected UI-14f90 state")
+    ending = "\n" if lines[previous[0]].endswith("\n") else ""
+    lines.insert(previous[0] + 1, VISUAL_ITEM + ending)
+    parents = [index for index, line in enumerate(lines) if line.startswith("- [ ] UI-14f ")]
+    if len(parents) != 1:
+        raise ValueError(f"expected one UI-14f parent checklist item, found {len(parents)}")
+    old = "Next: UI-14f91 reviews keyboard editing of Arp step-release during Play."
+    new = "UI-14f91 verifies Step release keyboard editing during Play. Next: UI-14f92 reviews Arp control accessibility-tree semantics during Play."
+    if old not in lines[parents[0]]:
+        raise ValueError("UI-14f parent checklist is not at the expected f91 continuation")
+    lines[parents[0]] = lines[parents[0]].replace(old, new)
+    return "".join(lines)
+
+
+def base_inputs() -> tuple[dict[str, object], str, str, str]:
+    if not git("remote", "get-url", "origin").endswith("github.com/kokizzu/multifx.git"):
+        raise ValueError("origin is not kokizzu/multifx")
+    if git("rev-parse", "--abbrev-ref", "HEAD") != "main":
+        raise ValueError("expected primary branch main")
+    head = git("rev-parse", "HEAD")
+    if any(head != git("rev-parse", ref) for ref in ("FETCH_HEAD", "origin/main")) or head != BASE_COMMIT:
+        raise ValueError("fetch and synchronize published UI-14f91 implementation checkpoint first")
+    state_text = read_at(head, "research-state.json")
+    crosswalk_text = read_at(head, "FLAGSHIP_EFFECT_COMPARISON.md")
+    implementation_text = read_at(head, "IMPLEMENTATION_CHECKLIST.md")
+    state = json.loads(state_text)
+    counts = tuple(len(state.get(key, [])) for key in ("completed_checkpoints", "active_goal_checkpoints", "next_research"))
+    if state.get("current_checkpoint", {}).get("name") != PREVIOUS_NAME or counts != (555, 323, 19):
+        raise ValueError(f"unexpected prior checkpoint or research counts: {counts}")
+    if state.get("latest_audit", {}).get("implementation_commit") != PREVIOUS_IMPLEMENTATION_COMMIT:
+        raise ValueError("published UI-14f90 implementation commit differs from expected predecessor")
+    if "UI-14f90" not in crosswalk_text or "UI-14f91" in crosswalk_text:
+        raise ValueError("published crosswalk is not at the expected UI-14f90 state")
+    if "UI-14f90" not in implementation_text or any(
+        line.startswith("- [x]") and "UI-14f91" in line for line in implementation_text.splitlines()
+    ):
+        raise ValueError("published implementation checklist is not at the expected UI-14f90 state")
+    return state, state_text, crosswalk_text, implementation_text
+
+
+def updated_state(base: dict[str, object]) -> dict[str, object]:
+    result = copy.deepcopy(base)
+    previous = copy.deepcopy(result["current_checkpoint"])
+    for key in ("completed_checkpoints", "active_goal_checkpoints"):
+        result[key].insert(0, copy.deepcopy(RECORD))
+    if len(result["next_research"]) != 19:
+        raise ValueError("independent research queue changed")
+    result["updated"] = DATE
+    result["previous_checkpoint"] = previous
+    result["previous_checkpoint_commit"] = PREVIOUS_IMPLEMENTATION_COMMIT
+    result["current_checkpoint"] = copy.deepcopy(CURRENT)
+    result["latest_audit"] = copy.deepcopy(RECORD)
+    cursor = copy.deepcopy(result["continuation_cursor"])
+    cursor["next_feature"] = NEXT_FEATURE
+    cursor["qualification"] += (
+        " UI-14f91 verifies keyboard Step release changes from 5 to 20 ms during Play; the output mirror and "
+        "same Worklet parameter agree while division 7 / tempo 140 / gate 80 remain unchanged."
+    )
+    result["continuation_cursor"] = cursor
+    return result
+
+
+def render_state_text(base_text: str, expected: dict[str, object]) -> str:
+    text = insert_record(base_text, "completed_checkpoints", RECORD)
+    text = insert_record(text, "active_goal_checkpoints", RECORD)
+    for key in (
+        "previous_checkpoint_commit", "previous_checkpoint", "current_checkpoint", "latest_audit",
+        "continuation_cursor", "updated",
+    ):
+        text = replace_top_level_value(text, key, expected[key])
+    if json.loads(text) != expected:
+        raise ValueError("serialized checkpoint differs from expected research state")
+    return text
+
+
+def verify_state(state: dict[str, object]) -> None:
+    if state.get("current_checkpoint") != CURRENT or state.get("latest_audit") != RECORD:
+        raise ValueError("current checkpoint/latest audit do not identify UI-14f91")
+    if state.get("previous_checkpoint_commit") != PREVIOUS_IMPLEMENTATION_COMMIT:
+        raise ValueError("previous checkpoint commit does not match published UI-14f90")
+    if state.get("continuation_cursor", {}).get("next_feature") != NEXT_FEATURE:
+        raise ValueError("continuation cursor did not advance to UI-14f92")
+    if len(state.get("next_research", [])) != 19:
+        raise ValueError("independent research queue changed")
+    for key, count in (("completed_checkpoints", 556), ("active_goal_checkpoints", 324)):
+        rows = state.get(key)
+        if not isinstance(rows, list) or len(rows) != count or not rows or rows[0] != RECORD:
+            raise ValueError(f"{key} does not contain the expected UI-14f91 insertion")
+
+
+def verify_published() -> None:
+    head = git("rev-parse", "HEAD")
+    if git("rev-parse", "--abbrev-ref", "HEAD") != "main" or any(
+        head != git("rev-parse", ref) for ref in ("FETCH_HEAD", "origin/main")
+    ):
+        raise ValueError("freshly fetched upstream main does not match HEAD")
+    state = json.loads(read_at(head, "research-state.json"))
+    verify_state(state)
+    if CROSSWALK_EVIDENCE not in read_at(head, "FLAGSHIP_EFFECT_COMPARISON.md"):
+        raise ValueError("published crosswalk is missing UI-14f91 evidence")
+    if VISUAL_ITEM not in read_at(head, "IMPLEMENTATION_CHECKLIST.md"):
+        raise ValueError("published implementation checklist is missing UI-14f91 evidence")
+    if json.loads(STATE_PATH.read_text(encoding="utf-8")) != state:
+        raise ValueError("local research-state differs from published main")
+    print("Published UI-14f91 Arp step-release keyboard review verified on synchronized main.")
+
+
+def main(action: str) -> None:
+    if action == "verify":
+        verify_published()
+        return
+    if action not in {"plan", "test", "apply"}:
+        raise ValueError(f"unknown action: {action}")
+    if action == "test" and git("rev-parse", "HEAD") != BASE_COMMIT:
+        verify_published()
+        print("Published UI-14f91 closeout test is idempotent.")
+        return
+    base, base_text, crosswalk_text, implementation_text = base_inputs()
+    expected = updated_state(base)
+    state_text = render_state_text(base_text, expected)
+    crosswalk = append_crosswalk(crosswalk_text)
+    implementation = update_implementation(implementation_text)
+    if action == "plan":
+        print("UI-14f91 closeout: completed 555 -> 556; active goal 323 -> 324; preserve 19 independent items.")
+        print(f"Next browser flow: {NEXT_FEATURE}")
+        return
+    current = (
+        STATE_PATH.read_text(encoding="utf-8"), CROSSWALK_PATH.read_text(encoding="utf-8"),
+        IMPLEMENTATION_PATH.read_text(encoding="utf-8"),
+    )
+    planned = (state_text, crosswalk, implementation)
+    published = (base_text, crosswalk_text, implementation_text)
+    if action == "test":
+        verify_state(expected)
+        if current not in (published, planned):
+            raise ValueError("a source document changed outside the guarded UI-14f91 plan")
+        print("UI-14f91 crosswalk, state insertion, round-trip, and 19-item queue checks pass.")
+        return
+    if current != published:
+        if current == planned:
+            print("UI-14f91 apply: guarded closeout is already applied locally; publish before verification.")
+            return
+        raise ValueError("a source document changed; inspect before applying")
+    write_atomic(CROSSWALK_PATH, crosswalk)
+    write_atomic(IMPLEMENTATION_PATH, implementation)
+    write_atomic(STATE_PATH, state_text)
+    print("Applied UI-14f91 crosswalk, implementation checklist, and research checkpoint.")
+
+
+if __name__ == "__main__":
+    if len(sys.argv) != 2:
+        raise SystemExit("usage: record_ui14f91_monosynth_arp_release_checkpoint.py plan|test|apply|verify")
+    try:
+        main(sys.argv[1])
+    except (OSError, ValueError, json.JSONDecodeError) as error:
+        raise SystemExit(str(error)) from error
