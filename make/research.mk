@@ -677,6 +677,19 @@ apply-ui14f80-monosynth-step-controls-checkpoint:
 verify-ui14f80-monosynth-step-controls-checkpoint:
 	$(PYTHON) scripts/record_ui14f80_monosynth_step_controls_checkpoint.py verify
 
+.PHONY: plan-ui14f81-monosynth-upper-step-banks-checkpoint test-ui14f81-monosynth-upper-step-banks-checkpoint apply-ui14f81-monosynth-upper-step-banks-checkpoint verify-ui14f81-monosynth-upper-step-banks-checkpoint
+plan-ui14f81-monosynth-upper-step-banks-checkpoint:
+	$(PYTHON) scripts/record_ui14f81_monosynth_upper_step_banks_checkpoint.py plan
+
+test-ui14f81-monosynth-upper-step-banks-checkpoint:
+	$(PYTHON) scripts/record_ui14f81_monosynth_upper_step_banks_checkpoint.py test
+
+apply-ui14f81-monosynth-upper-step-banks-checkpoint:
+	$(PYTHON) scripts/record_ui14f81_monosynth_upper_step_banks_checkpoint.py apply
+
+verify-ui14f81-monosynth-upper-step-banks-checkpoint:
+	$(PYTHON) scripts/record_ui14f81_monosynth_upper_step_banks_checkpoint.py verify
+
 .PHONY: plan-prime-drum-mute-checkpoint apply-prime-drum-mute-checkpoint verify-prime-drum-mute-checkpoint test-prime-drum-mute-checkpoint
 plan-prime-drum-mute-checkpoint:
 	$(PYTHON) scripts/record_prime_drum_mute_checkpoint.py plan
