@@ -4619,6 +4619,36 @@ def switch_browser_test(mode: str, review_output: Path | None = None,
             "toggle.getAttribute('aria-pressed')==='true'&&"
             "document.activeElement===toggle})()"
         )
+        if os.environ.get("UI14F102_COMPACT_PRACTICE_LOOP_REVIEW") == "1":
+            review_before_capture_expression = (
+                "(()=>{const panel=document.querySelector('.practice-loop-panel');"
+                "const title=document.querySelector('#practice-loop-title');"
+                "const status=document.querySelector('#practice-loop-status');"
+                "const markA=document.querySelector('#practice-loop-mark-a');"
+                "const markB=document.querySelector('#practice-loop-mark-b');"
+                "const toggle=document.querySelector('#practice-loop-toggle');"
+                "const nav=document.querySelector('.workspace-nav');"
+                "const result=document.querySelector('#browser-test-result');"
+                "if(!panel||!title||!status||!markA||!markB||!toggle||!nav||!result)return false;"
+                "const controls=[markA,markB,toggle];const boxes=controls.map(control=>control.getBoundingClientRect());"
+                "const navBottom=nav.getBoundingClientRect().bottom;const panelBox=panel.getBoundingClientRect();"
+                "const titleBox=title.getBoundingClientRect();const statusBox=status.getBoundingClientRect();"
+                "const state={testStatus:result.dataset.status||'',loopStatus:status.textContent.trim(),"
+                "loopLive:status.getAttribute('aria-live'),loopPressed:toggle.getAttribute('aria-pressed'),"
+                "markADisabled:markA.disabled,markBDisabled:markB.disabled,toggleDisabled:toggle.disabled,"
+                "focusOnLoop:document.activeElement===toggle,focusVisible:toggle.matches(':focus-visible'),"
+                "controlHeights:boxes.map(box=>box.height),controlRects:boxes.map(box=>({left:box.left,top:box.top,right:box.right,bottom:box.bottom})),"
+                "titleTop:titleBox.top,panelTop:panelBox.top,panelBottom:panelBox.bottom,statusTop:statusBox.top,statusBottom:statusBox.bottom,"
+                "navBottom,viewportWidth:innerWidth,viewportHeight:innerHeight,documentWidth:document.documentElement.scrollWidth};"
+                "state.noOverlap=boxes.slice(1).every((box,index)=>boxes[index].bottom<=box.top);"
+                "state.passed=state.testStatus==='passed'&&state.loopStatus.includes('A')&&state.loopStatus.includes('B')&&"
+                "state.loopStatus.toLowerCase().includes('loop')&&state.loopLive==='polite'&&state.loopPressed==='true'&&"
+                "state.markADisabled&&state.markBDisabled&&!state.toggleDisabled&&state.focusOnLoop&&state.focusVisible&&"
+                "state.controlHeights.every(height=>height>=44)&&state.controlRects.every(box=>box.left>=0&&box.right<=innerWidth+1&&"
+                "box.top>=state.navBottom+2&&box.bottom<=innerHeight)&&state.noOverlap&&state.titleTop>=state.navBottom+2&&"
+                "state.statusTop>=state.navBottom+2&&state.statusBottom<=innerHeight&&state.panelBottom<=innerHeight&&"
+                "state.documentWidth<=state.viewportWidth+1;return state})()"
+            )
     elif (review_output is not None and mode == "rig-replace" and
           os.environ.get("RIG_CHANGE_TOUCH_PARAMETER_REVIEW") == "1"):
         review_prepare_expression = (

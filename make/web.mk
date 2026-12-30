@@ -1424,6 +1424,13 @@ web-test-ui14f68-tablet-practice-loop-review: web-js-check
 	mkdir -p "$(UI14F68_TABLET_PRACTICE_LOOP_REVIEW_OUTPUT_DIR)"
 	$(PYTHON) scripts/web.py test-practice-loop-keyboard --capture-test-review --review-output "$(UI14F68_TABLET_PRACTICE_LOOP_REVIEW_OUTPUT_DIR)/practice-loop-800x900.png" --review-width 800 --review-height 900 --review-mobile false --review-selector "#practice-loop-title"
 
+# Review full A/B marker, loop, Stop and resume behavior at the narrowest browser width.
+UI14F102_COMPACT_PRACTICE_LOOP_REVIEW_OUTPUT_DIR ?= /tmp/multifx-ui14f102-compact-practice-loop-review
+.PHONY: web-test-ui14f102-compact-practice-loop-review
+web-test-ui14f102-compact-practice-loop-review: web-js-check
+	mkdir -p "$(UI14F102_COMPACT_PRACTICE_LOOP_REVIEW_OUTPUT_DIR)"
+	UI14F102_COMPACT_PRACTICE_LOOP_REVIEW=1 $(PYTHON) scripts/web.py test-practice-loop-keyboard --capture-test-review --review-output "$(UI14F102_COMPACT_PRACTICE_LOOP_REVIEW_OUTPUT_DIR)/practice-loop-320x700.png" --review-width 320 --review-height 700 --review-mobile true --review-selector "#practice-loop-title"
+
 # Optional local-only DeFormer bridge. The supplied Python must already have
 # DeFormer's user-installed dependencies; these targets never install them.
 DEFORMER_ROOT ?=
