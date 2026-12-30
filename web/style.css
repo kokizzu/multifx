@@ -187,7 +187,8 @@ h2 { margin-bottom: 0; font-size: 1.12rem; letter-spacing: -0.02em; }
 .deformer-practice-panel { margin-top: 12px; }
 .deformer-stem-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 8px; margin-top: 12px; }
 .deformer-stem-grid:empty { display: none; }
-.deformer-stem-grid .button { min-height: 38px; text-align: left; }
+.deformer-stem-grid .button { min-height: 44px; text-align: left; }
+.deformer-stem-grid .button[aria-pressed="true"] { border-color: #6ad7bd; color: #8fe2cb; background: #173831; font-weight: 750; }
 .deformer-license { color: #95a3b1; }
 .hint { margin: 12px 0 0; font-size: 0.75rem; line-height: 1.5; }
 .mix-control { display: grid; grid-template-columns: auto auto; align-items: center; gap: 2px 8px; color: #c7d1dd; font-size: 0.78rem; white-space: nowrap; }

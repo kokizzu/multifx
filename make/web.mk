@@ -1220,6 +1220,13 @@ web-serve-deformer: web-build
 web-test-deformer-practice: web-build test-deformer-practice
 	$(PYTHON) scripts/web.py test-deformer-practice
 
+# Review the local DeFormer stem-isolation and practice flow without a model download.
+UI14F69_DEFORMER_REVIEW_OUTPUT_DIR ?= /tmp/multifx-ui14f69-deformer-tablet-review
+.PHONY: web-test-ui14f69-tablet-deformer-practice-review
+web-test-ui14f69-tablet-deformer-practice-review: web-build test-deformer-practice
+	mkdir -p "$(UI14F69_DEFORMER_REVIEW_OUTPUT_DIR)"
+	$(PYTHON) scripts/web.py test-deformer-practice-review --capture-test-review --review-output "$(UI14F69_DEFORMER_REVIEW_OUTPUT_DIR)/deformer-practice-800x900.png" --review-width 800 --review-height 900 --review-mobile false --review-selector "#deformer-practice-title"
+
 web-smoke-deformer-practice: test-deformer-practice
 	$(PYTHON) scripts/web.py test-deformer-practice
 

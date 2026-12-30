@@ -10119,6 +10119,7 @@ let practiceLoopEnabled = false;
 let deformerServiceInfo = null;
 let deformerSession = null;
 let deformerPracticeBusy = false;
+let deformerPracticeSelectedStemId = null;
 let deformerTask = Promise.resolve();
 let loadTask = Promise.resolve();
 let playTask = Promise.resolve();
@@ -10276,6 +10277,7 @@ function renderDeformerPracticeStems() {
     button.type = "button";
     button.className = "button";
     button.dataset.stemId = stem.id;
+    button.setAttribute("aria-pressed", String(stem.id === deformerPracticeSelectedStemId));
     setLocalizedStatus(button, appLocaleCatalog, "deformer.practice.isolate", {
       stem: { localeKey: `deformer.stem.${stem.id}` },
     });
@@ -10286,6 +10288,13 @@ function renderDeformerPracticeStems() {
     deformerPracticeStems.append(button);
   }
   updateDeformerPracticeControls();
+}
+
+function updateDeformerPracticeStemSelection(stemId) {
+  deformerPracticeSelectedStemId = stemId;
+  deformerPracticeStems.querySelectorAll("button[data-stem-id]").forEach((button) => {
+    button.setAttribute("aria-pressed", String(button.dataset.stemId === stemId));
+  });
 }
 
 function setDeformerSessionStatus(session, key) {
@@ -10320,6 +10329,7 @@ async function refreshDeformerPracticeStatus() {
     }
     deformerServiceInfo = payload;
     deformerSession = payload.session || null;
+    deformerPracticeSelectedStemId = null;
     renderDeformerPracticeStems();
     if (deformerSession) {
       setDeformerSessionStatus(deformerSession, "deformer.practice.done");
@@ -10333,6 +10343,7 @@ async function refreshDeformerPracticeStatus() {
   } catch {
     deformerServiceInfo = null;
     deformerSession = null;
+    deformerPracticeSelectedStemId = null;
     renderDeformerPracticeStems();
     setLocalizedStatus(deformerPracticeStatus, appLocaleCatalog, "deformer.practice.unavailable");
   }
@@ -10362,6 +10373,7 @@ async function separateSelectedDeformerAudio() {
       throw new Error(payload.error || "The local DeFormer service rejected separation.");
     }
     deformerSession = payload.session;
+    deformerPracticeSelectedStemId = null;
     renderDeformerPracticeStems();
     setDeformerSessionStatus(deformerSession, "deformer.practice.done");
   } catch (error) {
@@ -10399,6 +10411,7 @@ async function loadDeformerPracticeStem(stem) {
     await loadFile(new File([bytes], stem.filename, { type: "audio/wav" }));
     playButton.click();
     await playTask;
+    updateDeformerPracticeStemSelection(stem.id);
     setLocalizedStatus(deformerPracticeStatus, appLocaleCatalog, "deformer.practice.isolated", {
       stem: { localeKey: `deformer.stem.${stem.id}` },
     });
@@ -10427,6 +10440,7 @@ async function clearDeformerPracticeSession() {
       throw new Error(payload.error || "The local DeFormer session could not be cleared.");
     }
     deformerSession = null;
+    deformerPracticeSelectedStemId = null;
     renderDeformerPracticeStems();
     setLocalizedStatus(deformerPracticeStatus, appLocaleCatalog, "deformer.practice.cleared");
   } catch (error) {
@@ -10518,8 +10532,20 @@ async function runDeformerPracticeBrowserSelfTest() {
     );
     assert(electricGuitarButton && !electricGuitarButton.disabled,
       "The electric-guitar isolation control was not available.");
+    assert(deformerPracticeStems.querySelectorAll("button[data-stem-id]").length === STEM_IDS.length &&
+      [...deformerPracticeStems.querySelectorAll("button[data-stem-id]")].every((button) =>
+        button.getAttribute("aria-pressed") === "false" &&
+        button.getBoundingClientRect().height >= 44),
+    "The 12 stem controls must start unselected with touch-sized buttons.");
+    assert(deformerPracticeSeparateButton.getBoundingClientRect().height >= 44 &&
+      deformerPracticeClearButton.getBoundingClientRect().height >= 44 &&
+      document.documentElement.scrollWidth <= window.innerWidth + 1,
+    "DeFormer session actions must remain touch-sized without page overflow.");
     electricGuitarButton.click();
     await deformerTask;
+    assert(electricGuitarButton.getAttribute("aria-pressed") === "true" &&
+      deformerPracticeStems.querySelectorAll('button[aria-pressed="true"]').length === 1,
+    "The playing isolated stem must be announced as the single selected stem.");
     assert(fileName.textContent === "e_guitar.wav" && decodedAudio?.duration >= 0.99,
       "Selecting the electric-guitar stem did not load its aligned WAV in the player.");
     assert(activeSource && workletNode && !activeMicrophoneStream,
@@ -23656,6 +23682,10 @@ function renderLoadRows(load) {
 }
 
 fileInput.addEventListener("change", () => {
+  deformerPracticeSelectedStemId = null;
+  deformerPracticeStems.querySelectorAll('button[aria-pressed="true"]').forEach((button) => {
+    button.setAttribute("aria-pressed", "false");
+  });
   updateDeformerPracticeControls();
   loadTask = loadFile(fileInput.files?.[0] || null);
   loadTask.catch(() => {});
