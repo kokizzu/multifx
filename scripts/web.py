@@ -4658,6 +4658,54 @@ def switch_browser_test(mode: str, review_output: Path | None = None,
         review_key = "Enter"
         review_key_count = 1
 
+    if (review_output is not None and mode == "rig-monosynth" and
+            os.environ.get("RIG_MONOSYNTH_STEPS_PAGE_KEYBOARD_REVIEW") == "1"):
+        review_prepare_expression = (
+            "(async()=>{const result=document.querySelector('#browser-test-result');"
+            "const arp=document.querySelector('#mono-editor .editor-pages button[aria-controls=\"mono-arp\"]');"
+            "const steps=document.querySelector('#mono-editor .editor-pages button[aria-controls=\"mono-steps\"]');"
+            "const enabled=document.querySelector('#mono-guitar-synth-arp-enabled');"
+            "const play=document.querySelector('#play-button');const status=document.querySelector('#audio-status');"
+            "if(result?.dataset.status!=='passed'||!arp||!steps||!enabled||!play||play.disabled||!status)return false;"
+            "if(!enabled.checked)enabled.click();if(!enabled.checked)return false;"
+            "if(arp.getAttribute('aria-pressed')!=='true')arp.click();"
+            "if(arp.getAttribute('aria-pressed')!=='true'||steps.disabled)return false;"
+            "result.hidden=true;const deadline=performance.now()+2000;play.click();"
+            "while(performance.now()<deadline){if(status.textContent.trim()==='Playing processed chain')return true;"
+            "await new Promise(resolve=>setTimeout(resolve,10))}return false})()"
+        )
+        review_after_capture_expression = (
+            "(async()=>{const arp=document.querySelector('#mono-editor .editor-pages button[aria-controls=\"mono-arp\"]');"
+            "const steps=document.querySelector('#mono-editor .editor-pages button[aria-controls=\"mono-steps\"]');"
+            "const arpPage=document.querySelector('#mono-arp');const stepsPage=document.querySelector('#mono-steps');"
+            "const enabled=document.querySelector('#mono-guitar-synth-arp-enabled');"
+            "const activeSteps=document.querySelector('#mono-guitar-synth-arp-steps');"
+            "const firstStep=document.querySelector('#mono-guitar-synth-arp-step-1');"
+            "const status=document.querySelector('#audio-status');const nav=document.querySelector('.workspace-nav');"
+            "if(!arp||!steps||!arpPage||!stepsPage||!enabled||!activeSteps||!firstStep||!status||!nav)return false;"
+            "await new Promise(resolve=>setTimeout(resolve,75));const tabBox=steps.getBoundingClientRect();"
+            "const controlBox=activeSteps.parentElement.getBoundingClientRect();"
+            "const bankBox=firstStep.parentElement.getBoundingClientRect();"
+            "const navigationBottom=nav.getBoundingClientRect().bottom;"
+            "const state={status:status.textContent.trim(),selected:steps.getAttribute('aria-pressed'),"
+            "arpSelected:arp.getAttribute('aria-pressed'),arpHidden:arpPage.hidden,stepsHidden:stepsPage.hidden,"
+            "arpEnabled:enabled.checked,active:document.activeElement?.id,focusVisible:steps.matches(':focus-visible'),"
+            "tabHeight:tabBox.height,tabTop:tabBox.top,controlTop:controlBox.top,controlBottom:controlBox.bottom,"
+            "controlHeight:controlBox.height,bankTop:bankBox.top,bankBottom:bankBox.bottom,bankHeight:bankBox.height,"
+            "navigationBottom,viewportWidth:innerWidth,documentWidth:document.documentElement.scrollWidth};"
+            "const passed=state.status==='Playing processed chain'&&state.selected==='true'&&"
+            "state.arpSelected==='false'&&state.arpHidden&&!state.stepsHidden&&state.arpEnabled&&"
+            "state.active===steps.id&&state.focusVisible&&state.tabHeight>=44&&state.controlHeight>=44&&"
+            "state.bankHeight>=44&&state.tabTop>=navigationBottom+2&&state.controlTop>=navigationBottom+2&&"
+            "state.controlBottom<=innerHeight&&state.documentWidth<=state.viewportWidth+1;"
+            "return {passed,...state}})()"
+        )
+        review_tab_start_selector = '#mono-editor .editor-pages button[aria-controls="mono-arp"]'
+        review_tab_count = 1
+        review_focus_selector = '#mono-editor .editor-pages button[aria-controls="mono-steps"]'
+        review_key = "Enter"
+        review_key_count = 1
+
     LocalWebHandler.request_paths = []
     server = ThreadingHTTPServer(("127.0.0.1", 0), LocalWebHandler)
     server.daemon_threads = True

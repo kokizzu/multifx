@@ -266,6 +266,14 @@ web-test-ui14f78-monosynth-arp-keyboard-review: web-js-check
 	RIG_MONOSYNTH_ARP_PAGE_KEYBOARD_REVIEW=1 SYNTH_VOICE=fm-four-operator $(PYTHON) scripts/web.py --capture-test-review --review-output "$(UI14F78_MONOSYNTH_REVIEW_OUTPUT_DIR)/track-to-arp-320x700.png" --review-width 320 --review-height 700 --review-mobile true --review-selector "#mono-guitar-synth-arp-enabled" --review-tab-start-selector '#mono-editor .editor-pages button[aria-controls="mono-track"]' --review-tab-count 1 --review-focus-selector '#mono-editor .editor-pages button[aria-controls="mono-arp"]' test-rig-monosynth
 	RIG_MONOSYNTH_ARP_PAGE_KEYBOARD_REVIEW=1 SYNTH_VOICE=fm-four-operator $(PYTHON) scripts/web.py --capture-test-review --review-output "$(UI14F78_MONOSYNTH_REVIEW_OUTPUT_DIR)/track-to-arp-800x900.png" --review-width 800 --review-height 900 --review-mobile false --review-selector "#mono-guitar-synth-arp-enabled" --review-tab-start-selector '#mono-editor .editor-pages button[aria-controls="mono-track"]' --review-tab-count 1 --review-focus-selector '#mono-editor .editor-pages button[aria-controls="mono-arp"]' test-rig-monosynth
 
+# Review keyboard navigation from the enabled Mono Guitar Synth Arp page to its Steps bank during Play.
+UI14F79_MONOSYNTH_REVIEW_OUTPUT_DIR ?= /tmp/multifx-ui14f79-monosynth-steps-keyboard-review
+.PHONY: web-test-ui14f79-monosynth-steps-keyboard-review
+web-test-ui14f79-monosynth-steps-keyboard-review: web-js-check
+	mkdir -p "$(UI14F79_MONOSYNTH_REVIEW_OUTPUT_DIR)"
+	RIG_MONOSYNTH_STEPS_PAGE_KEYBOARD_REVIEW=1 SYNTH_VOICE=fm-four-operator $(PYTHON) scripts/web.py --capture-test-review --review-output "$(UI14F79_MONOSYNTH_REVIEW_OUTPUT_DIR)/arp-to-steps-320x700.png" --review-width 320 --review-height 700 --review-mobile true --review-selector "#mono-guitar-synth-arp-steps" --review-tab-start-selector '#mono-editor .editor-pages button[aria-controls="mono-arp"]' --review-tab-count 1 --review-focus-selector '#mono-editor .editor-pages button[aria-controls="mono-steps"]' test-rig-monosynth
+	RIG_MONOSYNTH_STEPS_PAGE_KEYBOARD_REVIEW=1 SYNTH_VOICE=fm-four-operator $(PYTHON) scripts/web.py --capture-test-review --review-output "$(UI14F79_MONOSYNTH_REVIEW_OUTPUT_DIR)/arp-to-steps-800x900.png" --review-width 800 --review-height 900 --review-mobile false --review-selector "#mono-guitar-synth-arp-steps" --review-tab-start-selector '#mono-editor .editor-pages button[aria-controls="mono-arp"]' --review-tab-count 1 --review-focus-selector '#mono-editor .editor-pages button[aria-controls="mono-steps"]' test-rig-monosynth
+
 .PHONY: web-test-rig-note
 web-test-rig-note: web-js-check
 	$(PYTHON) scripts/web.py test-rig-note
