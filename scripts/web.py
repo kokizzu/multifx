@@ -4224,6 +4224,7 @@ def switch_browser_test(mode: str, review_output: Path | None = None,
     review_prepare_expression = ""
     review_before_capture_expression = ""
     review_after_capture_text = ""
+    review_expected_value = 0
     review_after_capture_expression = ""
     review_tab_start_selector = ""
     review_tab_count = 0
@@ -5134,8 +5135,24 @@ def switch_browser_test(mode: str, review_output: Path | None = None,
         review_key_count = 8
         review_after_capture_keys = [("ArrowRight", False)] * 8 + [("Tab", False)] * 5 + [("Enter", False)]
 
-    if (review_output is not None and mode == "rig-monosynth" and
-            os.environ.get("RIG_MONOSYNTH_EXACT_VALUE_KEYBOARD_REVIEW") == "1"):
+    exact_value_review = os.environ.get("RIG_MONOSYNTH_EXACT_VALUE_KEYBOARD_REVIEW") == "1"
+    boundary_value_review = os.environ.get("RIG_MONOSYNTH_BOUNDARY_KEYBOARD_REVIEW") == "1"
+    if review_output is not None and mode == "rig-monosynth" and (
+            exact_value_review or boundary_value_review):
+        review_after_capture_text = (
+            os.environ.get("RIG_MONOSYNTH_BOUNDARY_REVIEW_TEXT", "")
+            if boundary_value_review else "11"
+        )
+        try:
+            requested_value = float(review_after_capture_text)
+            if requested_value <= -24:
+                review_expected_value = -24
+            elif requested_value >= 24:
+                review_expected_value = 24
+            else:
+                review_expected_value = round(requested_value)
+        except (ValueError, OverflowError):
+            review_expected_value = 0
         review_prepare_expression = (
             "(async()=>{const result=document.querySelector('#browser-test-result');"
             "const stepsTab=document.querySelector('#mono-editor .editor-pages button[aria-controls=\"mono-steps\"]');"
@@ -5191,7 +5208,6 @@ def switch_browser_test(mode: str, review_output: Path | None = None,
             "state.fieldRight<=innerWidth+1&&state.rowHeight>=44&&state.rowTop>=navigationBottom+2&&"
             "state.rowBottom<=innerHeight&&state.documentWidth<=state.viewportWidth+1;return {passed,...state}})()"
         )
-        review_after_capture_text = "11"
         review_after_capture_keys = [("Tab", False)]
         review_after_capture_expression = (
             "(()=>{const page=document.querySelector('#mono-steps');"
@@ -5206,6 +5222,8 @@ def switch_browser_test(mode: str, review_output: Path | None = None,
             "const outputNine=document.querySelector('#mono-guitar-synth-arp-step-9-value');"
             "const nextStep=document.querySelector('#mono-guitar-synth-arp-step-14');"
             "const status=document.querySelector('#audio-status');const nav=document.querySelector('.workspace-nav');"
+            f"const expectedValue={review_expected_value};"
+            "const expectedOutput=(expectedValue>0?'+':'')+expectedValue+' semitones';"
             "if(!page||!stepsTab||!activeSteps||!bank||!bankPage||!step||!field||!output||!stepNine||!outputNine||!nextStep||!status||!nav)return false;"
             "const row=step.parentElement.getBoundingClientRect();const navigationBottom=nav.getBoundingClientRect().bottom;"
             "const state={status:status.textContent.trim(),stepsSelected:stepsTab.getAttribute('aria-pressed'),"
@@ -5215,8 +5233,8 @@ def switch_browser_test(mode: str, review_output: Path | None = None,
             "focusVisible:nextStep.matches(':focus-visible'),rowTop:row.top,rowBottom:row.bottom,rowHeight:row.height,"
             "navigationBottom,viewportWidth:innerWidth,documentWidth:document.documentElement.scrollWidth};"
             "const passed=state.status==='Playing processed chain'&&state.stepsSelected==='true'&&state.count===16&&"
-            "state.bankSelected==='true'&&!state.bankDisabled&&!state.bankHidden&&state.rangeValue===11&&"
-            "state.fieldValue==='11'&&state.output==='+11 semitones'&&state.stepNine===7&&"
+            "state.bankSelected==='true'&&!state.bankDisabled&&!state.bankHidden&&state.rangeValue===expectedValue&&"
+            "state.fieldValue===String(expectedValue)&&state.output===expectedOutput&&state.stepNine===7&&"
             "state.outputNine==='+7 semitones'&&state.active===nextStep.id&&state.focusVisible&&state.rowHeight>=44&&"
             "state.rowTop>=navigationBottom+2&&state.rowBottom<=innerHeight&&state.documentWidth<=state.viewportWidth+1;"
             "return {passed,...state}})()"
