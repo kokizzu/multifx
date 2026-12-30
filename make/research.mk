@@ -716,6 +716,19 @@ apply-ui14f83-monosynth-step-count-checkpoint:
 verify-ui14f83-monosynth-step-count-checkpoint:
 	$(PYTHON) scripts/record_ui14f83_monosynth_step_count_checkpoint.py verify
 
+.PHONY: plan-ui14f84-monosynth-exact-value-checkpoint test-ui14f84-monosynth-exact-value-checkpoint apply-ui14f84-monosynth-exact-value-checkpoint verify-ui14f84-monosynth-exact-value-checkpoint
+plan-ui14f84-monosynth-exact-value-checkpoint:
+	$(PYTHON) scripts/record_ui14f84_monosynth_exact_value_checkpoint.py plan
+
+test-ui14f84-monosynth-exact-value-checkpoint:
+	$(PYTHON) scripts/record_ui14f84_monosynth_exact_value_checkpoint.py test
+
+apply-ui14f84-monosynth-exact-value-checkpoint:
+	$(PYTHON) scripts/record_ui14f84_monosynth_exact_value_checkpoint.py apply
+
+verify-ui14f84-monosynth-exact-value-checkpoint:
+	$(PYTHON) scripts/record_ui14f84_monosynth_exact_value_checkpoint.py verify
+
 .PHONY: plan-prime-drum-mute-checkpoint apply-prime-drum-mute-checkpoint verify-prime-drum-mute-checkpoint test-prime-drum-mute-checkpoint
 plan-prime-drum-mute-checkpoint:
 	$(PYTHON) scripts/record_prime_drum_mute_checkpoint.py plan
