@@ -729,6 +729,19 @@ apply-ui14f84-monosynth-exact-value-checkpoint:
 verify-ui14f84-monosynth-exact-value-checkpoint:
 	$(PYTHON) scripts/record_ui14f84_monosynth_exact_value_checkpoint.py verify
 
+.PHONY: plan-ui14f85-monosynth-step-boundary-checkpoint test-ui14f85-monosynth-step-boundary-checkpoint apply-ui14f85-monosynth-step-boundary-checkpoint verify-ui14f85-monosynth-step-boundary-checkpoint
+plan-ui14f85-monosynth-step-boundary-checkpoint:
+	$(PYTHON) scripts/record_ui14f85_monosynth_step_boundary_checkpoint.py plan
+
+test-ui14f85-monosynth-step-boundary-checkpoint:
+	$(PYTHON) scripts/record_ui14f85_monosynth_step_boundary_checkpoint.py test
+
+apply-ui14f85-monosynth-step-boundary-checkpoint:
+	$(PYTHON) scripts/record_ui14f85_monosynth_step_boundary_checkpoint.py apply
+
+verify-ui14f85-monosynth-step-boundary-checkpoint:
+	$(PYTHON) scripts/record_ui14f85_monosynth_step_boundary_checkpoint.py verify
+
 .PHONY: plan-prime-drum-mute-checkpoint apply-prime-drum-mute-checkpoint verify-prime-drum-mute-checkpoint test-prime-drum-mute-checkpoint
 plan-prime-drum-mute-checkpoint:
 	$(PYTHON) scripts/record_prime_drum_mute_checkpoint.py plan
