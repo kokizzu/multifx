@@ -96459,6 +96459,13 @@ async function runMonoSynthRigReview() {
   testResult.hidden = false;
   try {
     await processorReady;
+    const presetWorkspaceLink = document.querySelector(
+      '.workspace-nav a[href="#browser-preset-title"]',
+    );
+    const presetToolsDisclosure = document.getElementById("rig-advanced-settings");
+    if (!presetWorkspaceLink || !presetToolsDisclosure) {
+      throw new Error("The Presets workspace navigation is missing.");
+    }
     const box = effectsList.querySelector('[data-category="synth"] input[data-effect="52"]');
     const defaults = "2,0.75,0.6,-54,8,180,8,0,4,7,120,80,5,250,0,4,7,12,0,0,0,0,0,0,0,0,0,0,0,0,0,1,1,2,3,4,1,0.75,0.5,0.25,0,0,0,0";
     if (!box || box.checked || DEFAULT_PARAMETERS.monoGuitarSynth.join() !== defaults) throw new Error("Synth defaults changed.");

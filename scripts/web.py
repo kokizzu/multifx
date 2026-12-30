@@ -1101,7 +1101,9 @@ def run_chrome_page(chrome: str, profile: Path, url: str,
                     review_tab_start_selector: str = "",
                     review_tab_count: int = 0,
                     review_focus_selector: str = "",
-                    review_disclosure_selector: str = "") -> tuple[dict, str]:
+                    review_disclosure_selector: str = "",
+                    review_key: str = "",
+                    review_key_count: int = 0) -> tuple[dict, str]:
     command = [
         chrome, "--headless=new", "--no-first-run", "--no-default-browser-check",
         "--no-sandbox", "--disable-dev-shm-usage", "--autoplay-policy=no-user-gesture-required",
@@ -1870,6 +1872,20 @@ def run_chrome_page(chrome: str, profile: Path, url: str,
                             "UI review Tab sequence did not leave visible keyboard focus on: " +
                             review_focus_selector
                         )
+                if review_key_count:
+                    key_codes = {"ArrowLeft": 37, "ArrowUp": 38, "ArrowRight": 39, "ArrowDown": 40}
+                    if review_key not in key_codes or review_key_count < 0:
+                        raise RuntimeError("UI review keyboard edit requires a supported arrow key and positive count.")
+                    for _ in range(review_key_count):
+                        for event_type in ("keyDown", "keyUp"):
+                            cdp_call(sock, stream, command_id, "Input.dispatchKeyEvent", {
+                                "type": event_type,
+                                "key": review_key,
+                                "code": review_key,
+                                "windowsVirtualKeyCode": key_codes[review_key],
+                                "nativeVirtualKeyCode": key_codes[review_key],
+                            })
+                            command_id += 1
                 if review_disclosure_selector:
                     focused = cdp_call(sock, stream, command_id, "Runtime.evaluate", {
                         "expression": (
@@ -4136,6 +4152,12 @@ def switch_browser_test(mode: str, review_output: Path | None = None,
             raise SystemExit(f"UI review output directory is missing: {review_output.parent}")
 
     review_prepare_expression = ""
+    review_after_capture_expression = ""
+    review_tab_start_selector = ""
+    review_tab_count = 0
+    review_focus_selector = ""
+    review_key = ""
+    review_key_count = 0
     if (review_output is not None and mode == "rig-move" and
             os.environ.get("RIG_REORDER_COMPACT_KEYBOARD_REVIEW") == "1"):
         review_prepare_expression = (
@@ -4513,6 +4535,40 @@ def switch_browser_test(mode: str, review_output: Path | None = None,
             "document.documentElement.scrollWidth<=innerWidth+1})()"
         )
 
+    if (review_output is not None and mode == "rig-monosynth" and
+            os.environ.get("RIG_MONOSYNTH_KEYBOARD_REVIEW") == "1"):
+        review_prepare_expression = (
+            "(async()=>{const result=document.querySelector('#browser-test-result');"
+            "const panel=document.querySelector('#mono-guitar-synth-fm-controls');"
+            "const play=document.querySelector('#play-button');const status=document.querySelector('#audio-status');"
+            "if(result?.dataset.status!=='passed'||!panel||panel.hidden||!play||play.disabled||!status)return false;"
+            "result.hidden=true;panel.open=true;play.click();const deadline=performance.now()+2000;"
+            "while(performance.now()<deadline){if(status.textContent.trim()==='Playing processed chain')return true;"
+            "await new Promise(resolve=>setTimeout(resolve,10))}return false})()"
+        )
+        review_after_capture_expression = (
+            "(async()=>{const panel=document.querySelector('#mono-guitar-synth-fm-controls');"
+            "const control=document.querySelector('#mono-guitar-synth-fm-index');"
+            "const output=document.querySelector('#mono-guitar-synth-fm-index-value');"
+            "const status=document.querySelector('#audio-status');const nav=document.querySelector('.workspace-nav');"
+            "if(!panel||!control||!output||!status||!nav)return false;"
+            "await new Promise(resolve=>setTimeout(resolve,75));const box=control.parentElement.getBoundingClientRect();"
+            "const state={status:status.textContent.trim(),waveform:document.querySelector('#mono-guitar-synth-waveform')?.value,"
+            "active:document.activeElement?.id,focusVisible:control.matches(':focus-visible'),value:control.value,"
+            "label:output.value,controlHeight:box.height,top:box.top,bottom:box.bottom,"
+            "navigationBottom:nav.getBoundingClientRect().bottom,viewportWidth:innerWidth,"
+            "documentWidth:document.documentElement.scrollWidth};"
+            "if(state.status!=='Playing processed chain'||state.waveform!=='9'||state.active!==control.id||"
+            "!state.focusVisible||state.value!=='1.55'||state.label!=='1.55×'||state.controlHeight<44||"
+            "state.top<state.navigationBottom+2||state.bottom>innerHeight||"
+            "state.documentWidth>state.viewportWidth+1)return false;return {passed:true,...state}})()"
+        )
+        review_tab_start_selector = "#mono-guitar-synth-fm-controls > summary"
+        review_tab_count = 2
+        review_focus_selector = "#mono-guitar-synth-fm-index"
+        review_key = "ArrowRight"
+        review_key_count = 1
+
     LocalWebHandler.request_paths = []
     server = ThreadingHTTPServer(("127.0.0.1", 0), LocalWebHandler)
     server.daemon_threads = True
@@ -4642,6 +4698,12 @@ def switch_browser_test(mode: str, review_output: Path | None = None,
                 review_mobile=review_mobile,
                 review_selector=review_selector,
                 review_prepare_expression=review_prepare_expression,
+                review_after_capture_expression=review_after_capture_expression,
+                review_tab_start_selector=review_tab_start_selector,
+                review_tab_count=review_tab_count,
+                review_focus_selector=review_focus_selector,
+                review_key=review_key,
+                review_key_count=review_key_count,
             )
             print(json.dumps(result, indent=2))
             if chrome_log:

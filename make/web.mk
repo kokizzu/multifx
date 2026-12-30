@@ -242,6 +242,14 @@ web-test-rig-monosynth: web-js-check
 web-test-rig-monosynth-review: web-js-check
 	$(PYTHON) scripts/web.py --capture-test-review --review-output "$(UI_REVIEW_OUTPUT)" --review-width "$(UI_REVIEW_WIDTH)" --review-height "$(UI_REVIEW_HEIGHT)" --review-mobile "$(UI_REVIEW_MOBILE)" --review-selector "$(UI_REVIEW_SELECTOR)" test-rig-monosynth
 
+# Review real keyboard entry into the live Four-op FM editor during local guitar playback.
+UI14F76_MONOSYNTH_REVIEW_OUTPUT_DIR ?= /tmp/multifx-ui14f76-monosynth-keyboard-review
+.PHONY: web-test-ui14f76-monosynth-keyboard-review
+web-test-ui14f76-monosynth-keyboard-review: web-js-check
+	mkdir -p "$(UI14F76_MONOSYNTH_REVIEW_OUTPUT_DIR)"
+	RIG_MONOSYNTH_KEYBOARD_REVIEW=1 SYNTH_VOICE=fm-four-operator $(PYTHON) scripts/web.py --capture-test-review --review-output "$(UI14F76_MONOSYNTH_REVIEW_OUTPUT_DIR)/fm-editor-390x844.png" --review-width 390 --review-height 844 --review-mobile true --review-selector "#mono-guitar-synth-fm-index" --review-tab-start-selector "#mono-guitar-synth-fm-controls > summary" --review-tab-count 2 --review-focus-selector "#mono-guitar-synth-fm-index" test-rig-monosynth
+	RIG_MONOSYNTH_KEYBOARD_REVIEW=1 SYNTH_VOICE=fm-four-operator $(PYTHON) scripts/web.py --capture-test-review --review-output "$(UI14F76_MONOSYNTH_REVIEW_OUTPUT_DIR)/fm-editor-1280x900.png" --review-width 1280 --review-height 900 --review-mobile false --review-selector "#mono-guitar-synth-fm-index" --review-tab-start-selector "#mono-guitar-synth-fm-controls > summary" --review-tab-count 2 --review-focus-selector "#mono-guitar-synth-fm-index" test-rig-monosynth
+
 .PHONY: web-test-rig-note
 web-test-rig-note: web-js-check
 	$(PYTHON) scripts/web.py test-rig-note
