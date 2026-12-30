@@ -89,6 +89,7 @@ PYTHON ?= python3
 .PHONY: web-test-ui14f78-monosynth-arp-keyboard-review
 .PHONY: plan-ui14f78-monosynth-arp-checkpoint test-ui14f78-monosynth-arp-checkpoint apply-ui14f78-monosynth-arp-checkpoint verify-ui14f78-monosynth-arp-checkpoint
 .PHONY: web-test-ui14f79-monosynth-steps-keyboard-review
+.PHONY: plan-ui14f79-monosynth-steps-checkpoint test-ui14f79-monosynth-steps-checkpoint apply-ui14f79-monosynth-steps-checkpoint verify-ui14f79-monosynth-steps-checkpoint
 
 DATA_DIR ?= auto
 FIXTURE_LINK ?= testdata/reference_audio
