@@ -1098,6 +1098,7 @@ def run_chrome_page(chrome: str, profile: Path, url: str,
                     review_selector: str = "",
                     review_prepare_expression: str = "",
                     review_before_capture_expression: str = "",
+                    review_before_capture_text: str = "",
                     review_after_capture_text: str = "",
                     review_after_capture_expression: str = "",
                     review_tab_start_selector: str = "",
@@ -1106,6 +1107,7 @@ def run_chrome_page(chrome: str, profile: Path, url: str,
                     review_disclosure_selector: str = "",
                     review_key: str = "",
                     review_key_count: int = 0,
+                    review_before_capture_keys: list[tuple[str, bool]] | None = None,
                     review_after_capture_keys: list[tuple[str, bool]] | None = None) -> tuple[dict, str]:
     command = [
         chrome, "--headless=new", "--no-first-run", "--no-default-browser-check",
@@ -1892,6 +1894,39 @@ def run_chrome_page(chrome: str, profile: Path, url: str,
                                 "code": review_key,
                                 "windowsVirtualKeyCode": key_codes[review_key],
                                 "nativeVirtualKeyCode": key_codes[review_key],
+                                **({"text": "\r", "unmodifiedText": "\r"}
+                                   if event_type == "char" else {}),
+                            })
+                            command_id += 1
+                if review_before_capture_text:
+                    for event_type in ("keyDown", "keyUp"):
+                        cdp_call(sock, stream, command_id, "Input.dispatchKeyEvent", {
+                            "type": event_type,
+                            "key": "a",
+                            "code": "KeyA",
+                            "windowsVirtualKeyCode": 65,
+                            "nativeVirtualKeyCode": 65,
+                            "modifiers": 2,
+                        })
+                        command_id += 1
+                    cdp_call(sock, stream, command_id, "Input.insertText", {
+                        "text": review_before_capture_text,
+                    })
+                    command_id += 1
+                if review_before_capture_keys:
+                    key_codes = {"Tab": 9, "Enter": 13, "ArrowLeft": 37, "ArrowRight": 39}
+                    for key, shift in review_before_capture_keys:
+                        if key not in key_codes:
+                            raise RuntimeError("UI review pre-capture uses an unsupported browser key: " + key)
+                        event_types = ("keyDown", "char", "keyUp") if key == "Enter" else ("keyDown", "keyUp")
+                        for event_type in event_types:
+                            cdp_call(sock, stream, command_id, "Input.dispatchKeyEvent", {
+                                "type": event_type,
+                                "key": key,
+                                "code": key,
+                                "modifiers": 8 if shift else 0,
+                                "windowsVirtualKeyCode": key_codes[key],
+                                "nativeVirtualKeyCode": key_codes[key],
                                 **({"text": "\r", "unmodifiedText": "\r"}
                                    if event_type == "char" else {}),
                             })
@@ -4223,6 +4258,7 @@ def switch_browser_test(mode: str, review_output: Path | None = None,
 
     review_prepare_expression = ""
     review_before_capture_expression = ""
+    review_before_capture_text = ""
     review_after_capture_text = ""
     review_expected_value = 0
     review_after_capture_expression = ""
@@ -4231,6 +4267,7 @@ def switch_browser_test(mode: str, review_output: Path | None = None,
     review_focus_selector = ""
     review_key = ""
     review_key_count = 0
+    review_before_capture_keys: list[tuple[str, bool]] = []
     review_after_capture_keys: list[tuple[str, bool]] = []
     if (review_output is not None and mode == "rig-move" and
             os.environ.get("RIG_REORDER_COMPACT_KEYBOARD_REVIEW") == "1"):
@@ -5244,6 +5281,77 @@ def switch_browser_test(mode: str, review_output: Path | None = None,
         review_tab_count = 2
         review_focus_selector = "#mono-guitar-synth-arp-step-13-exact-value"
 
+    if (review_output is not None and mode == "rig-monosynth" and
+            os.environ.get("RIG_MONOSYNTH_ARP_TIMING_KEYBOARD_REVIEW") == "1"):
+        review_prepare_expression = (
+            "(async()=>{const result=document.querySelector('#browser-test-result');"
+            "const arp=document.querySelector('#mono-editor .editor-pages button[aria-controls=\"mono-arp\"]');"
+            "const enabled=document.querySelector('#mono-guitar-synth-arp-enabled');"
+            "const division=document.querySelector('#mono-guitar-synth-arp-division');"
+            "const gate=document.querySelector('#mono-guitar-synth-arp-gate-percent');"
+            "const tempo=document.querySelector('#mono-guitar-synth-arp-tempo-bpm');"
+            "const clock=document.querySelector('#mono-clock');"
+            "const play=document.querySelector('#play-button');const status=document.querySelector('#audio-status');"
+            "if(result?.dataset.status!=='passed'||!arp||!enabled||!division||!gate||!tempo||!clock||!play||play.disabled||!status)return false;"
+            "const port=MessagePort.prototype,originalPost=port.postMessage;"
+            "window.__ui14f86Worklet={originalPost,last:null,count:0};"
+            "port.postMessage=function(message,...transfer){if(message?.type==='mono-guitar-synth'){"
+            "window.__ui14f86Worklet.last=Array.from(message.value||[]);window.__ui14f86Worklet.count++}"
+            "return originalPost.call(this,message,...transfer)};"
+            "if(!enabled.checked)enabled.click();if(!enabled.checked)return false;"
+            "division.value='7';division.dispatchEvent(new Event('input',{bubbles:true}));"
+            "division.dispatchEvent(new Event('change',{bubbles:true}));"
+            "gate.value='80';gate.dispatchEvent(new Event('input',{bubbles:true}));"
+            "gate.dispatchEvent(new Event('change',{bubbles:true}));"
+            "if(division.value!=='7'||gate.value!=='80'||clock.hidden||tempo.disabled||tempo.parentElement.hidden){"
+            "throw new Error('Mono Arp timing setup mismatch: '+JSON.stringify({division:division.value,"
+            "gate:gate.value,clockHidden:clock.hidden,tempoDisabled:tempo.disabled,tempoHidden:tempo.parentElement.hidden}));}"
+            "result.hidden=true;arp.click();if(arp.getAttribute('aria-pressed')!=='true')return false;"
+            "play.click();const deadline=performance.now()+2000;"
+            "while(performance.now()<deadline){if(status.textContent.trim()==='Playing processed chain')return true;"
+            "await new Promise(resolve=>setTimeout(resolve,10))}return false})()"
+        )
+        review_before_capture_expression = (
+            "(()=>{const arp=document.querySelector('#mono-editor .editor-pages button[aria-controls=\"mono-arp\"]');"
+            "const page=document.querySelector('#mono-arp');const enabled=document.querySelector('#mono-guitar-synth-arp-enabled');"
+            "const division=document.querySelector('#mono-guitar-synth-arp-division');"
+            "const tempo=document.querySelector('#mono-guitar-synth-arp-tempo-bpm');"
+            "const tempoOutput=document.querySelector('#mono-guitar-synth-arp-tempo-value');"
+            "const gate=document.querySelector('#mono-guitar-synth-arp-gate-percent');"
+            "const gateOutput=document.querySelector('#mono-guitar-synth-arp-gate-value');"
+            "const status=document.querySelector('#audio-status');const nav=document.querySelector('.workspace-nav');"
+            "if(!arp||!page||!enabled||!division||!tempo||!tempoOutput||!gate||!gateOutput||!status||!nav)return false;"
+            "const worklet=window.__ui14f86Worklet;const config=worklet?.last;"
+            "const tempoBox=tempo.parentElement.getBoundingClientRect();const gateBox=gate.parentElement.getBoundingClientRect();"
+            "const navigationBottom=nav.getBoundingClientRect().bottom;"
+            "const state={status:status.textContent.trim(),arpSelected:arp.getAttribute('aria-pressed'),arpHidden:page.hidden,"
+            "arpEnabled:enabled.checked,division:Number(division.value),tempo:Number(tempo.value),"
+            "tempoOutput:tempoOutput.value,gate:Number(gate.value),"
+            "gateOutput:gateOutput.value,active:document.activeElement?.id||'',"
+            "focusVisible:[gate,document.querySelector('#mono-guitar-synth-arp-gate-percent-exact-value')]"
+            ".some(control=>control?.matches(':focus-visible')),"
+            "tempoHeight:tempoBox.height,tempoTop:tempoBox.top,tempoBottom:tempoBox.bottom,gateHeight:gateBox.height,"
+            "gateTop:gateBox.top,gateBottom:gateBox.bottom,navigationBottom,viewportWidth:innerWidth,"
+            "documentWidth:document.documentElement.scrollWidth};"
+            "state.workletMessageCount=worklet?.count||0;state.workletDivision=Number(config?.[9]);"
+            "state.workletTempo=Number(config?.[10]);state.workletGate=Number(config?.[11]);"
+            "const passed=state.status==='Playing processed chain'&&state.arpSelected==='true'&&!state.arpHidden&&"
+            "state.arpEnabled&&state.division===7&&state.tempo===140&&state.tempoOutput==='140 BPM'&&state.gate===65&&"
+            "state.workletMessageCount>=2&&state.workletDivision===7&&state.workletTempo===140&&state.workletGate===65&&"
+            "state.gateOutput==='65%'&&state.active===gate.id&&state.focusVisible&&state.tempoHeight>=44&&"
+            "state.gateHeight>=44&&state.tempoTop>=state.navigationBottom+2&&state.tempoBottom<=innerHeight&&"
+            "state.gateTop>=state.navigationBottom+2&&state.gateBottom<=innerHeight&&"
+            "state.documentWidth<=state.viewportWidth+1;"
+            "if(worklet?.originalPost)MessagePort.prototype.postMessage=worklet.originalPost;"
+            "return {passed,...state}})()"
+        )
+        review_selector = "#mono-arp"
+        review_tab_start_selector = "#mono-guitar-synth-arp-division"
+        review_tab_count = 2
+        review_focus_selector = "#mono-guitar-synth-arp-tempo-bpm-exact-value"
+        review_before_capture_text = "140"
+        review_before_capture_keys = [("Tab", False)] + [("ArrowLeft", False)] * 15
+
     LocalWebHandler.request_paths = []
     server = ThreadingHTTPServer(("127.0.0.1", 0), LocalWebHandler)
     server.daemon_threads = True
@@ -5374,6 +5482,7 @@ def switch_browser_test(mode: str, review_output: Path | None = None,
                 review_selector=review_selector,
                 review_prepare_expression=review_prepare_expression,
                 review_before_capture_expression=review_before_capture_expression,
+                review_before_capture_text=review_before_capture_text,
                 review_after_capture_text=review_after_capture_text,
                 review_after_capture_expression=review_after_capture_expression,
                 review_tab_start_selector=review_tab_start_selector,
@@ -5381,6 +5490,7 @@ def switch_browser_test(mode: str, review_output: Path | None = None,
                 review_focus_selector=review_focus_selector,
                 review_key=review_key,
                 review_key_count=review_key_count,
+                review_before_capture_keys=review_before_capture_keys,
                 review_after_capture_keys=review_after_capture_keys,
             )
             print(json.dumps(result, indent=2))
