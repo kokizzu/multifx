@@ -859,6 +859,19 @@ apply-ui14f94-monosynth-bank-accessibility-checkpoint:
 verify-ui14f94-monosynth-bank-accessibility-checkpoint:
 	$(PYTHON) scripts/record_ui14f94_monosynth_bank_accessibility_checkpoint.py verify
 
+.PHONY: plan-ui14f95-perform-accessibility-checkpoint test-ui14f95-perform-accessibility-checkpoint apply-ui14f95-perform-accessibility-checkpoint verify-ui14f95-perform-accessibility-checkpoint
+plan-ui14f95-perform-accessibility-checkpoint:
+	$(PYTHON) scripts/record_ui14f95_perform_accessibility_checkpoint.py plan
+
+test-ui14f95-perform-accessibility-checkpoint:
+	$(PYTHON) scripts/record_ui14f95_perform_accessibility_checkpoint.py test
+
+apply-ui14f95-perform-accessibility-checkpoint:
+	$(PYTHON) scripts/record_ui14f95_perform_accessibility_checkpoint.py apply
+
+verify-ui14f95-perform-accessibility-checkpoint:
+	$(PYTHON) scripts/record_ui14f95_perform_accessibility_checkpoint.py verify
+
 .PHONY: plan-prime-drum-mute-checkpoint apply-prime-drum-mute-checkpoint verify-prime-drum-mute-checkpoint test-prime-drum-mute-checkpoint
 plan-prime-drum-mute-checkpoint:
 	$(PYTHON) scripts/record_prime_drum_mute_checkpoint.py plan
