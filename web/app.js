@@ -97222,10 +97222,11 @@ async function runLegacyNumericKeyboardReview(effect) {
   try {
     await processorReady;
     const studio = effect === "studio";
-    if (!studio && effect !== "diatonic") throw new Error("Unknown legacy numeric keyboard fixture.");
-    const id = studio ? 123 : 50;
-    const category = studio ? "delay" : "pitch";
-    const search = studio ? "studio pan delay" : "diatonic harmonizer";
+    const gate = effect === "gate";
+    if (!studio && !gate && effect !== "diatonic") throw new Error("Unknown legacy numeric keyboard fixture.");
+    const id = studio ? 123 : gate ? 4 : 50;
+    const category = studio ? "delay" : gate ? "dynamics" : "pitch";
+    const search = studio ? "studio pan delay" : gate ? "noise gate" : "diatonic harmonizer";
     const box = effectsList.querySelector(`input[data-effect="${id}"]`);
     const chain = document.getElementById("catalog-rig-chain");
     const catalog = document.querySelector(".effect-catalog-panel");
@@ -97300,6 +97301,17 @@ async function runLegacyNumericKeyboardReview(effect) {
       await waitForKeyboard("rig-legacy-bpm-tab", () => document.activeElement === field,
         "Tab did not focus the native Studio Pan Delay BPM field.");
       assertFocus(field, "Studio Pan Delay BPM field");
+    } else if (gate) {
+      field = activeRigExactValueControls.get(noiseGateThreshold);
+      expectedValue = "-74";
+      if (!field || field.min !== "-100" || field.max !== "0" || field.step !== "1" ||
+          field.offsetHeight < 44 || !field.getAttribute("aria-label")?.includes("Gate threshold")) {
+        throw new Error("Noise Gate exact-value field lost its range, accessible name, or touch target.");
+      }
+      noiseGateThreshold.focus({ preventScroll: true });
+      await waitForKeyboard("rig-legacy-gate-tab", () => document.activeElement === field,
+        "Tab did not focus the Noise Gate threshold exact-value field.");
+      assertFocus(field, "Noise Gate threshold exact-value field");
     } else {
       diatonicHarmonizerControls[3].value = "13";
       diatonicHarmonizerControls[3].dispatchEvent(new Event("change", { bubbles: true }));
@@ -97316,21 +97328,25 @@ async function runLegacyNumericKeyboardReview(effect) {
 
     let committed = false;
     field.addEventListener("change", () => { committed = true; }, { once: true });
-    await waitForKeyboard(studio ? "rig-legacy-bpm-type" : "rig-legacy-note-type", () => {
+    const typeStatus = studio ? "rig-legacy-bpm-type" : gate ? "rig-legacy-gate-type" : "rig-legacy-note-type";
+    await waitForKeyboard(typeStatus, () => {
       if (field.value !== expectedValue) return false;
-      return studio
-        ? Number(delayBpm.value) === 135 && Number(DEFAULT_PARAMETERS.studioPanDelay[9]) === 135
-        : true;
+      if (studio) return Number(delayBpm.value) === 135 && Number(DEFAULT_PARAMETERS.studioPanDelay[9]) === 135;
+      return true;
     }, "Keyboard text did not update the native numeric field and its live parameter state.");
 
-    const nextFocus = studio ? studioPanDelayTapDivision : diatonicCustomScaleNotes[6];
-    await waitForKeyboard(studio ? "rig-legacy-bpm-tab-next" : "rig-legacy-note-tab-next",
-      () => committed && document.activeElement === nextFocus && (studio ||
-        (DEFAULT_PARAMETERS.diatonicHarmonizerCustomScale[6] === 10 &&
-          DEFAULT_PARAMETERS.diatonicHarmonizerCustomScale[7] === 11)),
+    const nextFocus = studio ? studioPanDelayTapDivision : gate ? noiseGateAttenuation : diatonicCustomScaleNotes[6];
+    const tabNextStatus = studio ? "rig-legacy-bpm-tab-next" : gate ? "rig-legacy-gate-tab-next" : "rig-legacy-note-tab-next";
+    const shiftTabStatus = studio ? "rig-legacy-bpm-shift-tab" : gate ? "rig-legacy-gate-shift-tab" : "rig-legacy-note-shift-tab";
+    const parameterCommitted = () => studio || (gate
+      ? DEFAULT_PARAMETERS.noiseGate[0] === -74
+      : DEFAULT_PARAMETERS.diatonicHarmonizerCustomScale[6] === 10 &&
+        DEFAULT_PARAMETERS.diatonicHarmonizerCustomScale[7] === 11);
+    await waitForKeyboard(tabNextStatus,
+      () => committed && document.activeElement === nextFocus && parameterCommitted(),
       "Tab did not commit the typed value and move to the next numeric-editor control.");
     assertFocus(nextFocus, "Next legacy numeric control");
-    await waitForKeyboard(studio ? "rig-legacy-bpm-shift-tab" : "rig-legacy-note-shift-tab",
+    await waitForKeyboard(shiftTabStatus,
       () => document.activeElement === field, "Shift+Tab did not return to the edited number field.");
     assertFocus(field, "Edited legacy numeric control");
     await verifyPlayback("Legacy numeric keyboard edit");
@@ -97348,10 +97364,12 @@ async function runLegacyNumericKeyboardReview(effect) {
     }
     await verifyPlayback("Legacy numeric editor close");
     testResult.textContent = JSON.stringify({
-      effect: studio ? "Studio Pan Delay" : "Diatonic Harmonizer",
+      effect: studio ? "Studio Pan Delay" : gate ? "Noise Gate" : "Diatonic Harmonizer",
       keyboard: studio
         ? "Tab to BPM → Ctrl+A/type 135 → Tab commit → Shift+Tab → Enter Back to rig"
-        : "Tab six times to note 6 → Ctrl+A/type 10 → Tab commit → Shift+Tab → Enter Back to rig",
+        : gate
+          ? "Tab from threshold slider to exact value → Ctrl+A/type -74 → Tab commit → Shift+Tab → Enter Back to rig"
+          : "Tab six times to note 6 → Ctrl+A/type 10 → Tab commit → Shift+Tab → Enter Back to rig",
       parameter: expectedValue,
       filter: `${category} / ${search} retained`,
       focus: "edited value remains keyboard visible; Enter returns focus to the same chain item",
@@ -102540,6 +102558,10 @@ async function runPedalCompressorReview() {
 
 async function runRigGateReview() {
   testResult.hidden = false;
+  if (new URLSearchParams(location.search).get("legacyNumericKeyboard") === "gate") {
+    await runLegacyNumericKeyboardReview("gate");
+    return;
+  }
   try {
     await processorReady;
     const checkbox = effectsList.querySelector('input[data-effect="4"]');
