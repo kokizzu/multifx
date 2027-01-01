@@ -966,6 +966,19 @@ apply-ui14f103-compact-deformer-checkpoint:
 verify-ui14f103-compact-deformer-checkpoint:
 	$(PYTHON) scripts/record_ui14f103_compact_deformer_checkpoint.py verify
 
+# Guarded closeout for the compact DeFormer unavailable/retry browser review.
+plan-ui14f104-compact-deformer-recovery-checkpoint:
+	$(PYTHON) scripts/record_ui14f104_compact_deformer_recovery_checkpoint.py plan
+
+test-ui14f104-compact-deformer-recovery-checkpoint:
+	$(PYTHON) scripts/record_ui14f104_compact_deformer_recovery_checkpoint.py test
+
+apply-ui14f104-compact-deformer-recovery-checkpoint:
+	$(PYTHON) scripts/record_ui14f104_compact_deformer_recovery_checkpoint.py apply
+
+verify-ui14f104-compact-deformer-recovery-checkpoint:
+	$(PYTHON) scripts/record_ui14f104_compact_deformer_recovery_checkpoint.py verify
+
 .PHONY: plan-prime-drum-mute-checkpoint apply-prime-drum-mute-checkpoint verify-prime-drum-mute-checkpoint test-prime-drum-mute-checkpoint
 plan-prime-drum-mute-checkpoint:
 	$(PYTHON) scripts/record_prime_drum_mute_checkpoint.py plan
