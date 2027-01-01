@@ -1209,6 +1209,19 @@ apply-ui14d90-mercator-persistence-checkpoint:
 verify-ui14d90-mercator-persistence-checkpoint:
 	$(PYTHON) scripts/record_ui14d90_mercator_persistence_checkpoint.py verify
 
+.PHONY: plan-ui14d91-tzf-persistence-checkpoint test-ui14d91-tzf-persistence-checkpoint apply-ui14d91-tzf-persistence-checkpoint verify-ui14d91-tzf-persistence-checkpoint
+plan-ui14d91-tzf-persistence-checkpoint:
+	$(PYTHON) scripts/record_ui14d91_tzf_persistence_checkpoint.py plan
+
+test-ui14d91-tzf-persistence-checkpoint:
+	$(PYTHON) scripts/record_ui14d91_tzf_persistence_checkpoint.py test
+
+apply-ui14d91-tzf-persistence-checkpoint:
+	$(PYTHON) scripts/record_ui14d91_tzf_persistence_checkpoint.py apply
+
+verify-ui14d91-tzf-persistence-checkpoint:
+	$(PYTHON) scripts/record_ui14d91_tzf_persistence_checkpoint.py verify
+
 .PHONY: plan-prime-drum-mute-checkpoint apply-prime-drum-mute-checkpoint verify-prime-drum-mute-checkpoint test-prime-drum-mute-checkpoint
 plan-prime-drum-mute-checkpoint:
 	$(PYTHON) scripts/record_prime_drum_mute_checkpoint.py plan

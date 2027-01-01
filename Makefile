@@ -116,6 +116,7 @@ PYTHON ?= python3
 .PHONY: plan-ui14f109-auto-swell-keyboard-checkpoint test-ui14f109-auto-swell-keyboard-checkpoint apply-ui14f109-auto-swell-keyboard-checkpoint verify-ui14f109-auto-swell-keyboard-checkpoint
 .PHONY: plan-ui14f109-auto-swell-keyboard-checkpoint test-ui14f109-auto-swell-keyboard-checkpoint apply-ui14f109-auto-swell-keyboard-checkpoint verify-ui14f109-auto-swell-keyboard-checkpoint
 .PHONY: plan-ui14d90-mercator-persistence-checkpoint test-ui14d90-mercator-persistence-checkpoint apply-ui14d90-mercator-persistence-checkpoint verify-ui14d90-mercator-persistence-checkpoint
+.PHONY: plan-ui14d91-tzf-persistence-checkpoint test-ui14d91-tzf-persistence-checkpoint apply-ui14d91-tzf-persistence-checkpoint verify-ui14d91-tzf-persistence-checkpoint
 .PHONY: web-test-ui14d91-tzf-persistence-review
 .PHONY: plan-ui14f79-monosynth-steps-checkpoint test-ui14f79-monosynth-steps-checkpoint apply-ui14f79-monosynth-steps-checkpoint verify-ui14f79-monosynth-steps-checkpoint
 .PHONY: plan-ui14f80-monosynth-step-controls-checkpoint test-ui14f80-monosynth-step-controls-checkpoint apply-ui14f80-monosynth-step-controls-checkpoint verify-ui14f80-monosynth-step-controls-checkpoint
