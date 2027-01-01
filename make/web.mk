@@ -1284,6 +1284,13 @@ web-test-ui14f67-tablet-add-keep-review: web-js-check
 	mkdir -p "$(UI14F67_TABLET_ADD_KEEP_REVIEW_OUTPUT_DIR)"
 	RIG_CHANGE_TABLET_ADD_KEEP_REVIEW=1 $(PYTHON) scripts/web.py --capture-test-review --review-output "$(UI14F67_TABLET_ADD_KEEP_REVIEW_OUTPUT_DIR)/categorized-add-keep-800x900.png" --review-width 800 --review-height 900 --review-mobile false --review-selector "#vibrato-editor" test-rig-replace
 
+# Review the categorized Add/Keep flow on a wide desktop surface.
+UI14F112_DESKTOP_ADD_KEEP_REVIEW_OUTPUT_DIR ?= /tmp/multifx-ui14f112-desktop-add-keep-review
+.PHONY: web-test-ui14f112-desktop-add-keep-review
+web-test-ui14f112-desktop-add-keep-review: web-js-check
+	mkdir -p "$(UI14F112_DESKTOP_ADD_KEEP_REVIEW_OUTPUT_DIR)"
+	RIG_CHANGE_TABLET_ADD_KEEP_REVIEW=1 $(PYTHON) scripts/web.py --capture-test-review --review-output "$(UI14F112_DESKTOP_ADD_KEEP_REVIEW_OUTPUT_DIR)/categorized-add-keep-1280x900.png" --review-width 1280 --review-height 900 --review-mobile false --review-selector "#vibrato-editor" test-rig-replace
+
 # Review the phone-width keyboard path for assigning, saving and resetting scenes.
 SCENE_ASSIGNMENT_KEYBOARD_REVIEW_OUTPUT_DIR ?= /tmp/multifx-scene-assignment-keyboard-mobile-review
 .PHONY: web-test-scene-assignment-keyboard-mobile-review
