@@ -1397,6 +1397,9 @@ def run_chrome_page(chrome: str, profile: Path, url: str,
                         "rig-legacy-gate-tab": ("Tab", "Tab", 9),
                         "rig-legacy-gate-tab-next": ("Tab", "Tab", 9),
                         "rig-legacy-gate-shift-tab": ("Tab", "Tab", 9),
+                        "rig-legacy-pedal-tab": ("Tab", "Tab", 9),
+                        "rig-legacy-pedal-tab-next": ("Tab", "Tab", 9),
+                        "rig-legacy-pedal-shift-tab": ("Tab", "Tab", 9),
                         "rig-legacy-note-tab-next": ("Tab", "Tab", 9),
                         "rig-legacy-note-shift-tab": ("Tab", "Tab", 9),
                         "practice-loop-play-enter": ("Enter", "Enter", 13),
@@ -1584,7 +1587,8 @@ def run_chrome_page(chrome: str, profile: Path, url: str,
                         command_id += 1
                         sent_keyboard_statuses.add(status)
                     if (drive_keyboard_waits and status in {
-                            "rig-legacy-bpm-type", "rig-legacy-gate-type", "rig-legacy-note-type",
+                            "rig-legacy-bpm-type", "rig-legacy-gate-type", "rig-legacy-pedal-type",
+                            "rig-legacy-note-type",
                     } and status not in sent_keyboard_statuses):
                         for event_type in ("keyDown", "keyUp"):
                             cdp_call(sock, stream, command_id, "Input.dispatchKeyEvent", {
@@ -1598,7 +1602,8 @@ def run_chrome_page(chrome: str, profile: Path, url: str,
                             command_id += 1
                         cdp_call(sock, stream, command_id, "Input.insertText", {
                             "text": ("135" if status == "rig-legacy-bpm-type" else
-                                     "-74" if status == "rig-legacy-gate-type" else "10"),
+                                     "-74" if status == "rig-legacy-gate-type" else
+                                     "37" if status == "rig-legacy-pedal-type" else "10"),
                         })
                         command_id += 1
                         sent_keyboard_statuses.add(status)
@@ -1640,6 +1645,7 @@ def run_chrome_page(chrome: str, profile: Path, url: str,
                             "rig-legacy-editor-tab-back",
                             "rig-legacy-bpm-shift-tab",
                             "rig-legacy-gate-shift-tab",
+                            "rig-legacy-pedal-shift-tab",
                             "rig-legacy-note-shift-tab",
                             "scene-keyboard-stop-shift-tab",
                             "rig-add-source-shift-tab",
@@ -4630,6 +4636,25 @@ def switch_browser_test(mode: str, review_output: Path | None = None,
             "return field.value==='-74'&&document.activeElement===field&&"
             "category.value==='dynamics'&&search.value==='noise gate'})()"
         )
+    elif keyboard_review and review_output is not None and mode == "rig-pedal-comp":
+        review_prepare_expression = (
+            "(()=>{const category=document.querySelector('#effect-category-filter');"
+            "const search=document.querySelector('#effect-search');"
+            "const box=document.querySelector('.effect-row input[data-effect=\"5\"]');"
+            "if(!category||!search||!box)return false;category.value='dynamics';"
+            "category.dispatchEvent(new Event('change',{bubbles:true}));"
+            "search.value='pedal compressor';search.dispatchEvent(new Event('input',{bubbles:true}));"
+            "if(!box.checked)box.click();"
+            "const edit=document.querySelector('#catalog-rig-chain [data-catalog-rig-edit=\"5\"]');"
+            "if(!edit)return false;edit.click();"
+            "const field=document.querySelector('#pedal-comp-attack-exact-value');"
+            "const slider=document.querySelector('#pedal-comp-attack');"
+            "if(!field||!slider)return false;field.value='37';"
+            "field.dispatchEvent(new KeyboardEvent('keydown',{key:'Enter',bubbles:true}));"
+            "field.focus();field.scrollIntoView({block:'center'});"
+            "return field.value==='37'&&slider.value==='37'&&document.activeElement===field&&"
+            "category.value==='dynamics'&&search.value==='pedal compressor'})()"
+        )
     elif mode == "practice-loop-keyboard" and review_output is not None:
         review_prepare_expression = (
             "(()=>{const panel=document.querySelector('.practice-loop-panel');"
@@ -6448,10 +6473,11 @@ def switch_browser_test(mode: str, review_output: Path | None = None,
                 url += "&compactDeleteReview=1&compactEmptySaveReview=1"
             if mode == "rig-saved" and os.environ.get("PRESET_UNSUPPORTED_ORDER_REVIEW") == "1":
                 url += "&unsupportedOrderReview=1"
-            if keyboard_review and mode in {"rig-studio-delay", "rig-diatonic", "rig-gate"}:
+            if keyboard_review and mode in {"rig-studio-delay", "rig-diatonic", "rig-gate", "rig-pedal-comp"}:
                 url += "&legacyNumericKeyboard=" + (
                     "studio" if mode == "rig-studio-delay" else
-                    "gate" if mode == "rig-gate" else "diatonic"
+                    "gate" if mode == "rig-gate" else
+                    "pedal" if mode == "rig-pedal-comp" else "diatonic"
                 )
             if mode == "rig-export" and os.environ.get("PRESET_SHARE_IMPORT_REVIEW") == "1":
                 phase = os.environ.get("PRESET_SHARE_IMPORT_PHASE", "applied")
@@ -6532,7 +6558,7 @@ def switch_browser_test(mode: str, review_output: Path | None = None,
                         os.environ.get("RIG_CHAIN_FIRST_REVIEW") == "1") or
                     mode == "workspace-route" or
                     mode == "practice-loop-route" or
-                    (keyboard_review and mode in {"rig-studio-delay", "rig-diatonic", "rig-gate"})
+                    (keyboard_review and mode in {"rig-studio-delay", "rig-diatonic", "rig-gate", "rig-pedal-comp"})
                 ),
                 drive_touch_waits=(
                     (mode == "rig-replace" and

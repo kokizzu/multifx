@@ -1116,6 +1116,15 @@ web-test-ui14f50-compact-numeric-editor-review: web-js-check
 	RIG_LEGACY_NUMERIC_KEYBOARD_REVIEW=1 $(PYTHON) scripts/web.py --capture-test-review --review-output "$(UI14F50_COMPACT_NUMERIC_REVIEW_OUTPUT_DIR)/noise-gate-320x700.png" --review-width 320 --review-height 700 --review-mobile true --review-selector "#noise-gate-threshold-db-exact-value" test-rig-gate
 	RIG_LEGACY_NUMERIC_KEYBOARD_REVIEW=1 $(PYTHON) scripts/web.py --capture-test-review --review-output "$(UI14F50_COMPACT_NUMERIC_REVIEW_OUTPUT_DIR)/diatonic-320x700.png" --review-width 320 --review-height 700 --review-mobile true --review-selector "#diatonic-harmonizer-custom-note-6" test-rig-diatonic
 
+# Review the Pedal Compressor legacy numeric editor from effect discovery through keyboard commit and return.
+UI14F107_PEDAL_COMP_REVIEW_OUTPUT_DIR ?= /tmp/multifx-ui14f107-pedal-comp-review
+.PHONY: web-test-ui14f107-pedal-compressor-keyboard-review
+web-test-ui14f107-pedal-compressor-keyboard-review: web-js-check
+	mkdir -p "$(UI14F107_PEDAL_COMP_REVIEW_OUTPUT_DIR)"
+	RIG_LEGACY_NUMERIC_KEYBOARD_REVIEW=1 $(PYTHON) scripts/web.py --capture-test-review --review-output "$(UI14F107_PEDAL_COMP_REVIEW_OUTPUT_DIR)/pedal-compressor-320x700.png" --review-width 320 --review-height 700 --review-mobile true --review-selector "#pedal-comp-editor" test-rig-pedal-comp
+	RIG_LEGACY_NUMERIC_KEYBOARD_REVIEW=1 $(PYTHON) scripts/web.py --capture-test-review --review-output "$(UI14F107_PEDAL_COMP_REVIEW_OUTPUT_DIR)/pedal-compressor-390x844.png" --review-width 390 --review-height 844 --review-mobile true --review-selector "#pedal-comp-editor" test-rig-pedal-comp
+	RIG_LEGACY_NUMERIC_KEYBOARD_REVIEW=1 $(PYTHON) scripts/web.py --capture-test-review --review-output "$(UI14F107_PEDAL_COMP_REVIEW_OUTPUT_DIR)/pedal-compressor-1280x900.png" --review-width 1280 --review-height 900 --review-mobile false --review-selector "#pedal-comp-editor" test-rig-pedal-comp
+
 .PHONY: web-test-rig-swell
 web-test-rig-swell: web-js-check
 	$(PYTHON) scripts/web.py test-rig-swell
