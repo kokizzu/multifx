@@ -7678,7 +7678,7 @@ async function runBassAttackSoftenerBrowserSmokeTest(reference, captureView, cap
     const persistedBassParameters = persistenceRoundTrip?.parameters?.[
       "bass-attack-softener"
     ];
-    if (EFFECT_SCENE_SCHEMA_VERSION !== 27 ||
+    if (EFFECT_SCENE_SCHEMA_VERSION !== 28 ||
         persistenceRoundTrip?.source_schema_version !== 22 ||
         persistedBassParameters?.sensitivity !== 4 ||
         persistedBassParameters?.softening !== 1 ||
@@ -11679,7 +11679,7 @@ const LEGACY_EFFECT_SCENE_STORAGE_KEYS = [
   OLDEST_EFFECT_SCENE_STORAGE_KEY,
 ];
 const EFFECT_SCENE_SLOT_COUNT = 8;
-const EFFECT_SCENE_SCHEMA_VERSION = 27;
+const EFFECT_SCENE_SCHEMA_VERSION = 28;
 const MAX_EFFECT_SCENE_IMPORT_BYTES = 131072;
 const GRUNT_BOOST_SCENE_EFFECT_ID = "grunt-boost-project-authored";
 const GRUNT_BOOST_SCENE_PARAMETER_ID = "gain_db";
@@ -12824,7 +12824,7 @@ function emptyEffectSceneSlots() {
 
 function parseEffectSceneDocument(parsed) {
   if (!isPlainRecord(parsed) ||
-      ![1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 26, EFFECT_SCENE_SCHEMA_VERSION].includes(parsed.schemaVersion) ||
+      ![1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 26, 27, EFFECT_SCENE_SCHEMA_VERSION].includes(parsed.schemaVersion) ||
       !Array.isArray(parsed.slots) ||
       parsed.slots.length !== EFFECT_SCENE_SLOT_COUNT) {
     throw new Error("Saved scenes use an unsupported format; existing data was left untouched.");
@@ -16518,6 +16518,7 @@ function driveSceneControls() {
     roundFuzz: [[roundFuzzAmount, roundFuzzLevel, roundFuzzMix], updateRoundFuzz],
     drive: [[softDrive], updateSoftDrive],
     mercatorDistortion: [mercatorDistortionControls, updateMercatorDistortion],
+    manualThruZeroFlanger: [manualThruZeroFlangerControls, updateManualThruZeroFlanger],
   };
 }
 
@@ -16525,11 +16526,28 @@ function restoreDriveSceneUi(drives) {
   if (!drives) return;
   for (const [key, [controls, update]] of Object.entries(driveSceneControls())) {
     if (!Object.hasOwn(drives, key)) continue;
+    const values = drives[key];
+    if (key === "manualThruZeroFlanger") {
+      // Expand the maximum first so restoring a long delay range cannot be
+      // clamped by the current minimum-time control bounds.
+      controls[0].value = "0.34";
+      controls[0].max = "19.99";
+      controls[1].min = "0.35";
+      controls[1].value = "20";
+      controls[1].value = String(values[1]);
+      controls[1].min = Math.max(0.35, values[0] + 0.01).toFixed(2);
+      controls[0].max = Math.min(19.99, values[1] - 0.01).toFixed(2);
+      controls[0].value = String(values[0]);
+    }
     controls.forEach((control, index) => {
+      if (key === "manualThruZeroFlanger" && index < 2) return;
       if (control.type === "checkbox") {
-        control.checked = Boolean(drives[key][index]);
+        control.checked = Boolean(values[index]);
       } else {
-        control.value = String(drives[key][index]);
+        const uiValue = key === "manualThruZeroFlanger" && index === 18
+          ? values[index] * 100
+          : values[index];
+        control.value = String(uiValue);
       }
       const field = activeRigExactValueControls.get(control);
       if (field) syncActiveRigExactValueEditor(control, field);
@@ -86266,15 +86284,33 @@ async function runMercRigReview() {
 async function verifyMercatorPresetAndScenePersistence(expected) {
   await (await import("./preset_library.js")).presetLibraryReady;
   const mercatorCheckbox = effectsList.querySelector('[data-effect="80"]');
+  const tzfCheckbox = effectsList.querySelector('[data-effect="81"]');
   if (!mercatorCheckbox?.checked) mercatorCheckbox?.click();
-  if (!mercatorCheckbox?.checked) {
-    throw new Error("Three-Stage Distortion could not be enabled for persistence coverage.");
+  if (!tzfCheckbox?.checked) tzfCheckbox?.click();
+  if (!mercatorCheckbox?.checked || !tzfCheckbox?.checked) {
+    throw new Error("Three-Stage Distortion and Through-Zero Flanger could not be enabled for persistence coverage.");
+  }
+  const manualTzfExpected = [
+    0.64, 9.25, 7.13, 0.37, -26, 2, 0.63, 44, 1, 1.45, 7.6, 2,
+    211, 1, 2.35, 23.4, 1, 2, 0.35, 7, 1, 98, 6, 0,
+  ];
+  manualThruZeroFlangerControls.forEach((control, index) => {
+    if (control.type === "checkbox") control.checked = Boolean(manualTzfExpected[index]);
+    else control.value = String(index === 18
+      ? manualTzfExpected[index] * 100
+      : manualTzfExpected[index]);
+  });
+  updateManualThruZeroFlanger(false);
+  const manualTzfValues = DEFAULT_PARAMETERS.manualThruZeroFlanger.slice();
+  if (manualTzfValues.join() !== manualTzfExpected.join()) {
+    throw new Error("Through-Zero Flanger did not accept the complete persistence fixture: " +
+      JSON.stringify({ actual: manualTzfValues, expected: manualTzfExpected }));
   }
   rigSave.open = true;
   rigSaveName.value = "Mercator control roles";
   rigSaveName.dispatchEvent(new Event("input", { bubbles: true }));
-  if (updateRigSave().join() !== "80" || rigSaveButton.disabled) {
-    throw new Error("Three-Stage Distortion is missing from Save current rig.");
+  if (updateRigSave().join() !== "80,81" || rigSaveButton.disabled) {
+    throw new Error("Three-Stage Distortion or Through-Zero Flanger is missing from Save current rig.");
   }
   rigSaveButton.click();
   const saveDeadline = performance.now() + 5000;
@@ -86298,12 +86334,17 @@ async function verifyMercatorPresetAndScenePersistence(expected) {
     db.close();
   }
   const stage = preset?.stages.find(item => item.effect_id === "three-stage-distortion");
+  const tzfStage = preset?.stages.find(item => item.effect_id === "manual-thru-zero-flanger");
   const values = Object.fromEntries((stage?.parameters || []).map(parameter =>
+    [parameter.id, parameter.value]));
+  const tzfValues = Object.fromEntries((tzfStage?.parameters || []).map(parameter =>
     [parameter.id, parameter.value]));
   if (!stage || stage.parameters.length !== 8 ||
       Object.keys(values).join() !== "drive,drive_2,bass_db,mid_db,treble_db,bright_1,bright_2,level_db" ||
-      Object.values(values).join() !== expected) {
-    throw new Error("IndexedDB did not preserve the eight Three-Stage Distortion controls.");
+      Object.values(values).join() !== expected ||
+      !tzfStage || tzfStage.parameters.length !== 24 ||
+      Object.values(tzfValues).join() !== manualTzfExpected.join()) {
+    throw new Error("IndexedDB did not preserve all Three-Stage Distortion and Through-Zero Flanger controls.");
   }
 
   const sourceBeforeOpen = activeSource;
@@ -86331,14 +86372,16 @@ async function verifyMercatorPresetAndScenePersistence(expected) {
   }
   if (browserPresetDocument?.id !== savedId ||
       DEFAULT_PARAMETERS.mercatorDistortion.join() !== expected ||
+      DEFAULT_PARAMETERS.manualThruZeroFlanger.join() !== manualTzfExpected.join() ||
       activeSource !== sourceBeforeOpen || workletNode !== nodeBeforeOpen ||
       browserPresetApplyButton.disabled) {
     throw new Error("Opening the saved Three-Stage copy did not preserve live state until Apply.");
   }
   const applied = await applyBrowserPresetSelection();
   if (!applied?.accepted || DEFAULT_PARAMETERS.mercatorDistortion.join() !== expected ||
+      DEFAULT_PARAMETERS.manualThruZeroFlanger.join() !== manualTzfExpected.join() ||
       activeSource !== sourceBeforeOpen || workletNode !== nodeBeforeOpen) {
-    throw new Error("Applying the saved Three-Stage copy did not restore all controls.");
+    throw new Error("Applying the saved drive and Through-Zero Flanger copy did not restore all controls.");
   }
 
   effectSceneSlot.value = "0";
@@ -86347,32 +86390,48 @@ async function verifyMercatorPresetAndScenePersistence(expected) {
   effectSceneSaveButton.click();
   const sceneDocument = JSON.parse(localStorage.getItem(EFFECT_SCENE_STORAGE_KEY));
   const scene = parseEffectSceneDocument(sceneDocument)[0];
-  if (sceneDocument.schemaVersion !== 27 || scene?.source_schema_version !== 27 ||
+  if (sceneDocument.schemaVersion !== 28 || scene?.source_schema_version !== 28 ||
       scene?.enabled[80] !== true ||
-      scene?.drives?.mercatorDistortion?.join() !== expected) {
-    throw new Error("Saved scene did not preserve Three-Stage Distortion under schema 27: " +
+      scene?.enabled[81] !== true ||
+      scene?.drives?.mercatorDistortion?.join() !== expected ||
+      scene?.drives?.manualThruZeroFlanger?.join() !== manualTzfExpected.join()) {
+    throw new Error("Saved scene did not preserve both drive effects under schema 28: " +
       JSON.stringify({ schema: sceneDocument.schemaVersion,
-        sourceSchema: scene?.source_schema_version, enabled: scene?.enabled[80],
-        drives: scene?.drives?.mercatorDistortion, expected }));
+        sourceSchema: scene?.source_schema_version,
+        enabled: [scene?.enabled[80], scene?.enabled[81]],
+        drives: [scene?.drives?.mercatorDistortion,
+          scene?.drives?.manualThruZeroFlanger], expected, manualTzfExpected }));
   }
   const legacyDocument = structuredClone(sceneDocument);
   legacyDocument.schemaVersion = 26;
   legacyDocument.slots[0].source_schema_version = 26;
   delete legacyDocument.slots[0].drives.mercatorDistortion;
+  delete legacyDocument.slots[0].drives.manualThruZeroFlanger;
   const legacyScene = parseEffectSceneDocument(legacyDocument)[0];
   if (legacyScene?.source_schema_version !== 26 ||
-      Object.hasOwn(legacyScene.drives, "mercatorDistortion")) {
+      Object.hasOwn(legacyScene.drives, "mercatorDistortion") ||
+      Object.hasOwn(legacyScene.drives, "manualThruZeroFlanger")) {
     throw new Error("A schema 26 scene did not retain its legacy drive shape.");
   }
+  const previousDocument = structuredClone(sceneDocument);
+  previousDocument.schemaVersion = 27;
+  previousDocument.slots[0].source_schema_version = 27;
+  delete previousDocument.slots[0].drives.manualThruZeroFlanger;
+  const previousScene = parseEffectSceneDocument(previousDocument)[0];
+  if (previousScene?.source_schema_version !== 27 ||
+      !Object.hasOwn(previousScene.drives, "mercatorDistortion") ||
+      Object.hasOwn(previousScene.drives, "manualThruZeroFlanger")) {
+    throw new Error("A schema 27 scene did not retain its prior drive shape.");
+  }
   const invalidDocument = structuredClone(sceneDocument);
-  delete invalidDocument.slots[0].drives.mercatorDistortion;
+  delete invalidDocument.slots[0].drives.manualThruZeroFlanger;
   let rejected = false;
   try {
     parseEffectSceneDocument(invalidDocument);
   } catch {
     rejected = true;
   }
-  if (!rejected) throw new Error("A schema 27 scene without Three-Stage settings was accepted.");
+  if (!rejected) throw new Error("A schema 28 scene without Through-Zero Flanger settings was accepted.");
 
   mercatorDistortionControls.forEach((control, index) => {
     const altered = [0.31, 0.22, -4, 2, -1.5, 0, 1, 5];
@@ -86380,22 +86439,32 @@ async function verifyMercatorPresetAndScenePersistence(expected) {
     else control.value = String(altered[index]);
   });
   updateMercatorDistortion(false);
+  manualThruZeroFlangerControls.forEach((control, index) => {
+    const altered = [0.34, 8, 5, 0.5, 0, 3, 0.5, 10, 2, 0.25, 5, 0,
+      180, 0, 1, 50, 0, 0, 0, 0, 0, 120, 4, 0];
+    if (control.type === "checkbox") control.checked = Boolean(altered[index]);
+    else control.value = String(index === 18 ? altered[index] * 100 : altered[index]);
+  });
+  updateManualThruZeroFlanger(false);
   const recalled = await loadSelectedEffectScene(scene);
   if (!recalled?.applied || DEFAULT_PARAMETERS.mercatorDistortion.join() !== expected ||
+      DEFAULT_PARAMETERS.manualThruZeroFlanger.join() !== manualTzfExpected.join() ||
       mercatorDistortionControls[5].checked !== true ||
       mercatorDistortionControls[6].checked !== true ||
       activeSource !== sourceBeforeOpen || workletNode !== nodeBeforeOpen) {
-    throw new Error("Loading the saved scene did not restore the Three-Stage controls: " +
+    throw new Error("Loading the saved scene did not restore both saved effect controls: " +
       JSON.stringify({ applied: recalled?.applied, accepted: recalled?.result?.accepted,
         failedField: recalled?.result?.failedField,
         values: DEFAULT_PARAMETERS.mercatorDistortion.join(), expected,
+        manualTzfValues: DEFAULT_PARAMETERS.manualThruZeroFlanger.join(), manualTzfExpected,
         bright: [mercatorDistortionControls[5].checked,
           mercatorDistortionControls[6].checked],
         sourceStable: activeSource === sourceBeforeOpen,
         workletStable: workletNode === nodeBeforeOpen }));
   }
   return { savedPreset: true, savedSceneSchema: sceneDocument.schemaVersion,
-    legacySceneSchema: legacyScene.source_schema_version, controls: 8 };
+    previousSceneSchema: previousScene.source_schema_version,
+    legacySceneSchema: legacyScene.source_schema_version, controls: { mercator: 8, tzf: 24 } };
 }
 
 function verifyTzfDefaults() {
@@ -94899,7 +94968,7 @@ async function runRigShareReview() {
     const pack = JSON.parse(text);
     const expected = parseEffectSceneDocument(JSON.parse(serializeEffectSceneLibrary()));
     expected[0].name = "Scene 1";
-    if (text.includes("file private") || pack.schemaVersion !== 27 ||
+    if (text.includes("file private") || pack.schemaVersion !== 28 ||
         pack.slots[7].drives.overdrive[2] !== 0.62 ||
         JSON.stringify(pack.slots) !== JSON.stringify(expected))
       throw new Error("Incomplete scene package");

@@ -1313,6 +1313,7 @@ bool is_numeric_stage(std::string_view id) {
            id == "tremolo" || id == "phaser" || id == "flanger" || id == "chorus" || id == "vibrato" ||
            id == "mice-distortion" || id == "treble-booster" ||
            id == "three-stage-distortion" ||
+           id == "manual-thru-zero-flanger" ||
            id == "plex-delay";
 }
 
@@ -2380,6 +2381,49 @@ bool validate_numeric_stage(const Stage& stage, std::string& error) {
             !control("bright_2", 0, 1, 1) ||
             !control("level_db", -24, 12, 0.1))
             return fail(error, "invalid Three-Stage Distortion settings");
+        return true;
+    }
+    if (id == "manual-thru-zero-flanger") {
+        if (count != 24U ||
+            !control("minimum_time_ms", 0.34, 19.99, 0.01) ||
+            !control("maximum_time_ms", 0.35, 20.0, 0.01) ||
+            !control("manual", 0.0, 10.0, 0.01) ||
+            !control("dry_delay_position", 0.0, 1.0, 0.01) ||
+            !control("feedback_percent", -100.0, 100.0, 1.0) ||
+            !control("phase_reverse", 0.0, 3.0, 1.0) ||
+            !control("mix", 0.0, 1.0, 0.01) ||
+            !control("smoothing_ms", 0.0, 1000.0, 1.0) ||
+            !control("mode", 0.0, 2.0, 1.0) ||
+            !control("lfo_rate_hz", 0.05, 8.0, 0.01) ||
+            !control("lfo_depth", 0.0, 10.0, 0.1) ||
+            !control("lfo_waveform", 0.0, 2.0, 1.0) ||
+            !control("lfo_phase_degrees", 0.0, 360.0, 1.0) ||
+            !control("vco_response", 0.0, 2.0, 1.0) ||
+            !control("vco_exponent", 0.25, 4.0, 0.01) ||
+            !control("lfo_high_cut_hz", 1.0, 50.0, 0.1) ||
+            !control("lfo_bypass_reset", 0.0, 1.0, 1.0) ||
+            !control("auto_depth", 0.0, 3.0, 1.0) ||
+            !control("bass_focus_amount", 0.0, 1.0, 0.01) ||
+            !control("lfo_quantize_steps", 0.0, 16.0, 1.0) ||
+            !control("tempo_sync", 0.0, 1.0, 1.0) ||
+            !control("tempo_bpm", 20.0, 300.0, 1.0) ||
+            !control("tap_division", 0.0, 13.0, 1.0) ||
+            !control("lfo1_sync", 0.0, 1.0, 1.0)) {
+            return fail(error, "invalid Through-Zero Flanger controls");
+        }
+        const auto numeric_value = [&](std::string_view key) {
+            for (const auto& parameter : stage.parameters) {
+                if (parameter.id == key) return std::get<double>(parameter.value);
+            }
+            return 0.0;
+        };
+        if (numeric_value("maximum_time_ms") + 1e-9 <
+                numeric_value("minimum_time_ms") + 0.01 ||
+            numeric_value("lfo_quantize_steps") == 1.0 ||
+            (numeric_value("tempo_sync") == 1.0 &&
+             numeric_value("lfo1_sync") == 1.0)) {
+            return fail(error, "invalid Through-Zero Flanger delay, quantize, or sync combination");
+        }
         return true;
     }
     if (id == "treble-booster") {

@@ -807,7 +807,29 @@ test("preserves Three-Stage Distortion settings in saved presets", () => {
   assert.equal(validNumericStage(id, { ...values, bright_1: 0.5 }), false);
 });
 
-test("preserves Three-Stage Distortion in versioned browser scenes", () => {
+test("preserves all Through-Zero Flanger settings in saved presets", () => {
+  const id = "manual-thru-zero-flanger";
+  assert.equal(BROWSER_PRESET_EFFECT_INDEX[id], 81);
+  assert.equal(NUMERIC_KEYS[id], "manualThruZeroFlanger");
+  const schema = NUMERIC_SCHEMAS[id];
+  assert.equal(Object.keys(schema).length, 24);
+  const values = Object.fromEntries(Object.entries(schema)
+    .map(([key, spec]) => [key, spec.defaultValue]));
+  assert.deepEqual(Object.values(values), [
+    0.34, 8, 6.25, 0.5, 0, 3, 0.5, 10, 2, 0.25, 5, 0,
+    180, 0, 1, 50, 0, 0, 0, 0, 0, 120, 4, 0,
+  ]);
+  assert.equal(validNumericStage(id, values), true);
+  assert.deepEqual(numericStageControls({ [id]: values }).manualThruZeroFlanger,
+    Object.values(values));
+  assert.equal(validNumericStage(id, { ...values, minimum_time_ms: 8 }), false);
+  assert.equal(validNumericStage(id, { ...values, lfo_quantize_steps: 1 }), false);
+  assert.equal(validNumericStage(id, {
+    ...values, tempo_sync: 1, lfo1_sync: 1,
+  }), false);
+});
+
+test("preserves versioned drive scenes including Through-Zero Flanger", () => {
   const version26 = {
     overdrive: [0.15, -3, 0.35],
     midOverdrive: [0.18, 6, -4, 0.4],
@@ -819,15 +841,38 @@ test("preserves Three-Stage Distortion in versioned browser scenes", () => {
     ...version26,
     mercatorDistortion: [0.62, 0.71, -2, 4.5, 1.2, 1, 0, -3.5],
   };
+  const version28 = {
+    ...version27,
+    manualThruZeroFlanger: [
+      0.34, 8, 6.25, 0.5, 0, 3, 0.5, 10, 2, 0.25, 5, 0,
+      180, 0, 1, 50, 0, 0, 0, 0, 0, 120, 4, 0,
+    ],
+  };
   assert.equal(validDriveScene(version26, 26), true);
   assert.equal(validDriveScene(version26, 27), false);
   assert.equal(validDriveScene(version27, 27), true);
   assert.equal(validDriveScene(version27, 26), false);
+  assert.equal(validDriveScene(version27, 28), false);
+  assert.equal(validDriveScene(version28, 28), true);
+  assert.equal(validDriveScene(version28, 27), false);
+  const editedVersion28 = {
+    ...version28,
+    manualThruZeroFlanger: [
+      0.64, 9.25, 7.13, 0.37, -26, 2, 0.63, 44, 1, 1.45, 7.6, 2,
+      211, 1, 2.35, 23.4, 1, 2, 0.35, 7, 1, 98, 6, 0,
+    ],
+  };
+  assert.equal(validDriveScene(editedVersion28, 28), true);
   for (const invalid of [
     { ...version27, mercatorDistortion: [0.625, ...version27.mercatorDistortion.slice(1)] },
     { ...version27, mercatorDistortion: [0.62, 0.71, -2, 4.5, 1.2, 0.5, 0, -3.5] },
     { ...version27, mercatorDistortion: [0.62, 0.71, -2, 4.5, 1.2, 1, 0, -24.1] },
   ]) assert.equal(validDriveScene(invalid, 27), false);
+  for (const [index, invalid] of [
+    { ...version28, manualThruZeroFlanger: [0.34] },
+    { ...version28, manualThruZeroFlanger: [0.34, 0.34, ...version28.manualThruZeroFlanger.slice(2)] },
+    { ...version28, manualThruZeroFlanger: [0.34, 8, 6.25, 0.5, 0, 3, 0.5, 10, 2, 0.25, 5, 0, 180, 0, 1, 50, 0, 0, 0, 1, 0, 120, 4, 0] },
+  ].entries()) assert.equal(validDriveScene(invalid, 28), false, `invalid TZF scene ${index}`);
 });
 
 test("keeps the default browser process order and skips the preprocessed generator", () => {

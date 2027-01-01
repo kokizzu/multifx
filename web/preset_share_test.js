@@ -1018,6 +1018,41 @@ async function run() {
       extended.scenes[0].overrides[10].parameters[0].value === 16, "Lost hidden Freeze or step count");
     assert(extended.stages[9].parameters.find(p => p.id === "gain_1_db").value === 21.5 &&
       extended.scenes[0].overrides[9].parameters[0].value === -24, "Lost Porta trim or level scene");
+    const tzfValues = Object.fromEntries(Object.entries(NUMERIC_SCHEMAS["manual-thru-zero-flanger"])
+      .map(([id, spec]) => [id, spec.defaultValue]));
+    Object.assign(tzfValues, {
+      minimum_time_ms: 0.64, maximum_time_ms: 9.25, manual: 7.13,
+      feedback_percent: -26, phase_reverse: 2, mix: 0.63, smoothing_ms: 44,
+      mode: 1, lfo_rate_hz: 1.45, lfo_depth: 7.6, lfo_waveform: 2,
+      lfo_phase_degrees: 211, vco_response: 1, vco_exponent: 2.35,
+      lfo_high_cut_hz: 23.4, lfo_bypass_reset: 1, auto_depth: 2,
+      bass_focus_amount: 0.35, lfo_quantize_steps: 7, tempo_sync: 1,
+      tempo_bpm: 98, tap_division: 6,
+    });
+    const tzfStage = {
+      id: "private-tzf-stage", effect_id: "manual-thru-zero-flanger",
+      effect_version: 1, enabled: true,
+      parameters: Object.entries(tzfValues).map(([id, value]) => ({
+        id, type: "number", value,
+      })),
+    };
+    const tzfRig = clone(presetV3);
+    tzfRig.id = "private-tzf-preset";
+    tzfRig.stages = [tzfStage];
+    tzfRig.scenes = [{
+      id: "private-tzf-scene", name: "TZF Scene",
+      overrides: [{ stage_id: tzfStage.id, enabled: true,
+        parameters: [{ id: "lfo_rate_hz", type: "number", value: 2.15 }] }],
+      output_dsp: clone(outputDsp),
+    }];
+    const sharedTzf = parsePortablePresetShare(buildPortablePresetShare(tzfRig).text);
+    assert(sharedTzf.stages.length === 1 &&
+      sharedTzf.stages[0].effect_id === "manual-thru-zero-flanger" &&
+      sharedTzf.stages[0].parameters.length === 24 &&
+      Object.fromEntries(sharedTzf.stages[0].parameters.map(parameter =>
+        [parameter.id, parameter.value])).lfo_rate_hz === 1.45 &&
+      sharedTzf.scenes[0].overrides[0].parameters[0].value === 2.15,
+      "Portable preset sharing must preserve all Through-Zero Flanger controls and scene overrides.");
     const multiOverride = extended.scenes[0].overrides[8].parameters;
     assert(extended.stages[8].parameters.length === 128 && multiOverride.length === 128 &&
       multiOverride.find(p => p.id === "diffusor_master_feedback").value === 180,

@@ -37,6 +37,7 @@
 #include "tabletfx/effects/overdrive.hpp"
 #include "tabletfx/effects/round_fuzz.hpp"
 #include "tabletfx/effects/treble_booster.hpp"
+#include "tabletfx/effects/manual_thru_zero_flanger.hpp"
 #include "tabletfx/effects/chorus.hpp"
 #include "tabletfx/effects/flanger.hpp"
 #include "tabletfx/effects/phaser.hpp"
@@ -1659,6 +1660,51 @@ void test_drive_presets() {
     std::string mercator_error;
     require(!validate(invalid_mercator, mercator_error),
             "Three-Stage Distortion rejects off-grid saved controls");
+    tabletfx::ManualThruZeroFlangerParameters thru_zero;
+    thru_zero.minimum_time_ms = 0.34F;
+    thru_zero.maximum_time_ms = 8.0F;
+    thru_zero.manual = 8.5F;
+    thru_zero.dry_delay_position = 0.35F;
+    thru_zero.feedback_percent = -25.0F;
+    thru_zero.phase_reverse = tabletfx::FlangerPhaseReverse::Right;
+    thru_zero.mix = 0.65F;
+    thru_zero.smoothing_ms = 15.0F;
+    thru_zero.mode = tabletfx::ThruZeroMode::Auto;
+    thru_zero.lfo_rate_hz = 1.25F;
+    thru_zero.lfo_depth = 7.5F;
+    thru_zero.lfo_waveform = tabletfx::ThruZeroLfoWaveform::Triangle;
+    thru_zero.lfo_phase_degrees = 90.0F;
+    thru_zero.vco_response = tabletfx::FlangerVcoResponse::SquareLaw;
+    thru_zero.vco_exponent = 1.5F;
+    thru_zero.lfo_high_cut_hz = 25.0F;
+    thru_zero.lfo_bypass_reset = true;
+    thru_zero.auto_depth = tabletfx::FlangerAutoDepth::Medium;
+    thru_zero.bass_focus_amount = 0.35F;
+    thru_zero.lfo_quantize_steps = 8U;
+    thru_zero.tempo_sync = true;
+    thru_zero.tempo_bpm = 90.0F;
+    thru_zero.tap_division = static_cast<tabletfx::DelayDivision>(7U);
+    const auto thru_zero_stage = stage("stage.drive", "manual-thru-zero-flanger", false, {
+        number("minimum_time_ms", 0.34), number("maximum_time_ms", 8.0),
+        number("manual", 6.25), number("dry_delay_position", 0.35),
+        number("feedback_percent", -25), number("phase_reverse", 2),
+        number("mix", 0.65), number("smoothing_ms", 15), number("mode", 1),
+        number("lfo_rate_hz", 1.25), number("lfo_depth", 7.5),
+        number("lfo_waveform", 1), number("lfo_phase_degrees", 90),
+        number("vco_response", 2), number("vco_exponent", 1.5),
+        number("lfo_high_cut_hz", 25), number("lfo_bypass_reset", 1),
+        number("auto_depth", 2), number("bass_focus_amount", 0.35),
+        number("lfo_quantize_steps", 8), number("tempo_sync", 1),
+        number("tempo_bpm", 90), number("tap_division", 7),
+        number("lfo1_sync", 0)});
+    check_drive_preset(thru_zero_stage, number("manual", 8.5),
+        tabletfx::ManualThruZeroFlanger(48000.0F, 2U, thru_zero));
+    auto invalid_thru_zero = document("preset.invalid-thru-zero", {thru_zero_stage});
+    invalid_thru_zero.stages.front().parameters[0].value = 0.35;
+    invalid_thru_zero.stages.front().parameters[1].value = 0.35;
+    std::string thru_zero_error;
+    require(!validate(invalid_thru_zero, thru_zero_error),
+            "Through-Zero Flanger rejects a zero-span delay preset");
     check_drive_preset(stage("stage.drive", "treble-booster", false, {
         number("cutoff_hz", 850), number("boost_db", 9), number("level_db", -4),
         number("mix", 1), number("smoothing_ms", 15)}),

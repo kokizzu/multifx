@@ -1743,6 +1743,87 @@ void test_three_band_drive_stage_schema_round_trip_and_validation() {
            "ThreeBandDrive rejects unsupported effect versions");
 }
 
+void test_manual_thru_zero_flanger_stage_round_trip_and_validation() {
+    auto document = minimal_document();
+    Stage flanger;
+    flanger.id = "stage.drive";
+    flanger.effect_id = "manual-thru-zero-flanger";
+    flanger.effect_version = 1U;
+    flanger.enabled = true;
+    flanger.parameters = {
+        Parameter{"minimum_time_ms", ParameterType::number, 0.34},
+        Parameter{"maximum_time_ms", ParameterType::number, 8.0},
+        Parameter{"manual", ParameterType::number, 6.25},
+        Parameter{"dry_delay_position", ParameterType::number, 0.5},
+        Parameter{"feedback_percent", ParameterType::number, -25.0},
+        Parameter{"phase_reverse", ParameterType::number, 2.0},
+        Parameter{"mix", ParameterType::number, 0.65},
+        Parameter{"smoothing_ms", ParameterType::number, 15.0},
+        Parameter{"mode", ParameterType::number, 1.0},
+        Parameter{"lfo_rate_hz", ParameterType::number, 1.25},
+        Parameter{"lfo_depth", ParameterType::number, 7.5},
+        Parameter{"lfo_waveform", ParameterType::number, 1.0},
+        Parameter{"lfo_phase_degrees", ParameterType::number, 90.0},
+        Parameter{"vco_response", ParameterType::number, 2.0},
+        Parameter{"vco_exponent", ParameterType::number, 1.5},
+        Parameter{"lfo_high_cut_hz", ParameterType::number, 25.0},
+        Parameter{"lfo_bypass_reset", ParameterType::number, 1.0},
+        Parameter{"auto_depth", ParameterType::number, 2.0},
+        Parameter{"bass_focus_amount", ParameterType::number, 0.35},
+        Parameter{"lfo_quantize_steps", ParameterType::number, 8.0},
+        Parameter{"tempo_sync", ParameterType::number, 1.0},
+        Parameter{"tempo_bpm", ParameterType::number, 90.0},
+        Parameter{"tap_division", ParameterType::number, 7.0},
+        Parameter{"lfo1_sync", ParameterType::number, 0.0},
+    };
+    document.stages = {flanger};
+    document.scenes.push_back(Scene{
+        "scene.flanger", "Flanger",
+        {SceneOverride{"stage.drive", true,
+                       {Parameter{"manual", ParameterType::number, 8.5}}}}});
+
+    std::string json;
+    std::string error;
+    PresetDocument decoded;
+    expect(validate(document, error),
+           "Through-Zero Flanger accepts its complete supported control set");
+    expect(serialize(document, json, error) && parse(json, decoded, error),
+           "Through-Zero Flanger preset and scene serialize and parse");
+    expect(decoded == document,
+           "all 24 Through-Zero Flanger controls and scene edits round-trip");
+
+    const auto rejects = [&](std::string_view id, double value,
+                             std::string_view message) {
+        auto invalid = document;
+        auto& parameters = invalid.stages.front().parameters;
+        const auto found = std::find_if(parameters.begin(), parameters.end(),
+            [id](const Parameter& parameter) { return parameter.id == id; });
+        if (found != parameters.end()) found->value = value;
+        expect(!validate(invalid, error), message);
+    };
+    rejects("minimum_time_ms", 0.345,
+            "Through-Zero Flanger rejects off-grid delay times");
+    rejects("maximum_time_ms", 0.34,
+            "Through-Zero Flanger requires a positive delay span");
+    rejects("lfo_quantize_steps", 1.0,
+            "Through-Zero Flanger quantize must be off or use 2-16 steps");
+    auto invalid_sync = document;
+    const auto lfo1_sync = std::find_if(
+        invalid_sync.stages.front().parameters.begin(),
+        invalid_sync.stages.front().parameters.end(),
+        [](const Parameter& parameter) { return parameter.id == "lfo1_sync"; });
+    if (lfo1_sync != invalid_sync.stages.front().parameters.end()) {
+        lfo1_sync->value = 1.0;
+    }
+    expect(!validate(invalid_sync, error),
+           "Through-Zero Flanger rejects simultaneous tempo and LFO1 sync");
+
+    auto missing_parameter = document;
+    missing_parameter.stages.front().parameters.pop_back();
+    expect(!validate(missing_parameter, error),
+           "Through-Zero Flanger requires all 24 parameters");
+}
+
 void test_three_band_drive_v2_custom_ir_persistence_and_validation() {
     auto document = minimal_document();
     auto drive = three_band_drive_stage();
@@ -2604,6 +2685,7 @@ int main() {
     test_celestial_reverb_stage_schema_round_trip_and_validation();
     test_pick_burst_stage_schema_round_trip_and_validation();
     test_three_band_drive_stage_schema_round_trip_and_validation();
+    test_manual_thru_zero_flanger_stage_round_trip_and_validation();
     test_three_band_drive_v2_custom_ir_persistence_and_validation();
     test_nam_input_compensation_parameter_and_scene_round_trip();
     test_nam_quality_preference_persists_with_exact_model_identity();

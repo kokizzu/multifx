@@ -60,6 +60,7 @@
 #include "tabletfx/effects/round_fuzz.hpp"
 #include "tabletfx/effects/treble_booster.hpp"
 #include "tabletfx/effects/mercator_distortion.hpp"
+#include "tabletfx/effects/manual_thru_zero_flanger.hpp"
 #include "tabletfx/effects/chorus.hpp"
 #include "tabletfx/effects/flanger.hpp"
 #include "tabletfx/effects/phaser.hpp"
@@ -1706,6 +1707,87 @@ struct PresetGraphRuntime::Impl final {
                 parameters.bright_2 = bright_2 != 0.0F;
                 effect = std::make_unique<tabletfx::MercatorDistortion>(
                     sample_rate_hz, parameters);
+            } else if (stage.effect_id == "manual-thru-zero-flanger") {
+                ManualThruZeroFlangerParameters parameters;
+                float phase_reverse = 3.0F;
+                float mode = 2.0F;
+                float lfo_waveform = 0.0F;
+                float vco_response = 0.0F;
+                float lfo_bypass_reset = 0.0F;
+                float auto_depth = 0.0F;
+                float tempo_sync = 0.0F;
+                float lfo1_sync = 0.0F;
+                float lfo_quantize_steps = 0.0F;
+                float tap_division = 4.0F;
+                if (!parameter_value(stage, "minimum_time_ms", 0.34, 0.34, 19.99,
+                                     parameters.minimum_time_ms, error) ||
+                    !parameter_value(stage, "maximum_time_ms", 8.0, 0.35, 20.0,
+                                     parameters.maximum_time_ms, error) ||
+                    !parameter_value(stage, "manual", 6.25, 0.0, 10.0,
+                                     parameters.manual, error) ||
+                    !parameter_value(stage, "dry_delay_position", 0.5, 0.0, 1.0,
+                                     parameters.dry_delay_position, error) ||
+                    !parameter_value(stage, "feedback_percent", 0.0, -100.0, 100.0,
+                                     parameters.feedback_percent, error) ||
+                    !parameter_value(stage, "phase_reverse", 3.0, 0.0, 3.0,
+                                     phase_reverse, error) ||
+                    !parameter_value(stage, "mix", 0.5, 0.0, 1.0,
+                                     parameters.mix, error) ||
+                    !parameter_value(stage, "smoothing_ms", 10.0, 0.0, 1000.0,
+                                     parameters.smoothing_ms, error) ||
+                    !parameter_value(stage, "mode", 2.0, 0.0, 2.0,
+                                     mode, error) ||
+                    !parameter_value(stage, "lfo_rate_hz", 0.25, 0.05, 8.0,
+                                     parameters.lfo_rate_hz, error) ||
+                    !parameter_value(stage, "lfo_depth", 5.0, 0.0, 10.0,
+                                     parameters.lfo_depth, error) ||
+                    !parameter_value(stage, "lfo_waveform", 0.0, 0.0, 2.0,
+                                     lfo_waveform, error) ||
+                    !parameter_value(stage, "lfo_phase_degrees", 180.0, 0.0, 360.0,
+                                     parameters.lfo_phase_degrees, error) ||
+                    !parameter_value(stage, "vco_response", 0.0, 0.0, 2.0,
+                                     vco_response, error) ||
+                    !parameter_value(stage, "vco_exponent", 1.0, 0.25, 4.0,
+                                     parameters.vco_exponent, error) ||
+                    !parameter_value(stage, "lfo_high_cut_hz", 50.0, 1.0, 50.0,
+                                     parameters.lfo_high_cut_hz, error) ||
+                    !parameter_value(stage, "lfo_bypass_reset", 0.0, 0.0, 1.0,
+                                     lfo_bypass_reset, error) ||
+                    !parameter_value(stage, "auto_depth", 0.0, 0.0, 3.0,
+                                     auto_depth, error) ||
+                    !parameter_value(stage, "bass_focus_amount", 0.0, 0.0, 1.0,
+                                     parameters.bass_focus_amount, error) ||
+                    !parameter_value(stage, "lfo_quantize_steps", 0.0, 0.0, 16.0,
+                                     lfo_quantize_steps, error) ||
+                    !parameter_value(stage, "tempo_sync", 0.0, 0.0, 1.0,
+                                     tempo_sync, error) ||
+                    !parameter_value(stage, "tempo_bpm", 120.0, 20.0, 300.0,
+                                     parameters.tempo_bpm, error) ||
+                    !parameter_value(stage, "tap_division", 4.0, 0.0, 13.0,
+                                     tap_division, error) ||
+                    !parameter_value(stage, "lfo1_sync", 0.0, 0.0, 1.0,
+                                     lfo1_sync, error)) {
+                    return nullptr;
+                }
+                parameters.phase_reverse = static_cast<FlangerPhaseReverse>(
+                    static_cast<std::uint8_t>(phase_reverse));
+                parameters.mode = static_cast<ThruZeroMode>(
+                    static_cast<std::uint8_t>(mode));
+                parameters.lfo_waveform = static_cast<ThruZeroLfoWaveform>(
+                    static_cast<std::uint8_t>(lfo_waveform));
+                parameters.vco_response = static_cast<FlangerVcoResponse>(
+                    static_cast<std::uint8_t>(vco_response));
+                parameters.lfo_bypass_reset = lfo_bypass_reset != 0.0F;
+                parameters.auto_depth = static_cast<FlangerAutoDepth>(
+                    static_cast<std::uint8_t>(auto_depth));
+                parameters.lfo_quantize_steps = static_cast<std::uint8_t>(
+                    lfo_quantize_steps);
+                parameters.tempo_sync = tempo_sync != 0.0F;
+                parameters.lfo1_sync = lfo1_sync != 0.0F;
+                parameters.tap_division = static_cast<DelayDivision>(
+                    static_cast<std::uint8_t>(tap_division));
+                effect = std::make_unique<ManualThruZeroFlanger>(
+                    sample_rate_hz, channels, parameters);
             } else if (stage.effect_id == "treble-booster") {
                 TrebleBoosterParameters boost;
                 if (!parameter_value(stage, "cutoff_hz", 500, 200, 1800, boost.cutoff_hz, error) ||
