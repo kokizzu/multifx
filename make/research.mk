@@ -979,6 +979,19 @@ apply-ui14f104-compact-deformer-recovery-checkpoint:
 verify-ui14f104-compact-deformer-recovery-checkpoint:
 	$(PYTHON) scripts/record_ui14f104_compact_deformer_recovery_checkpoint.py verify
 
+# Guarded closeout for browser/WASM evidence across the flagship flow crosswalk.
+plan-ui14f105-crosswalk-closeout-checkpoint:
+	$(PYTHON) scripts/record_ui14f105_crosswalk_closeout_checkpoint.py plan
+
+test-ui14f105-crosswalk-closeout-checkpoint:
+	$(PYTHON) scripts/record_ui14f105_crosswalk_closeout_checkpoint.py test
+
+apply-ui14f105-crosswalk-closeout-checkpoint:
+	$(PYTHON) scripts/record_ui14f105_crosswalk_closeout_checkpoint.py apply
+
+verify-ui14f105-crosswalk-closeout-checkpoint:
+	$(PYTHON) scripts/record_ui14f105_crosswalk_closeout_checkpoint.py verify
+
 .PHONY: plan-prime-drum-mute-checkpoint apply-prime-drum-mute-checkpoint verify-prime-drum-mute-checkpoint test-prime-drum-mute-checkpoint
 plan-prime-drum-mute-checkpoint:
 	$(PYTHON) scripts/record_prime_drum_mute_checkpoint.py plan
