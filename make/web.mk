@@ -1152,6 +1152,15 @@ web-test-ui14f110-clean-boost-keyboard-review: web-js-check
 	RIG_LEGACY_NUMERIC_KEYBOARD_REVIEW=1 $(PYTHON) scripts/web.py --capture-test-review --review-output "$(UI14F110_BOOST_REVIEW_OUTPUT_DIR)/clean-boost-390x844.png" --review-width 390 --review-height 844 --review-mobile true --review-selector "#boost-editor" test-rig-boost
 	RIG_LEGACY_NUMERIC_KEYBOARD_REVIEW=1 $(PYTHON) scripts/web.py --capture-test-review --review-output "$(UI14F110_BOOST_REVIEW_OUTPUT_DIR)/clean-boost-1280x900.png" --review-width 1280 --review-height 900 --review-mobile false --review-selector "#boost-editor" test-rig-boost
 
+# Review all five project-authored Treble Booster values with exact keyboard entry and live local audio.
+UI14F111_TREBLE_REVIEW_OUTPUT_DIR ?= /tmp/multifx-ui14f111-treble-review
+.PHONY: web-test-ui14f111-treble-numeric-keyboard-review
+web-test-ui14f111-treble-numeric-keyboard-review: web-js-check
+	mkdir -p "$(UI14F111_TREBLE_REVIEW_OUTPUT_DIR)"
+	RIG_LEGACY_NUMERIC_KEYBOARD_REVIEW=1 RIG_LEGACY_NUMERIC_EFFECT=treble $(PYTHON) scripts/web.py --capture-test-review --review-output "$(UI14F111_TREBLE_REVIEW_OUTPUT_DIR)/treble-320x700.png" --review-width 320 --review-height 700 --review-mobile true --review-selector "#treble-booster-smoothing-ms-exact-value" test-rig-treble
+	RIG_LEGACY_NUMERIC_KEYBOARD_REVIEW=1 RIG_LEGACY_NUMERIC_EFFECT=treble $(PYTHON) scripts/web.py --capture-test-review --review-output "$(UI14F111_TREBLE_REVIEW_OUTPUT_DIR)/treble-390x844.png" --review-width 390 --review-height 844 --review-mobile true --review-selector "#treble-booster-smoothing-ms-exact-value" test-rig-treble
+	RIG_LEGACY_NUMERIC_KEYBOARD_REVIEW=1 RIG_LEGACY_NUMERIC_EFFECT=treble $(PYTHON) scripts/web.py --capture-test-review --review-output "$(UI14F111_TREBLE_REVIEW_OUTPUT_DIR)/treble-1280x900.png" --review-width 1280 --review-height 900 --review-mobile false --review-selector "#treble-booster-smoothing-ms-exact-value" test-rig-treble
+
 .PHONY: web-test-rig-swell
 web-test-rig-swell: web-js-check
 	$(PYTHON) scripts/web.py test-rig-swell
