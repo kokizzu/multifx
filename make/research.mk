@@ -1074,6 +1074,20 @@ apply-ui14f111-treble-keyboard-checkpoint:
 verify-ui14f111-treble-keyboard-checkpoint:
 	$(PYTHON) scripts/record_ui14f111_treble_keyboard_checkpoint.py verify
 
+# Wide desktop categorized Add/Keep browser review and crosswalk closeout.
+.PHONY: plan-ui14f112-desktop-add-keep-checkpoint test-ui14f112-desktop-add-keep-checkpoint apply-ui14f112-desktop-add-keep-checkpoint verify-ui14f112-desktop-add-keep-checkpoint
+plan-ui14f112-desktop-add-keep-checkpoint:
+	$(PYTHON) scripts/record_ui14f112_desktop_add_keep_checkpoint.py plan
+
+test-ui14f112-desktop-add-keep-checkpoint:
+	$(PYTHON) scripts/record_ui14f112_desktop_add_keep_checkpoint.py test
+
+apply-ui14f112-desktop-add-keep-checkpoint:
+	$(PYTHON) scripts/record_ui14f112_desktop_add_keep_checkpoint.py apply
+
+verify-ui14f112-desktop-add-keep-checkpoint:
+	$(PYTHON) scripts/record_ui14f112_desktop_add_keep_checkpoint.py verify
+
 .PHONY: plan-prime-drum-mute-checkpoint apply-prime-drum-mute-checkpoint verify-prime-drum-mute-checkpoint test-prime-drum-mute-checkpoint
 plan-prime-drum-mute-checkpoint:
 	$(PYTHON) scripts/record_prime_drum_mute_checkpoint.py plan
