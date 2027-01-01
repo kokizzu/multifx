@@ -1501,6 +1501,15 @@ web-test-ui14f75-mobile-deformer-startup-recovery-review: $(UI14F75_REVIEW_BUILD
 	mkdir -p "$(UI14F75_DEFORMER_RECOVERY_REVIEW_OUTPUT_DIR)"
 	$(PYTHON) scripts/web.py test-deformer-practice-startup-recovery-review --capture-test-review --review-output "$(UI14F75_DEFORMER_RECOVERY_REVIEW_OUTPUT_DIR)/deformer-startup-recovery-390x844.png" --review-width 390 --review-height 844 --review-mobile true --review-selector "#deformer-practice-title" --review-tab-start-selector ".deformer-details > summary" --review-tab-count 1 --review-focus-selector "#deformer-practice-check"
 
+# Review the full DeFormer stem-selection and A/B practice flow at compact phone width.
+UI14F103_DEFORMER_COMPACT_REVIEW_OUTPUT_DIR ?= /tmp/multifx-ui14f103-deformer-compact-review
+UI14F103_REVIEW_BUILD ?= web-build
+.PHONY: web-test-ui14f103-compact-deformer-review
+web-test-ui14f103-compact-deformer-review: $(UI14F103_REVIEW_BUILD) test-deformer-practice web-js-check
+	mkdir -p "$(UI14F103_DEFORMER_COMPACT_REVIEW_OUTPUT_DIR)"
+	$(PYTHON) scripts/web.py test-deformer-practice-clear-review --capture-test-review --review-output "$(UI14F103_DEFORMER_COMPACT_REVIEW_OUTPUT_DIR)/deformer-session-320x700.png" --review-width 320 --review-height 700 --review-mobile true --review-selector ".deformer-details"
+	$(PYTHON) scripts/web.py test-deformer-practice-clear-review --capture-test-review --review-output "$(UI14F103_DEFORMER_COMPACT_REVIEW_OUTPUT_DIR)/deformer-bottom-stem-320x700.png" --review-width 320 --review-height 700 --review-mobile true --review-selector "#deformer-practice-stems button[data-stem-id='strings']" --review-tab-start-selector "#deformer-practice-clear" --review-tab-count 12 --review-focus-selector "#deformer-practice-stems button[data-stem-id='strings']"
+
 web-smoke-deformer-practice: test-deformer-practice
 	$(PYTHON) scripts/web.py test-deformer-practice
 
