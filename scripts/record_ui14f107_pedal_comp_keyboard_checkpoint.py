@@ -56,7 +56,7 @@ F107_CURSOR_TEXT = (
 )
 
 F107_CHECKLIST_ITEM = (
-    "- [x] 2027-01-01 12:23 (0:06) UI-14f107: `make -s web-test-ui14f107-pedal-compressor-keyboard-review` passes "
+    "- [x] 2027-01-01 12:25 (0:09) UI-14f107: `make -s web-test-ui14f107-pedal-compressor-keyboard-review` passes "
     "at 320x700, 390x844, and 1280x900. With Dynamics / `pedal compressor` filters retained, Chromium Tabs from "
     "the Attack slider to its named 0..100 step-1 number field, types 37, commits on Tab, returns with Shift+Tab, "
     "and Enter on Back to rig restores focus to the same chain item. The same local Guitar-TECHS source/Worklet "
