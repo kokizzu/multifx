@@ -2295,6 +2295,39 @@ async function run() {
       polyPitchImported.scenes[0].overrides[0].parameters[0].value === -12,
     "Schema-v13 portable share must retain Poly Pitch Drop Tune and scene settings.");
 
+    const octobotPreset = clone(presetV3);
+    octobotPreset.schema_version = 13;
+    octobotPreset.output_dsp = clone(outputDspV6);
+    octobotPreset.stages = [{
+      id: "private-octobot-stage",
+      effect_id: "octobot",
+      effect_version: 1,
+      enabled: true,
+      parameters: [
+        { id: "direct", type: "number", value: 0.65 },
+        { id: "down", type: "number", value: 0.2 },
+        { id: "sizzle", type: "number", value: 0.25 },
+      ],
+    }];
+    octobotPreset.scenes = [{
+      id: "private-octobot-scene",
+      name: "Octave practice",
+      overrides: [{
+        stage_id: "private-octobot-stage",
+        enabled: true,
+        parameters: [{ id: "down", type: "number", value: 0.42 }],
+      }],
+    }];
+    const octobotShare = buildPortablePresetShare(octobotPreset);
+    const octobotImported = parsePortablePresetShare(octobotShare.text);
+    assert(octobotImported.stages[0].effect_id === "octobot" &&
+      octobotImported.stages[0].parameters.map((parameter) => parameter.id).join() ===
+        "direct,down,sizzle" &&
+      octobotImported.stages[0].parameters.map((parameter) => parameter.value).join() ===
+        "0.65,0.2,0.25" &&
+      octobotImported.scenes[0].overrides[0].parameters[0].value === 0.42,
+    "Octobot portable share must retain all three branch levels and its scene override.");
+
     const celestialPreset = clone(presetV3);
     celestialPreset.schema_version = 13;
     celestialPreset.output_dsp = clone(outputDspV6);

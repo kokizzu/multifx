@@ -1314,6 +1314,7 @@ bool is_numeric_stage(std::string_view id) {
            id == "mice-distortion" || id == "treble-booster" ||
            id == "three-stage-distortion" ||
            id == "manual-thru-zero-flanger" ||
+           id == "octobot" ||
            id == "plex-delay";
 }
 
@@ -2423,6 +2424,15 @@ bool validate_numeric_stage(const Stage& stage, std::string& error) {
             (numeric_value("tempo_sync") == 1.0 &&
              numeric_value("lfo1_sync") == 1.0)) {
             return fail(error, "invalid Through-Zero Flanger delay, quantize, or sync combination");
+        }
+        return true;
+    }
+    if (id == "octobot") {
+        if (stage.effect_version != 1U || count != 3U ||
+            !control("direct", 0.0, 1.0, 0.01) ||
+            !control("down", 0.0, 1.0, 0.01) ||
+            !control("sizzle", 0.0, 1.0, 0.01)) {
+            return fail(error, "invalid Octobot branch levels");
         }
         return true;
     }

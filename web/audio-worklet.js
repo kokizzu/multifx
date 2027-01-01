@@ -4882,7 +4882,7 @@ class TabletFxProcessor extends AudioWorkletProcessor {
       );
       const sourceSchemaVersionValid = !hasSourceSchemaVersion ||
         (Number.isInteger(sourceSchemaVersion) &&
-         sourceSchemaVersion >= 1 && sourceSchemaVersion <= 28);
+         sourceSchemaVersion >= 1 && sourceSchemaVersion <= 29);
       let parametersValid = sourceSchemaVersionValid && !hasParameters;
       if (sourceSchemaVersionValid && hasParameters &&
           message.type === "apply-effect-scene" &&
@@ -5279,13 +5279,13 @@ class TabletFxProcessor extends AudioWorkletProcessor {
       let rollbackSucceeded = true;
       const sceneOrder = message.rigOrder === undefined ? null : rigProcessOrder(message.rigOrder);
       if (accepted && message.drives !== undefined &&
-          (message.type !== "apply-effect-scene" || ![25, 26, 27, 28].includes(sourceSchemaVersion) ||
+          (message.type !== "apply-effect-scene" || ![25, 26, 27, 28, 29].includes(sourceSchemaVersion) ||
            !validDriveScene(message.drives, sourceSchemaVersion))) {
         accepted = false;
         failedField = "parameters";
       }
       if (accepted && message.rigOrder !== undefined &&
-          (message.type !== "apply-effect-scene" || ![24, 25, 26, 27, 28].includes(sourceSchemaVersion) ||
+          (message.type !== "apply-effect-scene" || ![24, 25, 26, 27, 28, 29].includes(sourceSchemaVersion) ||
            this.rigMove || !canApplyPresetProcessOrder({
              pipelineOrder: this.pipelineProcessOrder, extraOrder: this.extraProcessOrder,
            }, sceneOrder, this.active))) {
@@ -5466,6 +5466,9 @@ class TabletFxProcessor extends AudioWorkletProcessor {
         this.module._tf_chain_edit_drive(this.chain, drives.drive[0]);
         if (drives.manualThruZeroFlanger) {
           this.configureManualThruZeroFlanger(drives.manualThruZeroFlanger);
+        }
+        if (drives.octobot) {
+          this.configureOctobot(drives.octobot);
         }
       }
       if (accepted && sceneOrder) {

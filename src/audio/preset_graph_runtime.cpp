@@ -61,6 +61,7 @@
 #include "tabletfx/effects/treble_booster.hpp"
 #include "tabletfx/effects/mercator_distortion.hpp"
 #include "tabletfx/effects/manual_thru_zero_flanger.hpp"
+#include "tabletfx/effects/octobot.hpp"
 #include "tabletfx/effects/chorus.hpp"
 #include "tabletfx/effects/flanger.hpp"
 #include "tabletfx/effects/phaser.hpp"
@@ -1787,6 +1788,18 @@ struct PresetGraphRuntime::Impl final {
                 parameters.tap_division = static_cast<DelayDivision>(
                     static_cast<std::uint8_t>(tap_division));
                 effect = std::make_unique<ManualThruZeroFlanger>(
+                    sample_rate_hz, channels, parameters);
+            } else if (stage.effect_id == "octobot") {
+                tabletfx::effects::OctobotParameters parameters;
+                if (!parameter_value(stage, "direct", 0.65, 0.0, 1.0,
+                                     parameters.direct, error) ||
+                    !parameter_value(stage, "down", 0.20, 0.0, 1.0,
+                                     parameters.down, error) ||
+                    !parameter_value(stage, "sizzle", 0.25, 0.0, 1.0,
+                                     parameters.sizzle, error)) {
+                    return nullptr;
+                }
+                effect = std::make_unique<tabletfx::effects::Octobot>(
                     sample_rate_hz, channels, parameters);
             } else if (stage.effect_id == "treble-booster") {
                 TrebleBoosterParameters boost;

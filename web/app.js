@@ -7678,7 +7678,7 @@ async function runBassAttackSoftenerBrowserSmokeTest(reference, captureView, cap
     const persistedBassParameters = persistenceRoundTrip?.parameters?.[
       "bass-attack-softener"
     ];
-    if (EFFECT_SCENE_SCHEMA_VERSION !== 28 ||
+    if (EFFECT_SCENE_SCHEMA_VERSION !== 29 ||
         persistenceRoundTrip?.source_schema_version !== 22 ||
         persistedBassParameters?.sensitivity !== 4 ||
         persistedBassParameters?.softening !== 1 ||
@@ -11679,7 +11679,7 @@ const LEGACY_EFFECT_SCENE_STORAGE_KEYS = [
   OLDEST_EFFECT_SCENE_STORAGE_KEY,
 ];
 const EFFECT_SCENE_SLOT_COUNT = 8;
-const EFFECT_SCENE_SCHEMA_VERSION = 28;
+const EFFECT_SCENE_SCHEMA_VERSION = 29;
 const MAX_EFFECT_SCENE_IMPORT_BYTES = 131072;
 const GRUNT_BOOST_SCENE_EFFECT_ID = "grunt-boost-project-authored";
 const GRUNT_BOOST_SCENE_PARAMETER_ID = "gain_db";
@@ -12824,7 +12824,7 @@ function emptyEffectSceneSlots() {
 
 function parseEffectSceneDocument(parsed) {
   if (!isPlainRecord(parsed) ||
-      ![1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 26, 27, EFFECT_SCENE_SCHEMA_VERSION].includes(parsed.schemaVersion) ||
+      ![1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 26, 27, 28, EFFECT_SCENE_SCHEMA_VERSION].includes(parsed.schemaVersion) ||
       !Array.isArray(parsed.slots) ||
       parsed.slots.length !== EFFECT_SCENE_SLOT_COUNT) {
     throw new Error("Saved scenes use an unsupported format; existing data was left untouched.");
@@ -16519,6 +16519,7 @@ function driveSceneControls() {
     drive: [[softDrive], updateSoftDrive],
     mercatorDistortion: [mercatorDistortionControls, updateMercatorDistortion],
     manualThruZeroFlanger: [manualThruZeroFlangerControls, updateManualThruZeroFlanger],
+    octobot: [octobotControls, updateOctobot],
   };
 }
 
@@ -40762,6 +40763,7 @@ async function runOctobotBrowserSmokeTest(reference, captureView, captureBuffer)
     if (peak < 1e-5 || activeSamples < 32 || differenceRms < 1e-5) {
       throw new Error(`Octobot produced no measurable processed guitar signal (peak ${peak}, changed samples ${activeSamples}, difference RMS ${differenceRms}).`);
     }
+    const persistence = await verifyOctobotPresetAndScenePersistence(captureView);
     return {
       peak,
       activeSamples,
@@ -40771,6 +40773,7 @@ async function runOctobotBrowserSmokeTest(reference, captureView, captureBuffer)
       down: 0.3,
       sizzle: 0.55,
       latencySamples: 256,
+      persistence,
     };
   } finally {
     stopSource(false);
@@ -40789,6 +40792,174 @@ async function runOctobotBrowserSmokeTest(reference, captureView, captureBuffer)
       workletNode.port.postMessage({ type: "capture-reset" });
     }
   }
+}
+
+async function verifyOctobotPresetAndScenePersistence(captureView) {
+  await (await import("./preset_library.js")).presetLibraryReady;
+  const checkboxes = [...document.querySelectorAll("[data-effect]")];
+  const octobotCheckbox = checkboxes[82];
+  if (!octobotCheckbox) throw new Error("Octobot is missing from the effect picker.");
+  checkboxes.forEach((checkbox, index) => {
+    checkbox.checked = index === 82;
+    workletNode.port.postMessage({ type: "enable", index, value: index === 82 });
+  });
+  const expected = [0.54, 0.42, 0.31];
+  octobotControls.forEach((control, index) => {
+    control.value = String(expected[index]);
+  });
+  updateOctobot();
+  rigSave.open = true;
+  rigSaveName.value = "Octobot persistence";
+  rigSaveName.dispatchEvent(new Event("input", { bubbles: true }));
+  if (updateRigSave().join() !== "82" || rigSaveButton.disabled) {
+    throw new Error("Octobot is missing from Save current rig.");
+  }
+  rigSaveButton.click();
+  const saveDeadline = performance.now() + 5000;
+  while (savingRig && performance.now() < saveDeadline) {
+    await new Promise(resolve => setTimeout(resolve, 10));
+  }
+  const savedId = document.getElementById("preset-library-select").value;
+  if (savingRig || !savedId ||
+      rigSaveStatus.dataset.localeMessageKey !== "rig.capture.saved") {
+    throw new Error("Octobot did not save as a local preset copy.");
+  }
+  const read = request => new Promise((resolve, reject) => {
+    request.onsuccess = () => resolve(request.result);
+    request.onerror = () => reject(request.error);
+  });
+  const db = await read(indexedDB.open("multifx-browser-preset-library"));
+  let preset;
+  try {
+    preset = (await read(db.transaction("presets").objectStore("presets").get(savedId)))?.preset;
+  } finally {
+    db.close();
+  }
+  const octobotStage = preset?.stages.find(item => item.effect_id === "octobot");
+  const savedValues = Object.fromEntries((octobotStage?.parameters || []).map(parameter =>
+    [parameter.id, parameter.value]));
+  if (!octobotStage || preset.stages.length !== 1 || octobotStage.parameters.length !== 3 ||
+      Object.keys(savedValues).join() !== "direct,down,sizzle" ||
+      Object.values(savedValues).join() !== expected.join()) {
+    throw new Error("IndexedDB did not preserve the complete Octobot preset stage.");
+  }
+
+  const liveValues = [0.35, 0.18, 0.12];
+  octobotControls.forEach((control, index) => {
+    control.value = String(liveValues[index]);
+  });
+  updateOctobot();
+  if (!activeSource) {
+    await startPlayback({
+      beforeSourceScheduled: () => waitForBrowserSmokeCaptureReset(captureView),
+    });
+    await waitForCapture(captureView, 2048);
+  }
+  if (!activeSource || !workletNode) {
+    throw new Error("Octobot persistence review requires the existing local Guitar-TECHS source and Worklet.");
+  }
+  activeSource.loop = true;
+  activeSource.loopStart = 0;
+  activeSource.loopEnd = decodedAudio.duration;
+  const sourceBeforeOpen = activeSource;
+  const nodeBeforeOpen = workletNode;
+  const presetWorkspaceLink = document.querySelector(
+    '.workspace-nav a[href="#browser-preset-title"]',
+  );
+  if (!presetWorkspaceLink) throw new Error("The Presets workspace navigation is missing.");
+  presetWorkspaceLink.click();
+  const openDeadline = performance.now() + 5000;
+  while ((!document.getElementById("rig-advanced-settings")?.open ||
+          !document.getElementById("preset-library-title")?.getClientRects().length) &&
+         performance.now() < openDeadline) {
+    await new Promise(resolve => setTimeout(resolve, 10));
+  }
+  const records = document.getElementById("preset-library-select");
+  const openButton = document.getElementById("preset-library-open");
+  if (!records || !openButton) throw new Error("The local preset library is not available.");
+  records.value = savedId;
+  records.dispatchEvent(new Event("change", { bubbles: true }));
+  openButton.click();
+  const reviewDeadline = performance.now() + 5000;
+  while (browserPresetDocument?.id !== savedId && performance.now() < reviewDeadline) {
+    await new Promise(resolve => setTimeout(resolve, 10));
+  }
+  if (browserPresetDocument?.id !== savedId ||
+      DEFAULT_PARAMETERS.octobot.join() !== liveValues.join() ||
+      activeSource !== sourceBeforeOpen || workletNode !== nodeBeforeOpen ||
+      browserPresetApplyButton.disabled) {
+    throw new Error("Opening the Octobot copy changed live audio before explicit Apply.");
+  }
+  const applied = await applyBrowserPresetSelection();
+  if (!applied?.accepted || DEFAULT_PARAMETERS.octobot.join() !== expected.join() ||
+      activeSource !== sourceBeforeOpen || workletNode !== nodeBeforeOpen) {
+    throw new Error("Applying the Octobot copy did not restore its controls in the existing audio path.");
+  }
+  const capturedBeforeScene = Atomics.load(captureView, 0);
+  await waitForCapture(captureView, capturedBeforeScene + 2048);
+
+  effectSceneSlot.value = "0";
+  effectSceneSlot.dispatchEvent(new Event("change", { bubbles: true }));
+  effectSceneName.value = "Octobot practice";
+  effectSceneSaveButton.click();
+  const sceneDocument = JSON.parse(localStorage.getItem(EFFECT_SCENE_STORAGE_KEY));
+  const scene = parseEffectSceneDocument(sceneDocument)[0];
+  if (sceneDocument.schemaVersion !== 29 || scene?.source_schema_version !== 29 ||
+      scene?.enabled[82] !== true || scene?.drives?.octobot?.join() !== expected.join()) {
+    throw new Error("Schema-29 scene did not preserve Octobot and its three branch levels.");
+  }
+  const oldShapes = [
+    [26, ["mercatorDistortion", "manualThruZeroFlanger", "octobot"]],
+    [27, ["manualThruZeroFlanger", "octobot"]],
+    [28, ["octobot"]],
+  ];
+  for (const [schemaVersion, removed] of oldShapes) {
+    const document = structuredClone(sceneDocument);
+    document.schemaVersion = schemaVersion;
+    document.slots[0].source_schema_version = schemaVersion;
+    for (const key of removed) delete document.slots[0].drives[key];
+    const oldScene = parseEffectSceneDocument(document)[0];
+    if (oldScene?.source_schema_version !== schemaVersion ||
+        removed.some(key => Object.hasOwn(oldScene.drives, key))) {
+      throw new Error(`Schema-${schemaVersion} scene did not retain its earlier drive shape.`);
+    }
+  }
+  const invalidDocument = structuredClone(sceneDocument);
+  delete invalidDocument.slots[0].drives.octobot;
+  let rejected = false;
+  try {
+    parseEffectSceneDocument(invalidDocument);
+  } catch {
+    rejected = true;
+  }
+  if (!rejected) throw new Error("A schema-29 scene missing Octobot settings was accepted.");
+
+  const changedValues = [0.21, 0.17, 0.09];
+  octobotControls.forEach((control, index) => {
+    control.value = String(changedValues[index]);
+  });
+  updateOctobot();
+  const recalled = await loadSelectedEffectScene(scene);
+  if (!recalled?.applied || DEFAULT_PARAMETERS.octobot.join() !== expected.join() ||
+      activeSource !== sourceBeforeOpen || workletNode !== nodeBeforeOpen) {
+    throw new Error("Loading the Octobot scene did not restore all controls without replacing audio.");
+  }
+  const capturedBeforeSceneRecall = Atomics.load(captureView, 0);
+  await waitForCapture(captureView, capturedBeforeSceneRecall + 2048);
+  if (!activeSource || !workletNode || activeSource !== sourceBeforeOpen ||
+      workletNode !== nodeBeforeOpen) {
+    throw new Error("Octobot scene recall interrupted the local Guitar-TECHS source or Worklet.");
+  }
+  document.getElementById("scene-editor").open = true;
+  rigSave.open = true;
+  return {
+    savedPreset: true,
+    savedSceneSchema: sceneDocument.schemaVersion,
+    previousSceneSchemas: [26, 27, 28],
+    controls: 3,
+    explicitApplyRequired: true,
+    sourceAndWorkletStable: true,
+  };
 }
 
 async function runAmRingModBrowserSmokeTest(reference, captureView, captureBuffer) {
@@ -86320,7 +86491,7 @@ async function verifyMercatorPresetAndScenePersistence(expected) {
   const savedId = document.getElementById("preset-library-select").value;
   if (savingRig || !savedId ||
       rigSaveStatus.dataset.localeMessageKey !== "rig.capture.saved") {
-    throw new Error("Three-Stage Distortion did not save as a local preset copy.");
+    throw new Error("The selected drive and Octobot stages did not save as a local preset copy.");
   }
   const read = request => new Promise((resolve, reject) => {
     request.onsuccess = () => resolve(request.result);
@@ -86390,48 +86561,65 @@ async function verifyMercatorPresetAndScenePersistence(expected) {
   effectSceneSaveButton.click();
   const sceneDocument = JSON.parse(localStorage.getItem(EFFECT_SCENE_STORAGE_KEY));
   const scene = parseEffectSceneDocument(sceneDocument)[0];
-  if (sceneDocument.schemaVersion !== 28 || scene?.source_schema_version !== 28 ||
+  if (sceneDocument.schemaVersion !== 29 || scene?.source_schema_version !== 29 ||
       scene?.enabled[80] !== true ||
       scene?.enabled[81] !== true ||
       scene?.drives?.mercatorDistortion?.join() !== expected ||
-      scene?.drives?.manualThruZeroFlanger?.join() !== manualTzfExpected.join()) {
-    throw new Error("Saved scene did not preserve both drive effects under schema 28: " +
+      scene?.drives?.manualThruZeroFlanger?.join() !== manualTzfExpected.join() ||
+      scene?.drives?.octobot?.join() !== "0.65,0.2,0.25") {
+    throw new Error("Saved scene did not preserve both drive effects under schema 29: " +
       JSON.stringify({ schema: sceneDocument.schemaVersion,
         sourceSchema: scene?.source_schema_version,
         enabled: [scene?.enabled[80], scene?.enabled[81]],
         drives: [scene?.drives?.mercatorDistortion,
-          scene?.drives?.manualThruZeroFlanger], expected, manualTzfExpected }));
+          scene?.drives?.manualThruZeroFlanger, scene?.drives?.octobot],
+        expected, manualTzfExpected }));
   }
   const legacyDocument = structuredClone(sceneDocument);
   legacyDocument.schemaVersion = 26;
   legacyDocument.slots[0].source_schema_version = 26;
   delete legacyDocument.slots[0].drives.mercatorDistortion;
   delete legacyDocument.slots[0].drives.manualThruZeroFlanger;
+  delete legacyDocument.slots[0].drives.octobot;
   const legacyScene = parseEffectSceneDocument(legacyDocument)[0];
   if (legacyScene?.source_schema_version !== 26 ||
       Object.hasOwn(legacyScene.drives, "mercatorDistortion") ||
-      Object.hasOwn(legacyScene.drives, "manualThruZeroFlanger")) {
+      Object.hasOwn(legacyScene.drives, "manualThruZeroFlanger") ||
+      Object.hasOwn(legacyScene.drives, "octobot")) {
     throw new Error("A schema 26 scene did not retain its legacy drive shape.");
   }
   const previousDocument = structuredClone(sceneDocument);
   previousDocument.schemaVersion = 27;
   previousDocument.slots[0].source_schema_version = 27;
   delete previousDocument.slots[0].drives.manualThruZeroFlanger;
+  delete previousDocument.slots[0].drives.octobot;
   const previousScene = parseEffectSceneDocument(previousDocument)[0];
   if (previousScene?.source_schema_version !== 27 ||
       !Object.hasOwn(previousScene.drives, "mercatorDistortion") ||
-      Object.hasOwn(previousScene.drives, "manualThruZeroFlanger")) {
+      Object.hasOwn(previousScene.drives, "manualThruZeroFlanger") ||
+      Object.hasOwn(previousScene.drives, "octobot")) {
     throw new Error("A schema 27 scene did not retain its prior drive shape.");
   }
+  const priorDocument = structuredClone(sceneDocument);
+  priorDocument.schemaVersion = 28;
+  priorDocument.slots[0].source_schema_version = 28;
+  delete priorDocument.slots[0].drives.octobot;
+  const priorScene = parseEffectSceneDocument(priorDocument)[0];
+  if (priorScene?.source_schema_version !== 28 ||
+      !Object.hasOwn(priorScene.drives, "mercatorDistortion") ||
+      !Object.hasOwn(priorScene.drives, "manualThruZeroFlanger") ||
+      Object.hasOwn(priorScene.drives, "octobot")) {
+    throw new Error("A schema 28 scene did not retain its prior drive shape.");
+  }
   const invalidDocument = structuredClone(sceneDocument);
-  delete invalidDocument.slots[0].drives.manualThruZeroFlanger;
+  delete invalidDocument.slots[0].drives.octobot;
   let rejected = false;
   try {
     parseEffectSceneDocument(invalidDocument);
   } catch {
     rejected = true;
   }
-  if (!rejected) throw new Error("A schema 28 scene without Through-Zero Flanger settings was accepted.");
+  if (!rejected) throw new Error("A schema 29 scene without Octobot settings was accepted.");
 
   mercatorDistortionControls.forEach((control, index) => {
     const altered = [0.31, 0.22, -4, 2, -1.5, 0, 1, 5];
@@ -86446,17 +86634,24 @@ async function verifyMercatorPresetAndScenePersistence(expected) {
     else control.value = String(index === 18 ? altered[index] * 100 : altered[index]);
   });
   updateManualThruZeroFlanger(false);
+  const alteredOctobot = [0.22, 0.18, 0.11];
+  octobotControls.forEach((control, index) => {
+    control.value = String(alteredOctobot[index]);
+  });
+  updateOctobot(false);
   const recalled = await loadSelectedEffectScene(scene);
   if (!recalled?.applied || DEFAULT_PARAMETERS.mercatorDistortion.join() !== expected ||
       DEFAULT_PARAMETERS.manualThruZeroFlanger.join() !== manualTzfExpected.join() ||
+      DEFAULT_PARAMETERS.octobot.join() !== "0.65,0.2,0.25" ||
       mercatorDistortionControls[5].checked !== true ||
       mercatorDistortionControls[6].checked !== true ||
       activeSource !== sourceBeforeOpen || workletNode !== nodeBeforeOpen) {
-    throw new Error("Loading the saved scene did not restore both saved effect controls: " +
+    throw new Error("Loading the saved scene did not restore both saved drive effects: " +
       JSON.stringify({ applied: recalled?.applied, accepted: recalled?.result?.accepted,
         failedField: recalled?.result?.failedField,
         values: DEFAULT_PARAMETERS.mercatorDistortion.join(), expected,
         manualTzfValues: DEFAULT_PARAMETERS.manualThruZeroFlanger.join(), manualTzfExpected,
+        octobotValues: DEFAULT_PARAMETERS.octobot.join(),
         bright: [mercatorDistortionControls[5].checked,
           mercatorDistortionControls[6].checked],
         sourceStable: activeSource === sourceBeforeOpen,
@@ -94968,7 +95163,7 @@ async function runRigShareReview() {
     const pack = JSON.parse(text);
     const expected = parseEffectSceneDocument(JSON.parse(serializeEffectSceneLibrary()));
     expected[0].name = "Scene 1";
-    if (text.includes("file private") || pack.schemaVersion !== 28 ||
+    if (text.includes("file private") || pack.schemaVersion !== 29 ||
         pack.slots[7].drives.overdrive[2] !== 0.62 ||
         JSON.stringify(pack.slots) !== JSON.stringify(expected))
       throw new Error("Incomplete scene package");

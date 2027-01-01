@@ -1946,12 +1946,19 @@ def run_chrome_page(chrome: str, profile: Path, url: str,
                     })
                     command_id += 1
                     remote = prepared.get("result", {}).get("result", {})
+                    prepared_value = remote.get("value")
+                    prepared_ok = bool(prepared_value)
+                    if (isinstance(prepared_value, dict) and
+                            prepared_value.get("review_assertion") is True):
+                        prepared_ok = (
+                            prepared_value.get("passed") is True
+                        )
                     if (prepared.get("result", {}).get("exceptionDetails") or
-                            not remote.get("value")):
+                            not prepared_ok):
                         raise RuntimeError(
                             "UI review preparation did not reach its expected state: " +
                             json.dumps({
-                                "value": remote.get("value"),
+                                "value": prepared_value,
                                 "exception": prepared.get("result", {}).get("exceptionDetails"),
                             })
                         )
@@ -4515,6 +4522,31 @@ def switch_browser_test(mode: str, review_output: Path | None = None,
             "save.open=true;scenes.open=true;"
             "return save.open&&scenes.open})()"
         )
+    elif review_output is not None and mode == "rig-octo":
+        is_scene_review = review_selector == "#effect-scene-name"
+        field_selector = "#effect-scene-name" if is_scene_review else "#rig-save-name"
+        disclosure_selector = "#scene-editor" if is_scene_review else "#rig-save"
+        workspace_target = "effect-scene-title" if is_scene_review else "chain-title"
+        review_prepare_expression = (
+            "(async()=>{const result=document.querySelector('#browser-test-result');"
+            "const field=document.querySelector(" + json.dumps(field_selector) + ");"
+            "const disclosure=document.querySelector(" + json.dumps(disclosure_selector) + ");"
+            "if(result?.dataset.status!=='passed'||!field||!disclosure)"
+            "return {passed:false,reason:'missing test result, field, or disclosure'};"
+            "document.querySelector('.workspace-nav a[href=\"#" + workspace_target + "\"]')?.click();"
+            "disclosure.open=true;"
+            "await new Promise(resolve=>setTimeout(resolve,150));"
+            "field.scrollIntoView({block:'center',behavior:'instant'});"
+            "await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));"
+            "const rect=field.getBoundingClientRect();"
+            "const navBottom=document.querySelector('.workspace-nav')?.getBoundingClientRect().bottom||0;"
+            "return {review_assertion:true,passed:disclosure.open&&field.getClientRects().length>0&&"
+            "rect.top>=navBottom+2&&rect.bottom<=innerHeight-2,"
+            "rect:{top:rect.top,bottom:rect.bottom},navBottom,innerHeight,scrollY,"
+            "scrollHeight:document.documentElement.scrollHeight,"
+            "parent:field.parentElement?.tagName,fieldType:field.type}})()"
+        )
+        review_selector = ""
     if (review_output is not None and mode == "rig-move" and
             os.environ.get("RIG_REORDER_COMPACT_KEYBOARD_REVIEW") == "1"):
         review_prepare_expression = (

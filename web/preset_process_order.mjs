@@ -15,6 +15,7 @@ export const BROWSER_PRESET_EFFECT_INDEX = Object.freeze({
   "high-gain-distortion": 12,
   "three-stage-distortion": 80,
   "manual-thru-zero-flanger": 81,
+  octobot: 82,
   "round-fuzz": 13,
   "soft-drive": 14,
   tremolo: 15,
@@ -101,6 +102,7 @@ export const NUMERIC_KEYS = Object.freeze({
   "mice-distortion": "miceDistortion",
   "three-stage-distortion": "mercatorDistortion",
   "manual-thru-zero-flanger": "manualThruZeroFlanger",
+  octobot: "octobot",
   "treble-booster": "trebleBooster",
   wah: "wah",
   "bass-graphic-eq": "bassGraphicEQ",
@@ -1101,6 +1103,11 @@ export const NUMERIC_SCHEMAS = Object.freeze({
     tap_division: { ...numeric(0, 13, 4), step: 1 },
     lfo1_sync: { ...numeric(0, 1, 0), step: 1 },
   },
+  octobot: {
+    direct: { ...numeric(0, 1, 0.65), step: 0.01 },
+    down: { ...numeric(0, 1, 0.2), step: 0.01 },
+    sizzle: { ...numeric(0, 1, 0.25), step: 0.01 },
+  },
   "treble-booster": {
     cutoff_hz: { ...numeric(200, 1800, 500), step: 10 },
     boost_db: { ...numeric(0, 18, 6), step: 0.1 },
@@ -1144,7 +1151,7 @@ export function validNumericStage(id, values) {
   if (id === "rhythm-tap-delay" && values.quantize) {
     for (let i = 1; i <= 10; i++) if (values["interval_" + i] > 16) return false;
   }
-  if (["poly-pitch", "phaser", "tremolo", "wah", "vibe", "multi-delay", "porta-preamp", "pitch-sequence", "rhythm-tap-delay", "plex-delay", "celestial-reverb", "dual-engine-distortion", "de-esser", "megatap-delay", "auto-pan", "ten-tap-delay", "shuffling-looper", "auto-swell-delay", "harmonic-tremolo", "resonant-delay", "enhancer", "phrase-looper", "convolution-reverb", "shimmer-reverb", "feedback-generator", "pitch-feedback-delay", "grain-delay", "note-generator", "pitch-arpeggiator", "diatonic-harmonizer", "four-band-resonator", "triple-double-chorus", "dimension-chorus", "formant-filter", "sweep-delay", "filtered-delay", "modulated-delay", "ducking-delay", "reverse-delay", "step-filter", "rhythmic-slicer", "ring-mod", "rotary-speaker", "harmonic-resonator", "bit-crusher", "notch-filter", "five-band-parametric-eq", "bass-graphic-eq", "high-pass", "low-pass", "auto-swell", "noise-gate", "pedal-compressor", "optical-compressor", "fet-compressor", "three-stage-distortion", "manual-thru-zero-flanger"].includes(id)) {
+  if (["poly-pitch", "phaser", "tremolo", "wah", "vibe", "multi-delay", "porta-preamp", "pitch-sequence", "rhythm-tap-delay", "plex-delay", "celestial-reverb", "dual-engine-distortion", "de-esser", "megatap-delay", "auto-pan", "ten-tap-delay", "shuffling-looper", "auto-swell-delay", "harmonic-tremolo", "resonant-delay", "enhancer", "phrase-looper", "convolution-reverb", "shimmer-reverb", "feedback-generator", "pitch-feedback-delay", "grain-delay", "note-generator", "pitch-arpeggiator", "diatonic-harmonizer", "four-band-resonator", "triple-double-chorus", "dimension-chorus", "formant-filter", "sweep-delay", "filtered-delay", "modulated-delay", "ducking-delay", "reverse-delay", "step-filter", "rhythmic-slicer", "ring-mod", "rotary-speaker", "harmonic-resonator", "bit-crusher", "notch-filter", "five-band-parametric-eq", "bass-graphic-eq", "high-pass", "low-pass", "auto-swell", "noise-gate", "pedal-compressor", "optical-compressor", "fet-compressor", "three-stage-distortion", "manual-thru-zero-flanger", "octobot"].includes(id)) {
     for (const [key, spec] of Object.entries(schema)) {
       if (!Number.isFinite(values[key])) return false;
       const ticks = (values[key] - spec.minimum) / spec.step;

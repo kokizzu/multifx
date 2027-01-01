@@ -170,6 +170,11 @@ void test_overdrive_share() {
         {"tap_division", ParameterType::number, 7.0},
         {"lfo1_sync", ParameterType::number, 0.0}},
         {"manual", ParameterType::number, 8.5});
+    check_drive_share("octobot", {
+        {"direct", ParameterType::number, 0.65},
+        {"down", ParameterType::number, 0.20},
+        {"sizzle", ParameterType::number, 0.25}},
+        {"down", ParameterType::number, 0.42});
     check_drive_share("transparent-overdrive", {
         {"drive", ParameterType::number, 0.15},
         {"level_db", ParameterType::number, -3.0},

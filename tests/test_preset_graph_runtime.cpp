@@ -1705,6 +1705,12 @@ void test_drive_presets() {
     std::string thru_zero_error;
     require(!validate(invalid_thru_zero, thru_zero_error),
             "Through-Zero Flanger rejects a zero-span delay preset");
+    auto octobot_parameters = tabletfx::effects::OctobotParameters{};
+    octobot_parameters.down = 0.42F;
+    check_drive_preset(stage("stage.drive", "octobot", false, {
+        number("direct", 0.65), number("down", 0.20), number("sizzle", 0.25)}),
+        number("down", 0.42),
+        tabletfx::effects::Octobot(48000.0F, 2U, octobot_parameters));
     check_drive_preset(stage("stage.drive", "treble-booster", false, {
         number("cutoff_hz", 850), number("boost_db", 9), number("level_db", -4),
         number("mix", 1), number("smoothing_ms", 15)}),

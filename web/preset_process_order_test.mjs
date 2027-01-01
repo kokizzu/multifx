@@ -829,6 +829,22 @@ test("preserves all Through-Zero Flanger settings in saved presets", () => {
   }), false);
 });
 
+test("preserves Octobot branch levels in saved presets", () => {
+  const id = "octobot";
+  assert.equal(BROWSER_PRESET_EFFECT_INDEX[id], 82);
+  assert.equal(NUMERIC_KEYS[id], "octobot");
+  const schema = NUMERIC_SCHEMAS[id];
+  assert.deepEqual(Object.keys(schema), ["direct", "down", "sizzle"]);
+  const values = Object.fromEntries(Object.entries(schema)
+    .map(([key, spec]) => [key, spec.defaultValue]));
+  assert.deepEqual(Object.values(values), [0.65, 0.2, 0.25]);
+  assert.equal(validNumericStage(id, values), true);
+  assert.deepEqual(numericStageControls({ [id]: values }).octobot,
+    [0.65, 0.2, 0.25]);
+  assert.equal(validNumericStage(id, { ...values, direct: 1.01 }), false);
+  assert.equal(validNumericStage(id, { ...values, down: 0.205 }), false);
+});
+
 test("preserves versioned drive scenes including Through-Zero Flanger", () => {
   const version26 = {
     overdrive: [0.15, -3, 0.35],
@@ -848,13 +864,21 @@ test("preserves versioned drive scenes including Through-Zero Flanger", () => {
       180, 0, 1, 50, 0, 0, 0, 0, 0, 120, 4, 0,
     ],
   };
+  const version29 = {
+    ...version28,
+    octobot: [0.65, 0.2, 0.25],
+  };
   assert.equal(validDriveScene(version26, 26), true);
   assert.equal(validDriveScene(version26, 27), false);
   assert.equal(validDriveScene(version27, 27), true);
   assert.equal(validDriveScene(version27, 26), false);
-  assert.equal(validDriveScene(version27, 28), false);
   assert.equal(validDriveScene(version28, 28), true);
   assert.equal(validDriveScene(version28, 27), false);
+  assert.equal(validDriveScene(version29, 29), true);
+  assert.equal(validDriveScene(version29, 28), false);
+  assert.equal(validDriveScene({ ...version29, octobot: [0.65, 0.2] }, 29), false);
+  assert.equal(validDriveScene({ ...version29, octobot: [0.65, 0.205, 0.25] }, 29), false);
+  assert.equal(validDriveScene(version27, 28), false);
   const editedVersion28 = {
     ...version28,
     manualThruZeroFlanger: [

@@ -1824,6 +1824,48 @@ void test_manual_thru_zero_flanger_stage_round_trip_and_validation() {
            "Through-Zero Flanger requires all 24 parameters");
 }
 
+void test_octobot_stage_round_trip_and_validation() {
+    auto document = minimal_document();
+    Stage octobot;
+    octobot.id = "stage.octobot";
+    octobot.effect_id = "octobot";
+    octobot.effect_version = 1U;
+    octobot.enabled = true;
+    octobot.parameters = {
+        Parameter{"direct", ParameterType::number, 0.65},
+        Parameter{"down", ParameterType::number, 0.20},
+        Parameter{"sizzle", ParameterType::number, 0.25},
+    };
+    document.stages = {octobot};
+    document.scenes.push_back(Scene{
+        "scene.octobot", "Octobot Lead",
+        {SceneOverride{"stage.octobot", true,
+                       {Parameter{"down", ParameterType::number, 0.42}}}}});
+
+    std::string json;
+    std::string error;
+    PresetDocument decoded;
+    expect(validate(document, error),
+           "Octobot accepts its complete three-level control set");
+    expect(serialize(document, json, error) && parse(json, decoded, error),
+           "Octobot preset and scene serialize and parse");
+    expect(decoded == document,
+           "Octobot branch levels and scene edit round-trip");
+
+    auto invalid = document;
+    invalid.stages.front().parameters.front().value = 1.01;
+    expect(!validate(invalid, error), "Octobot rejects levels above 100 percent");
+    invalid = document;
+    invalid.stages.front().parameters[1].value = 0.205;
+    expect(!validate(invalid, error), "Octobot rejects off-grid level values");
+    invalid = document;
+    invalid.stages.front().parameters.pop_back();
+    expect(!validate(invalid, error), "Octobot requires all three branch levels");
+    invalid = document;
+    invalid.stages.front().effect_version = 2U;
+    expect(!validate(invalid, error), "Octobot rejects unsupported effect versions");
+}
+
 void test_three_band_drive_v2_custom_ir_persistence_and_validation() {
     auto document = minimal_document();
     auto drive = three_band_drive_stage();
@@ -2686,6 +2728,7 @@ int main() {
     test_pick_burst_stage_schema_round_trip_and_validation();
     test_three_band_drive_stage_schema_round_trip_and_validation();
     test_manual_thru_zero_flanger_stage_round_trip_and_validation();
+    test_octobot_stage_round_trip_and_validation();
     test_three_band_drive_v2_custom_ir_persistence_and_validation();
     test_nam_input_compensation_parameter_and_scene_round_trip();
     test_nam_quality_preference_persists_with_exact_model_identity();

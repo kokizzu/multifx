@@ -1,4 +1,4 @@
-// Scene v25 through v28. Parameter order matches the WASM setters. Validate on
+// Scene v25 through v29. Parameter order matches the WASM setters. Validate on
 // both sides of the message port before changing controls or audio state.
 const mix = [0, 1, 0.01];
 const level = [-24, 12, 0.5];
@@ -22,27 +22,33 @@ const manualThruZeroFlangerRanges = [
   [0.25, 4, 0.01], [1, 50, 0.1], [0, 1, 1], [0, 3, 1], [0, 1, 0.01],
   [0, 16, 1], [0, 1, 1], [20, 300, 1], [0, 13, 1], [0, 1, 1],
 ];
+const octobotRanges = [[0, 1, 0.01], [0, 1, 0.01], [0, 1, 0.01]];
 
 export function validDriveScene(settings, sourceSchemaVersion = null) {
   if (!settings || typeof settings !== "object" || Array.isArray(settings) ||
       (sourceSchemaVersion !== null &&
        (!Number.isInteger(sourceSchemaVersion) || sourceSchemaVersion < 25 ||
-        sourceSchemaVersion > 28))) return false;
+        sourceSchemaVersion > 29))) return false;
   const hasMercator = Object.hasOwn(settings, "mercatorDistortion");
   const hasManualThruZeroFlanger = Object.hasOwn(settings, "manualThruZeroFlanger");
+  const hasOctobot = Object.hasOwn(settings, "octobot");
   if ((sourceSchemaVersion !== null &&
        (sourceSchemaVersion >= 27) !== hasMercator) ||
       (sourceSchemaVersion !== null &&
        (sourceSchemaVersion >= 28) !== hasManualThruZeroFlanger) ||
+      (sourceSchemaVersion !== null &&
+       (sourceSchemaVersion >= 29) !== hasOctobot) ||
       (hasManualThruZeroFlanger && !hasMercator) ||
+      (hasOctobot && !hasManualThruZeroFlanger) ||
       Object.keys(settings).length !==
-        (5 + Number(hasMercator) + Number(hasManualThruZeroFlanger))) return false;
+        (5 + Number(hasMercator) + Number(hasManualThruZeroFlanger) + Number(hasOctobot))) return false;
   const ranges = hasMercator
     ? { ...legacyRanges, mercatorDistortion: mercatorRanges }
     : legacyRanges;
   if (hasManualThruZeroFlanger) {
     ranges.manualThruZeroFlanger = manualThruZeroFlangerRanges;
   }
+  if (hasOctobot) ranges.octobot = octobotRanges;
   for (const key of Object.keys(ranges)) {
     const values = settings[key];
     const schema = ranges[key];
