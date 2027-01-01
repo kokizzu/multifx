@@ -97288,19 +97288,21 @@ async function runLegacyNumericKeyboardReview(effect) {
     const formant = effect === "formant";
     const harmonic = effect === "harmonic";
     const crusher = effect === "crusher";
+    const mbc = effect === "mbc";
     if (!studio && !gate && !pedal && !optical && !swell && !boost && !treble && !vibrato && !notch &&
-        !formant && !harmonic && !crusher && effect !== "diatonic") {
+        !formant && !harmonic && !crusher && !mbc && effect !== "diatonic") {
       throw new Error("Unknown legacy numeric keyboard fixture.");
     }
     const id = studio ? 123 : gate ? 4 : pedal ? 5 : optical ? 23 : swell ? 32 : boost ? 9 :
-      treble ? 161 : vibrato ? 19 : notch ? 37 : formant ? 43 : harmonic ? 44 : crusher ? 46 : 50;
-    const category = studio ? "delay" : gate || pedal || optical || swell ? "dynamics" :
+      treble ? 161 : vibrato ? 19 : notch ? 37 : formant ? 43 : harmonic ? 44 : crusher ? 46 : mbc ? 45 : 50;
+    const category = studio ? "delay" : gate || pedal || optical || swell || mbc ? "dynamics" :
       boost || treble || crusher ? "drive" : vibrato ? "modulation" : notch || formant ? "filter" :
         harmonic ? "resonator" : "pitch";
     const search = studio ? "studio pan delay" : gate ? "noise gate" : pedal ? "pedal compressor" :
       optical ? "optical compressor" : swell ? "auto swell" : boost ? "clean boost" :
         treble ? "treble booster" : vibrato ? "vibrato" : notch ? "notch filter" :
-          formant ? "formant filter" : harmonic ? "harmonic resonator" : crusher ? "bit crusher" : "diatonic harmonizer";
+          formant ? "formant filter" : harmonic ? "harmonic resonator" : crusher ? "bit crusher" :
+            mbc ? "three-band compressor" : "diatonic harmonizer";
     const box = effectsList.querySelector(`input[data-effect="${id}"]`);
     const chain = document.getElementById("catalog-rig-chain");
     const catalog = document.querySelector(".effect-catalog-panel");
@@ -97386,10 +97388,21 @@ async function runLegacyNumericKeyboardReview(effect) {
       );
     }
 
-    if (treble || vibrato || notch || formant || harmonic || crusher) {
-      const family = crusher ? "Bit Crusher · project-authored" : harmonic ? "Harmonic Resonator" :
+    if (treble || vibrato || notch || formant || harmonic || crusher || mbc) {
+      const family = mbc ? "Three-band Compressor · project-authored" : crusher ? "Bit Crusher · project-authored" : harmonic ? "Harmonic Resonator" :
         formant ? "Formant Filter" : notch ? "Notch Filter" : vibrato ? "Vibrato" : "Treble Booster";
-      const entries = (crusher ? [
+      const entries = (mbc ? [
+        { name: "crossover", page: "setup", control: multibandLowMid, label: "Low / mid crossover",
+          value: "315", output: "315 Hz", parameterIndex: 0, parameterValue: 315 },
+        { name: "low-threshold", page: "low", control: multibandBandControls[0].threshold, label: "Threshold",
+          value: "-27.5", output: "-27.5 dB", parameterIndex: 4, parameterValue: -27.5 },
+        { name: "mid-ratio", page: "mid", control: multibandBandControls[1].ratio, label: "Ratio",
+          value: "3.5", output: "3.5:1", parameterIndex: 13, parameterValue: 3.5 },
+        { name: "high-attack", page: "high", control: multibandBandControls[2].attack, label: "Attack",
+          value: "15.5", output: "15.5 ms", parameterIndex: 23, parameterValue: 15.5 },
+        { name: "output-mix", page: "output", control: multibandMix, label: "Wet mix", value: "63",
+          controlValue: "63", output: "63%", parameterIndex: 34, parameterValue: 0.63 },
+      ] : crusher ? [
         { name: "bit-depth", control: bitCrusherBitDepth, label: "Bit depth", value: "11",
           output: "11 bits", parameterIndex: 0, parameterValue: 11 },
         { name: "sample-rate-divisor", control: bitCrusherRateDivisor, label: "Sample-rate divisor", value: "7",
@@ -97432,7 +97445,7 @@ async function runLegacyNumericKeyboardReview(effect) {
         Number(field.min) !== Number(control.min) * entryScale(control) ||
         Number(field.max) !== Number(control.max) * entryScale(control) ||
         Number(field.step) !== Number(control.step) * entryScale(control) ||
-        field.offsetHeight < 44 || !field.getAttribute("aria-label")?.includes(label));
+        (!mbc && field.offsetHeight < 44) || !field.getAttribute("aria-label")?.includes(label));
       if (invalidEntries.length) {
         throw new Error(`${family} exact-value controls lost their labels, range, step, or 44 px target: ` +
           JSON.stringify(invalidEntries.map(({ control, field, label }) => ({
@@ -97450,10 +97463,27 @@ async function runLegacyNumericKeyboardReview(effect) {
       }
 
       for (const entry of entries) {
+        if (mbc) {
+          const panel = document.getElementById(`mbc-${entry.page}`);
+          const pageButton = rigEditor.querySelector(`.mbc-pages button[aria-controls="mbc-${entry.page}"]`);
+          if (!panel || !pageButton) throw new Error(`Three-band Compressor ${entry.page} page is missing.`);
+          if (panel.hidden || pageButton.getAttribute("aria-pressed") !== "true") {
+            pageButton.focus({ preventScroll: true });
+            assertFocus(pageButton, `Three-band Compressor ${entry.page} page control`);
+            await waitForKeyboard(
+              `rig-legacy-mbc-${entry.page}-page-enter`,
+              () => !panel.hidden && pageButton.getAttribute("aria-pressed") === "true",
+              `Keyboard Enter did not open the Three-band Compressor ${entry.page} page.`,
+            );
+          }
+        }
+        if (mbc && entry.field.offsetHeight < 44) {
+          throw new Error(`Three-band Compressor ${entry.label} exact-value control is smaller than 44 px on the visible ${entry.page} page.`);
+        }
         const before = entry.control.value;
         const beforeDisplay = entry.display.value;
         entry.control.focus();
-        const statusPrefix = crusher ? "rig-legacy-crusher" : harmonic ? "rig-legacy-harmonic" : formant ? "rig-legacy-formant" : notch ? "rig-legacy-notch" :
+        const statusPrefix = mbc ? "rig-legacy-mbc" : crusher ? "rig-legacy-crusher" : harmonic ? "rig-legacy-harmonic" : formant ? "rig-legacy-formant" : notch ? "rig-legacy-notch" :
           vibrato ? "rig-legacy-vibrato" : "rig-legacy-treble";
         await waitForKeyboard(
           `${statusPrefix}-${entry.name}-field-tab`,
@@ -97477,6 +97507,7 @@ async function runLegacyNumericKeyboardReview(effect) {
           () => committed && entry.control.value === entry.controlValue &&
             entry.display.value === entry.output &&
             (!crusher || DEFAULT_PARAMETERS.bitCrusher[entry.parameterIndex] === entry.parameterValue) &&
+            (!mbc || DEFAULT_PARAMETERS.multibandCompressor[entry.parameterIndex] === entry.parameterValue) &&
             document.activeElement !== entry.field,
           `Tab did not commit the ${family} ${entry.label} value and synchronize its display.`,
         );
@@ -97507,7 +97538,7 @@ async function runLegacyNumericKeyboardReview(effect) {
       }
       await verifyPlayback(`${family} editor close`);
       testResult.textContent = JSON.stringify({
-        effect: crusher ? "Bit Crusher · project-authored" : harmonic ? "Harmonic Resonator" :
+        effect: mbc ? "Three-band Compressor · project-authored" : crusher ? "Bit Crusher · project-authored" : harmonic ? "Harmonic Resonator" :
           formant ? "Formant Filter" : notch ? "Notch Filter" : vibrato ? "Vibrato · project-authored" :
             "Treble Booster · project-authored, no Rangemaster parity",
         values: entries.map(({ label, value, output }) => `${label}: ${value} → ${output}`),
@@ -106096,6 +106127,9 @@ if (selftestMode === "practice-position") {
   void runDuckingRigReview();
 } else if (selftestMode === "rig-reverse") {
   void runReverseRigReview();
+} else if (selftestMode === "rig-mbc" &&
+    new URLSearchParams(location.search).get("legacyNumericKeyboard") === "mbc") {
+  void runLegacyNumericKeyboardReview("mbc");
 } else if (selftestMode === "rig-mbc") {
   void runMultibandRigReview();
 } else if (selftestMode === "rig-crusher") {

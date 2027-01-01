@@ -1228,6 +1228,17 @@ web-test-ui14f119-bitcrusher-keyboard-review: web-js-check
 	RIG_LEGACY_NUMERIC_KEYBOARD_REVIEW=1 RIG_LEGACY_NUMERIC_EFFECT=crusher $(PYTHON) scripts/web.py --capture-test-review --review-output "$(UI14F119_CRUSHER_REVIEW_OUTPUT_DIR)/bitcrusher-1280x900.png" --review-width 1280 --review-height 900 --review-mobile false --review-selector "#bit-crusher-mix-exact-value" test-rig-crusher
 	UI14F119_CRUSHER_CAPTURE_ACTIONS=1 RIG_LEGACY_NUMERIC_KEYBOARD_REVIEW=1 RIG_LEGACY_NUMERIC_EFFECT=crusher $(PYTHON) scripts/web.py --capture-test-review --review-output "$(UI14F119_CRUSHER_REVIEW_OUTPUT_DIR)/bitcrusher-actions-320x700.png" --review-width 320 --review-height 700 --review-mobile true --review-selector "#rig-editor-close" test-rig-crusher
 
+# Review Three-band Compressor exact-value keyboard editing and local Play.
+UI14F120_MBC_REVIEW_OUTPUT_DIR ?= /tmp/multifx-ui14f120-mbc-review
+.PHONY: web-test-ui14f120-mbc-keyboard-review
+web-test-ui14f120-mbc-keyboard-review: web-js-check web-test-rig-mbc
+	mkdir -p "$(UI14F120_MBC_REVIEW_OUTPUT_DIR)"
+	RIG_LEGACY_NUMERIC_KEYBOARD_REVIEW=1 RIG_LEGACY_NUMERIC_EFFECT=mbc $(PYTHON) scripts/web.py --capture-test-review --review-output "$(UI14F120_MBC_REVIEW_OUTPUT_DIR)/mbc-320x700.png" --review-width 320 --review-height 700 --review-mobile true --review-selector "#multiband-mix-exact-value" test-rig-mbc
+	RIG_LEGACY_NUMERIC_KEYBOARD_REVIEW=1 RIG_LEGACY_NUMERIC_EFFECT=mbc $(PYTHON) scripts/web.py --capture-test-review --review-output "$(UI14F120_MBC_REVIEW_OUTPUT_DIR)/mbc-390x844.png" --review-width 390 --review-height 844 --review-mobile true --review-selector "#multiband-mix-exact-value" test-rig-mbc
+	RIG_LEGACY_NUMERIC_KEYBOARD_REVIEW=1 RIG_LEGACY_NUMERIC_EFFECT=mbc $(PYTHON) scripts/web.py --capture-test-review --review-output "$(UI14F120_MBC_REVIEW_OUTPUT_DIR)/mbc-1280x900.png" --review-width 1280 --review-height 900 --review-mobile false --review-selector "#multiband-mix-exact-value" test-rig-mbc
+	UI14F120_MBC_CAPTURE_ACTIONS=1 RIG_LEGACY_NUMERIC_KEYBOARD_REVIEW=1 RIG_LEGACY_NUMERIC_EFFECT=mbc $(PYTHON) scripts/web.py --capture-test-review --review-output "$(UI14F120_MBC_REVIEW_OUTPUT_DIR)/mbc-actions-320x700.png" --review-width 320 --review-height 700 --review-mobile true test-rig-mbc
+	UI14F120_MBC_CAPTURE_ACTIONS=1 RIG_LEGACY_NUMERIC_KEYBOARD_REVIEW=1 RIG_LEGACY_NUMERIC_EFFECT=mbc $(PYTHON) scripts/web.py --capture-test-review --review-output "$(UI14F120_MBC_REVIEW_OUTPUT_DIR)/mbc-actions-1280x900.png" --review-width 1280 --review-height 900 --review-mobile false test-rig-mbc
+
 .PHONY: web-test-rig-swell
 web-test-rig-swell: web-js-check
 	$(PYTHON) scripts/web.py test-rig-swell

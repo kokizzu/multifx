@@ -1442,6 +1442,15 @@ def run_chrome_page(chrome: str, profile: Path, url: str,
                             for name in ("bit-depth", "sample-rate-divisor", "mix")
                             for suffix in ("field-tab", "commit-tab", "shift-tab")
                         },
+                        **{
+                            f"rig-legacy-mbc-{name}-{suffix}": ("Tab", "Tab", 9)
+                            for name in ("crossover", "low-threshold", "mid-ratio", "high-attack", "output-mix")
+                            for suffix in ("field-tab", "commit-tab", "shift-tab")
+                        },
+                        **{
+                            f"rig-legacy-mbc-{page}-page-enter": ("Enter", "Enter", 13)
+                            for page in ("low", "mid", "high", "output")
+                        },
                         "practice-loop-play-enter": ("Enter", "Enter", 13),
                         "practice-loop-mark-a-enter": ("Enter", "Enter", 13),
                         "practice-loop-mark-b-tab": ("Tab", "Tab", 9),
@@ -1660,9 +1669,17 @@ def run_chrome_page(chrome: str, profile: Path, url: str,
                         "rig-legacy-crusher-sample-rate-divisor-type": "7",
                         "rig-legacy-crusher-mix-type": "63",
                     }
+                    mbc_numeric_values = {
+                        "rig-legacy-mbc-crossover-type": "315",
+                        "rig-legacy-mbc-low-threshold-type": "-27.5",
+                        "rig-legacy-mbc-mid-ratio-type": "3.5",
+                        "rig-legacy-mbc-high-attack-type": "15.5",
+                        "rig-legacy-mbc-output-mix-type": "63",
+                    }
                     numeric_keyboard_values = (
                         treble_numeric_values | vibrato_numeric_values | notch_numeric_values |
-                        formant_numeric_values | harmonic_numeric_values | crusher_numeric_values
+                        formant_numeric_values | harmonic_numeric_values | crusher_numeric_values |
+                        mbc_numeric_values
                     )
                     if (drive_keyboard_waits and status in numeric_keyboard_values and
                             status not in sent_keyboard_statuses):
@@ -1761,6 +1778,8 @@ def run_chrome_page(chrome: str, profile: Path, url: str,
                                   isinstance(status, str) and status.startswith("rig-legacy-harmonic-") and
                                   status.endswith("-shift-tab")) or (
                                   isinstance(status, str) and status.startswith("rig-legacy-crusher-") and
+                                  status.endswith("-shift-tab")) or (
+                                  isinstance(status, str) and status.startswith("rig-legacy-mbc-") and
                                   status.endswith("-shift-tab"))
                         control = status in {
                             "scene-save-name-select-all",
@@ -4997,6 +5016,64 @@ def switch_browser_test(mode: str, review_output: Path | None = None,
             "return {passed:true,checks,values:fields.map(input=>input.value),outputs:displays.map(output=>output.value),"
             "viewport:String(innerWidth)+'x'+String(innerHeight)}})()"
         )
+    elif (review_output is not None and mode == "rig-mbc" and
+          os.environ.get("RIG_LEGACY_NUMERIC_KEYBOARD_REVIEW") == "1" and
+          os.environ.get("RIG_LEGACY_NUMERIC_EFFECT") == "mbc"):
+        capture_actions = os.environ.get("UI14F120_MBC_CAPTURE_ACTIONS") == "1"
+        review_prepare_expression = (
+            "(()=>{const category=document.querySelector('#effect-category-filter');"
+            "const search=document.querySelector('#effect-search');const result=document.querySelector('#browser-test-result');"
+            "const captureActions=" + ("true" if capture_actions else "false") + ";"
+            "const editor=document.querySelector('#rig-editor');const box=document.querySelector('.effect-row input[data-effect=\"45\"]');"
+            "if(!category||!search||!result||!editor||!box||result.dataset.status!=='passed')"
+            "throw new Error(JSON.stringify({category:Boolean(category),search:Boolean(search),"
+            "result:result?.dataset.status,editor:Boolean(editor),box:Boolean(box)}));"
+            "category.value='dynamics';category.dispatchEvent(new Event('change',{bubbles:true}));"
+            "search.value='three-band compressor';search.dispatchEvent(new Event('input',{bubbles:true}));"
+            "if(!box.checked)box.click();let edit=document.querySelector('#catalog-rig-chain [data-catalog-rig-edit=\"45\"]');"
+            "if(!edit)throw new Error('Three-band Compressor is absent from the active chain');"
+            "if(captureActions&&!editor.hidden){const close=document.querySelector('#rig-editor-close');"
+            "if(!close)throw new Error('Three-band Compressor Back to rig action is missing');close.click();}"
+            "edit=document.querySelector('#catalog-rig-chain [data-catalog-rig-edit=\"45\"]');"
+            "if(!edit)throw new Error('Three-band Compressor chain action disappeared after returning to the rig');"
+            "if(editor.hidden)edit.click();if(editor.hidden)throw new Error('Three-band Compressor did not reopen from its rig chain action');"
+            "const page=document.querySelector('.mbc-pages button[aria-controls=\"mbc-output\"]');"
+            "if(!page)throw new Error('Three-band Compressor Output page is missing');page.click();"
+            "const ids=['multiband-low-mid-hz','multiband-low-threshold','multiband-mid-ratio',"
+            "'multiband-high-attack','multiband-mix'];const values=['315','-27.5','3.5','15.5','63'];"
+            "const outputs=['315 Hz','-27.5 dB','3.5:1','15.5 ms','63%'];"
+            "const labels=['Low / mid crossover','Threshold','Ratio','Attack','Wet mix'];"
+            "const controls=ids.map(id=>document.getElementById(id));"
+            "const fields=ids.map(id=>document.getElementById(id+'-exact-value'));"
+            "const displays=controls.map(control=>control?.closest('label')?.querySelector('output'));"
+            "const fieldChecks=fields.map((field,index)=>({present:Boolean(field),valueMatches:field?.value===values[index],"
+            "hidden:field?.hidden,labelMatches:field?.getAttribute('aria-label')?.includes(labels[index])}));"
+            "const outputChecks=displays.map((display,index)=>({present:Boolean(display),valueMatches:display?.value===outputs[index]}));"
+            "if(controls.some(control=>!control)||fieldChecks.some(check=>!check.present||!check.valueMatches||check.hidden||!check.labelMatches)||"
+            "outputChecks.some(check=>!check.present||!check.valueMatches))"
+            "throw new Error(JSON.stringify({values:fields.map(field=>field?.value),outputs:displays.map(display=>display?.value),"
+            "fieldChecks,outputChecks,missingControls:controls.map(control=>!control)}));"
+            "const actions=document.querySelector('#rig-editor .rig-editor-actions');"
+            "const target=" + ("document.querySelector('#rig-editor-close')" if capture_actions else "fields.at(-1)") + ";"
+            "if(!actions||!target)throw new Error('Three-band Compressor editor action row or focus target is missing');"
+            "target.focus({preventScroll:true});"
+            "if(!captureActions)target.scrollIntoView({block:'center'});"
+            "return new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(()=>{"
+            "const nav=document.querySelector('.workspace-nav');const rect=target.getBoundingClientRect();"
+            "const navBottom=nav?.getBoundingClientRect().bottom||0;const actionRect=actions.getBoundingClientRect();"
+            "const contextRect=document.querySelector('.catalog-rig-context')?.getBoundingClientRect();"
+            "const checks={editorVisible:!editor.hidden&&document.querySelector('#mbc-output')?.hidden===false,"
+            "filtersRetained:category.value==='dynamics'&&search.value==='three-band compressor',"
+            "focusVisible:document.activeElement===target&&target.matches(':focus-visible'),"
+            "visibleTargetAtLeast44px:target.getBoundingClientRect().height>=44,"
+            "focusedTargetInBounds:rect.top>=navBottom&&rect.bottom<=innerHeight&&rect.left>=0&&rect.right<=innerWidth,"
+            "actionsInBounds:" + ("Boolean(actionRect&&actionRect.top>=navBottom&&actionRect.bottom<=innerHeight)" if capture_actions else "true") + ","
+            "actionsClearOfRigContext:" + ("(!contextRect||contextRect.bottom+6<=actionRect.top)" if capture_actions else "true") + ","
+            "noHorizontalOverflow:document.documentElement.scrollWidth<=innerWidth+1};"
+            "if(Object.values(checks).some(value=>!value))throw new Error(JSON.stringify(checks));"
+            "resolve({passed:true,checks,values:fields.map(field=>field.value),outputs:displays.map(output=>output.value),"
+            "viewport:String(innerWidth)+'x'+String(innerHeight)})})))})()"
+        )
     elif (review_output is not None and mode == "rig-treble" and
           os.environ.get("RIG_LEGACY_NUMERIC_KEYBOARD_REVIEW") == "1" and
           os.environ.get("RIG_LEGACY_NUMERIC_EFFECT") == "treble"):
@@ -7046,7 +7123,7 @@ def switch_browser_test(mode: str, review_output: Path | None = None,
                 url += "&compactDeleteReview=1&compactEmptySaveReview=1"
             if mode == "rig-saved" and os.environ.get("PRESET_UNSUPPORTED_ORDER_REVIEW") == "1":
                 url += "&unsupportedOrderReview=1"
-            if keyboard_review and mode in {"rig-studio-delay", "rig-diatonic", "rig-gate", "rig-pedal-comp", "rig-optical", "rig-swell", "rig-boost", "rig-treble", "rig-vibrato", "rig-notch", "rig-formant", "rig-resonator", "rig-crusher"}:
+            if keyboard_review and mode in {"rig-studio-delay", "rig-diatonic", "rig-gate", "rig-pedal-comp", "rig-optical", "rig-swell", "rig-boost", "rig-treble", "rig-vibrato", "rig-notch", "rig-formant", "rig-resonator", "rig-crusher", "rig-mbc"}:
                 url += "&legacyNumericKeyboard=" + (
                     "studio" if mode == "rig-studio-delay" else
                     "gate" if mode == "rig-gate" else
@@ -7059,7 +7136,8 @@ def switch_browser_test(mode: str, review_output: Path | None = None,
                     "notch" if mode == "rig-notch" else
                     "formant" if mode == "rig-formant" else
                     "harmonic" if mode == "rig-resonator" else
-                    "crusher" if mode == "rig-crusher" else "diatonic"
+                    "crusher" if mode == "rig-crusher" else
+                    "mbc" if mode == "rig-mbc" else "diatonic"
                 )
             if mode == "rig-export" and os.environ.get("PRESET_SHARE_IMPORT_REVIEW") == "1":
                 phase = os.environ.get("PRESET_SHARE_IMPORT_PHASE", "applied")
@@ -7143,7 +7221,7 @@ def switch_browser_test(mode: str, review_output: Path | None = None,
                     (mode == "rig-treble" and keyboard_review) or
                     mode == "workspace-route" or
                     mode == "practice-loop-route" or
-                    (keyboard_review and mode in {"rig-studio-delay", "rig-diatonic", "rig-gate", "rig-pedal-comp", "rig-optical", "rig-swell", "rig-boost", "rig-treble", "rig-vibrato", "rig-notch", "rig-formant", "rig-resonator", "rig-crusher"})
+                    (keyboard_review and mode in {"rig-studio-delay", "rig-diatonic", "rig-gate", "rig-pedal-comp", "rig-optical", "rig-swell", "rig-boost", "rig-treble", "rig-vibrato", "rig-notch", "rig-formant", "rig-resonator", "rig-crusher", "rig-mbc"})
                 ),
                 drive_touch_waits=(
                     (mode == "rig-replace" and
