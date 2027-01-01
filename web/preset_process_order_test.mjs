@@ -3,8 +3,9 @@ import test from "node:test";
 import {
   activeRigSignalOrder, moveRigBlock, rigProcessOrder,
   buildPresetProcessOrder, BROWSER_PRESET_EFFECT_INDEX, PRESET_STAGE_LIMIT, validNumericStage, NUMERIC_SCHEMAS, checkNumericStage,
-  canApplyPresetProcessOrder, numericStageControls, plexDelayPresetParameters,
+  canApplyPresetProcessOrder, numericStageControls, plexDelayPresetParameters, NUMERIC_KEYS,
 } from "./preset_process_order.mjs";
+import { validDriveScene } from "./scene_drives.mjs";
 
 test("Poly Pitch preset keeps static, pedal, and Drop Tune controls typed", () => {
   const id = "poly-pitch";
@@ -785,6 +786,48 @@ test("presets fit eighteen stages and reject out-of-range numeric controls", () 
   for (const invalid of [{ mix: 0 }, { drive: 0, level_db: 13, mix: 1 },
     { drive: 0, level_db: -24, mix: NaN }, { drive: "0", level_db: 12, mix: 1 }])
     assert.equal(validNumericStage("transparent-overdrive", invalid), false);
+});
+
+test("preserves Three-Stage Distortion settings in saved presets", () => {
+  const id = "three-stage-distortion";
+  assert.equal(BROWSER_PRESET_EFFECT_INDEX[id], 80);
+  assert.equal(NUMERIC_KEYS[id], "mercatorDistortion");
+  const schema = NUMERIC_SCHEMAS[id];
+  assert.deepEqual(Object.keys(schema), [
+    "drive", "drive_2", "bass_db", "mid_db", "treble_db",
+    "bright_1", "bright_2", "level_db",
+  ]);
+  const values = Object.fromEntries(Object.entries(schema)
+    .map(([key, spec]) => [key, spec.defaultValue]));
+  assert.deepEqual(Object.values(values), [0.45, 0.45, 0, 0, 0, 0, 0, 0]);
+  assert.equal(validNumericStage(id, values), true);
+  assert.deepEqual(numericStageControls({ [id]: values }).mercatorDistortion,
+    [0.45, 0.45, 0, 0, 0, 0, 0, 0]);
+  assert.equal(validNumericStage(id, { ...values, drive: 0.505 }), false);
+  assert.equal(validNumericStage(id, { ...values, bright_1: 0.5 }), false);
+});
+
+test("preserves Three-Stage Distortion in versioned browser scenes", () => {
+  const version26 = {
+    overdrive: [0.15, -3, 0.35],
+    midOverdrive: [0.18, 6, -4, 0.4],
+    highGainDistortion: [0.75, 100, 9000, 5200, -9, 1],
+    roundFuzz: [0.55, -6, 0.85],
+    drive: [3],
+  };
+  const version27 = {
+    ...version26,
+    mercatorDistortion: [0.62, 0.71, -2, 4.5, 1.2, 1, 0, -3.5],
+  };
+  assert.equal(validDriveScene(version26, 26), true);
+  assert.equal(validDriveScene(version26, 27), false);
+  assert.equal(validDriveScene(version27, 27), true);
+  assert.equal(validDriveScene(version27, 26), false);
+  for (const invalid of [
+    { ...version27, mercatorDistortion: [0.625, ...version27.mercatorDistortion.slice(1)] },
+    { ...version27, mercatorDistortion: [0.62, 0.71, -2, 4.5, 1.2, 0.5, 0, -3.5] },
+    { ...version27, mercatorDistortion: [0.62, 0.71, -2, 4.5, 1.2, 1, 0, -24.1] },
+  ]) assert.equal(validDriveScene(invalid, 27), false);
 });
 
 test("keeps the default browser process order and skips the preprocessed generator", () => {

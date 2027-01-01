@@ -57,10 +57,10 @@ constexpr std::array<std::string_view, 73U> kPipelineEffects{
     "am-ring-mod",
     "delay", "poly-pitch", "optical-compressor", "fet-compressor", "guitar-graphic-eq", "bass-graphic-eq",
     "tone-tilt", "multiband-compressor", "mono-guitar-synth"};
-constexpr std::array<std::string_view, 7U> kExtraEffects{
+constexpr std::array<std::string_view, 8U> kExtraEffects{
     "mice-distortion", "treble-booster",
     "grunt-boost-project-authored", "dattorro-reverb", "three-band-drive",
-    "bass-attack-softener", "pick-burst"};
+    "bass-attack-softener", "pick-burst", "three-stage-distortion"};
 
 bool supported_version(std::string_view id, std::uint64_t version, std::uint32_t schema) {
     if (id == "multiband-compressor") return version == (schema < 11U ? 1U : 2U);

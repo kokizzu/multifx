@@ -134,6 +134,16 @@ void test_overdrive_share() {
         {"mix", ParameterType::number, 0.65},
         {"smoothing_ms", ParameterType::number, 15.0}},
         {"filter", ParameterType::number, 0.1});
+    check_drive_share("three-stage-distortion", {
+        {"drive", ParameterType::number, 0.62},
+        {"drive_2", ParameterType::number, 0.71},
+        {"bass_db", ParameterType::number, -2.0},
+        {"mid_db", ParameterType::number, 4.5},
+        {"treble_db", ParameterType::number, 1.2},
+        {"bright_1", ParameterType::number, 1.0},
+        {"bright_2", ParameterType::number, 0.0},
+        {"level_db", ParameterType::number, -3.5}},
+        {"mid_db", ParameterType::number, 6.0});
     check_drive_share("transparent-overdrive", {
         {"drive", ParameterType::number, 0.15},
         {"level_db", ParameterType::number, -3.0},

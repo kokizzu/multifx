@@ -59,6 +59,7 @@
 #include "tabletfx/effects/overdrive.hpp"
 #include "tabletfx/effects/round_fuzz.hpp"
 #include "tabletfx/effects/treble_booster.hpp"
+#include "tabletfx/effects/mercator_distortion.hpp"
 #include "tabletfx/effects/chorus.hpp"
 #include "tabletfx/effects/flanger.hpp"
 #include "tabletfx/effects/phaser.hpp"
@@ -1679,6 +1680,32 @@ struct PresetGraphRuntime::Impl final {
                     !parameter_value(stage, "smoothing_ms", 10, 0, 100, mice.smoothing_ms, error))
                     return nullptr;
                 effect = std::make_unique<MiceDistortion>(sample_rate_hz, mice);
+            } else if (stage.effect_id == "three-stage-distortion") {
+                tabletfx::MercatorDistParameters parameters;
+                float bright_1 = 0.0F;
+                float bright_2 = 0.0F;
+                if (!parameter_value(stage, "drive", 0.45, 0, 1,
+                                     parameters.drive, error) ||
+                    !parameter_value(stage, "drive_2", 0.45, 0, 1,
+                                     parameters.drive_2, error) ||
+                    !parameter_value(stage, "bass_db", 0, -12, 12,
+                                     parameters.bass_db, error) ||
+                    !parameter_value(stage, "mid_db", 0, -12, 12,
+                                     parameters.mid_db, error) ||
+                    !parameter_value(stage, "treble_db", 0, -12, 12,
+                                     parameters.treble_db, error) ||
+                    !parameter_value(stage, "bright_1", 0, 0, 1,
+                                     bright_1, error) ||
+                    !parameter_value(stage, "bright_2", 0, 0, 1,
+                                     bright_2, error) ||
+                    !parameter_value(stage, "level_db", 0, -24, 12,
+                                     parameters.level_db, error)) {
+                    return nullptr;
+                }
+                parameters.bright_1 = bright_1 != 0.0F;
+                parameters.bright_2 = bright_2 != 0.0F;
+                effect = std::make_unique<tabletfx::MercatorDistortion>(
+                    sample_rate_hz, parameters);
             } else if (stage.effect_id == "treble-booster") {
                 TrebleBoosterParameters boost;
                 if (!parameter_value(stage, "cutoff_hz", 500, 200, 1800, boost.cutoff_hz, error) ||

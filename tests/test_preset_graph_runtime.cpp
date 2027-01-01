@@ -1637,6 +1637,28 @@ void test_drive_presets() {
         number("distortion", 0.6), number("filter", 0.4), number("volume_db", -6),
         number("mix", 1), number("smoothing_ms", 15)}),
         number("mix", 0.65), tabletfx::MiceDistortion(48000.0F, {0.6F, 0.4F, -6, 0.65F, 15}));
+    tabletfx::MercatorDistParameters mercator;
+    mercator.drive = 0.62F;
+    mercator.drive_2 = 0.71F;
+    mercator.bass_db = -2.0F;
+    mercator.mid_db = 4.5F;
+    mercator.treble_db = 1.2F;
+    mercator.bright_1 = true;
+    mercator.bright_2 = false;
+    mercator.level_db = -3.5F;
+    const auto mercator_stage = stage("stage.drive", "three-stage-distortion", false, {
+        number("drive", 0.62), number("drive_2", 0.71),
+        number("bass_db", -2.0), number("mid_db", -1.0),
+        number("treble_db", 1.2), number("bright_1", 1),
+        number("bright_2", 0), number("level_db", -3.5)});
+    check_drive_preset(mercator_stage,
+        number("mid_db", 4.5),
+        tabletfx::MercatorDistortion(48000.0F, mercator));
+    auto invalid_mercator = document("preset.invalid-mercator", {mercator_stage});
+    invalid_mercator.stages.front().parameters.front().value = 0.625;
+    std::string mercator_error;
+    require(!validate(invalid_mercator, mercator_error),
+            "Three-Stage Distortion rejects off-grid saved controls");
     check_drive_preset(stage("stage.drive", "treble-booster", false, {
         number("cutoff_hz", 850), number("boost_db", 9), number("level_db", -4),
         number("mix", 1), number("smoothing_ms", 15)}),

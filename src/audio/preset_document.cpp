@@ -1312,6 +1312,7 @@ bool is_numeric_stage(std::string_view id) {
            id == "noise-gate" || id == "pedal-compressor" || id == "optical-compressor" || id == "fet-compressor" ||
            id == "tremolo" || id == "phaser" || id == "flanger" || id == "chorus" || id == "vibrato" ||
            id == "mice-distortion" || id == "treble-booster" ||
+           id == "three-stage-distortion" ||
            id == "plex-delay";
 }
 
@@ -2366,6 +2367,19 @@ bool validate_numeric_stage(const Stage& stage, std::string& error) {
             !in_range("volume_db", -24, 12) || !in_range("mix", 0, 1) ||
             !in_range("smoothing_ms", 0, 100))
             return fail(error, "invalid Mice Distortion settings");
+        return true;
+    }
+    if (id == "three-stage-distortion") {
+        if (count != 8U ||
+            !control("drive", 0, 1, 0.01) ||
+            !control("drive_2", 0, 1, 0.01) ||
+            !control("bass_db", -12, 12, 0.1) ||
+            !control("mid_db", -12, 12, 0.1) ||
+            !control("treble_db", -12, 12, 0.1) ||
+            !control("bright_1", 0, 1, 1) ||
+            !control("bright_2", 0, 1, 1) ||
+            !control("level_db", -24, 12, 0.1))
+            return fail(error, "invalid Three-Stage Distortion settings");
         return true;
     }
     if (id == "treble-booster") {

@@ -898,6 +898,16 @@ web-test-rig-tzf: web-js-check
 web-test-rig-merc: web-js-check
 	$(PYTHON) scripts/web.py test-rig-merc
 
+# Review Three-Stage Distortion preset and scene persistence in phone/desktop Chromium.
+UI14D90_MERCATOR_REVIEW_OUTPUT_DIR ?= /tmp/multifx-ui14d90-mercator-persistence
+.PHONY: web-test-ui14d90-mercator-persistence-review
+web-test-ui14d90-mercator-persistence-review: web-js-check
+	mkdir -p "$(UI14D90_MERCATOR_REVIEW_OUTPUT_DIR)"
+	$(PYTHON) scripts/web.py --capture-test-review --review-output "$(UI14D90_MERCATOR_REVIEW_OUTPUT_DIR)/mercator-scene-390x844.png" --review-width 390 --review-height 844 --review-mobile true --review-selector "#scene-editor" test-rig-merc
+	$(PYTHON) scripts/web.py --capture-test-review --review-output "$(UI14D90_MERCATOR_REVIEW_OUTPUT_DIR)/mercator-scene-1280x900.png" --review-width 1280 --review-height 900 --review-mobile false --review-selector "#scene-editor" test-rig-merc
+	$(PYTHON) scripts/web.py --capture-test-review --review-output "$(UI14D90_MERCATOR_REVIEW_OUTPUT_DIR)/mercator-save-390x844.png" --review-width 390 --review-height 844 --review-mobile true --review-selector "#rig-save-name" test-rig-merc
+	$(PYTHON) scripts/web.py --capture-test-review --review-output "$(UI14D90_MERCATOR_REVIEW_OUTPUT_DIR)/mercator-save-1280x900.png" --review-width 1280 --review-height 900 --review-mobile false --review-selector "#rig-save-name" test-rig-merc
+
 .PHONY: web-test-rig-cloud
 web-test-rig-cloud: web-js-check
 	$(PYTHON) scripts/web.py test-rig-cloud

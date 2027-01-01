@@ -4499,6 +4499,22 @@ def switch_browser_test(mode: str, review_output: Path | None = None,
     review_after_capture_keys: list[tuple[str, bool]] = []
     review_accessibility_selectors: list[str] = []
     review_accessibility_expectations: dict[str, dict[str, object]] = {}
+    if review_output is not None and mode == "rig-merc":
+        workspace_target = (
+            "chain-title" if review_selector in ("#rig-save", "#rig-save-name")
+            else "effect-scene-title"
+        )
+        review_prepare_expression = (
+            "(()=>{const result=document.querySelector('#browser-test-result');"
+            "const save=document.querySelector('#rig-save');"
+            "const scenes=document.querySelector('#scene-editor');"
+            "const sceneLoad=document.querySelector('#effect-scene-load');"
+            "if(result?.dataset.status!=='passed'||!save||!scenes||!sceneLoad||"
+            "sceneLoad.disabled)return false;"
+            "document.querySelector('.workspace-nav a[href=\"#" + workspace_target + "\"]')?.click();"
+            "save.open=true;scenes.open=true;"
+            "return save.open&&scenes.open})()"
+        )
     if (review_output is not None and mode == "rig-move" and
             os.environ.get("RIG_REORDER_COMPACT_KEYBOARD_REVIEW") == "1"):
         review_prepare_expression = (
