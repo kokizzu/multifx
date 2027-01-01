@@ -87074,11 +87074,23 @@ async function runAmRigReview() {
           JSON.stringify({ rate_hz: 1000, depth: 0.8, mix: 0.75, level_db: -6 })) {
       throw new Error("Scene did not preserve AM Ring Mod settings under schema 30.");
     }
-    const oldAmSceneDocument = structuredClone(amSceneDocument);
-    oldAmSceneDocument.schemaVersion = 29;
-    oldAmSceneDocument.slots[0].source_schema_version = 29;
-    delete oldAmSceneDocument.slots[0].parameters[AM_RING_MOD_SCENE_EFFECT_ID];
-    const oldAmScene = parseEffectSceneDocument(oldAmSceneDocument)[0];
+    const oldAmSceneDocuments = [
+      [26, ["mercatorDistortion", "manualThruZeroFlanger", "octobot"]],
+      [27, ["manualThruZeroFlanger", "octobot"]],
+      [28, ["octobot"]],
+      [29, []],
+    ].map(([schemaVersion, removedDrives]) => {
+      const document = structuredClone(amSceneDocument);
+      document.schemaVersion = schemaVersion;
+      document.slots[0].source_schema_version = schemaVersion;
+      delete document.slots[0].parameters[AM_RING_MOD_SCENE_EFFECT_ID];
+      for (const key of removedDrives) delete document.slots[0].drives[key];
+      return document;
+    });
+    const oldAmScenes = oldAmSceneDocuments.map((document) =>
+      parseEffectSceneDocument(document)[0]);
+    const oldAmSceneDocument = oldAmSceneDocuments.at(-1);
+    const oldAmScene = oldAmScenes.at(-1);
     const invalidAmSceneDocument = structuredClone(amSceneDocument);
     delete invalidAmSceneDocument.slots[0].parameters[AM_RING_MOD_SCENE_EFFECT_ID];
     let missingAmRejected = false;
@@ -87096,10 +87108,12 @@ async function runAmRigReview() {
     } catch {
       oldAmRejected = true;
     }
-    if (oldAmScene?.source_schema_version !== 29 ||
-        Object.hasOwn(oldAmScene.parameters, AM_RING_MOD_SCENE_EFFECT_ID) ||
+    if (oldAmScenes.map(scene => scene?.source_schema_version).join() !==
+          "26,27,28,29" ||
+        oldAmScenes.some(scene =>
+          Object.hasOwn(scene.parameters, AM_RING_MOD_SCENE_EFFECT_ID)) ||
         !missingAmRejected || !oldAmRejected) {
-      throw new Error("AM Ring Mod schema-29 compatibility or schema-30 requirements are incorrect.");
+      throw new Error("AM Ring Mod schema-26–29 compatibility or schema-30 requirements are incorrect.");
     }
     const portableAmScene = buildPortableSceneShare(JSON.stringify(amSceneDocument));
     if (portableAmScene.document.schemaVersion !== 30 ||
@@ -87233,19 +87247,22 @@ async function runAmRigReview() {
       if (!(scenePeak > 0.01 && scenePeak < 1)) {
         throw new Error("AM Ring Mod scene recall lost finite local-guitar output: " + scenePeak);
       }
-      setAmRingModUi([330, 0.25, 0.4, -2]);
-      const legacySceneRecall = await loadSelectedEffectScene(oldAmScene);
-      if (!legacySceneRecall?.applied || !legacySceneRecall.result?.accepted ||
-          DEFAULT_PARAMETERS.amRingMod.join() !== "440,0.5,1,0" ||
-          amRingModControls.map(control => control.value).join() !== "440,0.5,1,0" ||
-          JSON.stringify(legacySceneRecall.result.parameters?.[
-            AM_RING_MOD_SCENE_EFFECT_ID
-          ]) !== JSON.stringify({ rate_hz: 440, depth: 0.5, mix: 1, level_db: 0 }) ||
-          activeSource !== sceneSourceBefore || workletNode !== sceneNodeBefore) {
-        throw new Error("Schema-29 scene did not apply the established AM defaults on the existing source/Worklet.");
+      for (const legacyScene of oldAmScenes) {
+        setAmRingModUi([330, 0.25, 0.4, -2]);
+        const legacySceneRecall = await loadSelectedEffectScene(legacyScene);
+        if (!legacySceneRecall?.applied || !legacySceneRecall.result?.accepted ||
+            DEFAULT_PARAMETERS.amRingMod.join() !== "440,0.5,1,0" ||
+            amRingModControls.map(control => control.value).join() !== "440,0.5,1,0" ||
+            JSON.stringify(legacySceneRecall.result.parameters?.[
+              AM_RING_MOD_SCENE_EFFECT_ID
+            ]) !== JSON.stringify({ rate_hz: 440, depth: 0.5, mix: 1, level_db: 0 }) ||
+            activeSource !== sceneSourceBefore || workletNode !== sceneNodeBefore) {
+          throw new Error(`Schema-${legacyScene.source_schema_version} scene did not apply ` +
+            "the established AM defaults on the existing source/Worklet.");
+        }
       }
       Object.assign(metrics, { edits, pairs, rms, error, depth, levelError, restoredDepth, restoredPairs,
-        scenePeak, legacySceneDefaulted: true,
+        scenePeak, legacySchemasDefaulted: [26, 27, 28, 29],
         sceneSchema: amSceneDocument.schemaVersion,
         portableDependency: AM_RING_MOD_SCENE_EFFECT_ID,
         bytes: effectMemory[83], bypass });
