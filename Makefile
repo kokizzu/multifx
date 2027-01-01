@@ -107,6 +107,7 @@ PYTHON ?= python3
 .PHONY: web-test-ui14f101-preset-library-accessibility-review
 .PHONY: web-test-ui14f102-compact-practice-loop-review
 .PHONY: web-test-ui14f103-compact-deformer-review
+.PHONY: web-test-ui14f104-compact-deformer-recovery-review
 .PHONY: plan-ui14f79-monosynth-steps-checkpoint test-ui14f79-monosynth-steps-checkpoint apply-ui14f79-monosynth-steps-checkpoint verify-ui14f79-monosynth-steps-checkpoint
 .PHONY: plan-ui14f80-monosynth-step-controls-checkpoint test-ui14f80-monosynth-step-controls-checkpoint apply-ui14f80-monosynth-step-controls-checkpoint verify-ui14f80-monosynth-step-controls-checkpoint
 .PHONY: plan-ui14f81-monosynth-upper-step-banks-checkpoint test-ui14f81-monosynth-upper-step-banks-checkpoint apply-ui14f81-monosynth-upper-step-banks-checkpoint verify-ui14f81-monosynth-upper-step-banks-checkpoint

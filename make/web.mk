@@ -1510,6 +1510,15 @@ web-test-ui14f103-compact-deformer-review: $(UI14F103_REVIEW_BUILD) test-deforme
 	$(PYTHON) scripts/web.py test-deformer-practice-clear-review --capture-test-review --review-output "$(UI14F103_DEFORMER_COMPACT_REVIEW_OUTPUT_DIR)/deformer-session-320x700.png" --review-width 320 --review-height 700 --review-mobile true --review-selector ".deformer-details"
 	$(PYTHON) scripts/web.py test-deformer-practice-clear-review --capture-test-review --review-output "$(UI14F103_DEFORMER_COMPACT_REVIEW_OUTPUT_DIR)/deformer-bottom-stem-320x700.png" --review-width 320 --review-height 700 --review-mobile true --review-selector "#deformer-practice-stems button[data-stem-id='strings']" --review-tab-start-selector "#deformer-practice-clear" --review-tab-count 12 --review-focus-selector "#deformer-practice-stems button[data-stem-id='strings']"
 
+# Review compact unavailable and retry feedback for the optional local DeFormer service.
+UI14F104_DEFORMER_RECOVERY_COMPACT_REVIEW_OUTPUT_DIR ?= /tmp/multifx-ui14f104-deformer-recovery-compact-review
+UI14F104_REVIEW_BUILD ?= web-build
+.PHONY: web-test-ui14f104-compact-deformer-recovery-review
+web-test-ui14f104-compact-deformer-recovery-review: $(UI14F104_REVIEW_BUILD) test-deformer-practice web-js-check
+	mkdir -p "$(UI14F104_DEFORMER_RECOVERY_COMPACT_REVIEW_OUTPUT_DIR)"
+	$(PYTHON) scripts/web.py test-deformer-practice-unavailable-review --capture-test-review --review-output "$(UI14F104_DEFORMER_RECOVERY_COMPACT_REVIEW_OUTPUT_DIR)/deformer-unavailable-320x700.png" --review-width 320 --review-height 700 --review-mobile true --review-selector "#deformer-practice-title"
+	$(PYTHON) scripts/web.py test-deformer-practice-retry-review --capture-test-review --review-output "$(UI14F104_DEFORMER_RECOVERY_COMPACT_REVIEW_OUTPUT_DIR)/deformer-retry-320x700.png" --review-width 320 --review-height 700 --review-mobile true --review-selector "#deformer-practice-title"
+
 web-smoke-deformer-practice: test-deformer-practice
 	$(PYTHON) scripts/web.py test-deformer-practice
 
