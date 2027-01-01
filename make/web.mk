@@ -1161,6 +1161,15 @@ web-test-ui14f111-treble-numeric-keyboard-review: web-js-check
 	RIG_LEGACY_NUMERIC_KEYBOARD_REVIEW=1 RIG_LEGACY_NUMERIC_EFFECT=treble $(PYTHON) scripts/web.py --capture-test-review --review-output "$(UI14F111_TREBLE_REVIEW_OUTPUT_DIR)/treble-390x844.png" --review-width 390 --review-height 844 --review-mobile true --review-selector "#treble-booster-smoothing-ms-exact-value" test-rig-treble
 	RIG_LEGACY_NUMERIC_KEYBOARD_REVIEW=1 RIG_LEGACY_NUMERIC_EFFECT=treble $(PYTHON) scripts/web.py --capture-test-review --review-output "$(UI14F111_TREBLE_REVIEW_OUTPUT_DIR)/treble-1280x900.png" --review-width 1280 --review-height 900 --review-mobile false --review-selector "#treble-booster-smoothing-ms-exact-value" test-rig-treble
 
+# Review exact-value keyboard entry and retained filters for all Vibrato controls.
+UI14F113_VIBRATO_REVIEW_OUTPUT_DIR ?= /tmp/multifx-ui14f113-vibrato-keyboard-review
+.PHONY: web-test-ui14f113-vibrato-keyboard-review
+web-test-ui14f113-vibrato-keyboard-review: web-js-check
+	mkdir -p "$(UI14F113_VIBRATO_REVIEW_OUTPUT_DIR)"
+	RIG_LEGACY_NUMERIC_KEYBOARD_REVIEW=1 RIG_LEGACY_NUMERIC_EFFECT=vibrato $(PYTHON) scripts/web.py --capture-test-review --review-output "$(UI14F113_VIBRATO_REVIEW_OUTPUT_DIR)/vibrato-320x700.png" --review-width 320 --review-height 700 --review-mobile true --review-selector "#vibrato-mix-exact-value" test-rig-vibrato
+	RIG_LEGACY_NUMERIC_KEYBOARD_REVIEW=1 RIG_LEGACY_NUMERIC_EFFECT=vibrato $(PYTHON) scripts/web.py --capture-test-review --review-output "$(UI14F113_VIBRATO_REVIEW_OUTPUT_DIR)/vibrato-390x844.png" --review-width 390 --review-height 844 --review-mobile true --review-selector "#vibrato-mix-exact-value" test-rig-vibrato
+	RIG_LEGACY_NUMERIC_KEYBOARD_REVIEW=1 RIG_LEGACY_NUMERIC_EFFECT=vibrato $(PYTHON) scripts/web.py --capture-test-review --review-output "$(UI14F113_VIBRATO_REVIEW_OUTPUT_DIR)/vibrato-1280x900.png" --review-width 1280 --review-height 900 --review-mobile false --review-selector "#vibrato-mix-exact-value" test-rig-vibrato
+
 .PHONY: web-test-rig-swell
 web-test-rig-swell: web-js-check
 	$(PYTHON) scripts/web.py test-rig-swell

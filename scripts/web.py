@@ -1416,6 +1416,11 @@ def run_chrome_page(chrome: str, profile: Path, url: str,
                             for name in ("cutoff", "boost", "level", "mix", "smoothing")
                             for suffix in ("field-tab", "commit-tab", "shift-tab")
                         },
+                        **{
+                            f"rig-legacy-vibrato-{name}-{suffix}": ("Tab", "Tab", 9)
+                            for name in ("rate", "depth", "mix")
+                            for suffix in ("field-tab", "commit-tab", "shift-tab")
+                        },
                         "practice-loop-play-enter": ("Enter", "Enter", 13),
                         "practice-loop-mark-a-enter": ("Enter", "Enter", 13),
                         "practice-loop-mark-b-tab": ("Tab", "Tab", 9),
@@ -1607,7 +1612,13 @@ def run_chrome_page(chrome: str, profile: Path, url: str,
                         "rig-legacy-treble-mix-type": "75",
                         "rig-legacy-treble-smoothing-type": "12",
                     }
-                    if (drive_keyboard_waits and status in treble_numeric_values and
+                    vibrato_numeric_values = {
+                        "rig-legacy-vibrato-rate-type": "6.2",
+                        "rig-legacy-vibrato-depth-type": "0.42",
+                        "rig-legacy-vibrato-mix-type": "65",
+                    }
+                    numeric_keyboard_values = treble_numeric_values | vibrato_numeric_values
+                    if (drive_keyboard_waits and status in numeric_keyboard_values and
                             status not in sent_keyboard_statuses):
                         for event_type in ("keyDown", "keyUp"):
                             cdp_call(sock, stream, command_id, "Input.dispatchKeyEvent", {
@@ -1620,7 +1631,7 @@ def run_chrome_page(chrome: str, profile: Path, url: str,
                             })
                             command_id += 1
                         cdp_call(sock, stream, command_id, "Input.insertText", {
-                            "text": treble_numeric_values[status],
+                            "text": numeric_keyboard_values[status],
                         })
                         command_id += 1
                         sent_keyboard_statuses.add(status)
@@ -1695,7 +1706,8 @@ def run_chrome_page(chrome: str, profile: Path, url: str,
                             "scene-keyboard-stop-shift-tab",
                             "rig-add-source-shift-tab",
                         } or (isinstance(status, str) and status.startswith("rig-legacy-treble-") and
-                              status.endswith("-shift-tab"))
+                              status.endswith("-shift-tab")) or (isinstance(status, str) and
+                              status.startswith("rig-legacy-vibrato-") and status.endswith("-shift-tab"))
                         control = status in {
                             "scene-save-name-select-all",
                             "scene-overwrite-name-select-all",
@@ -4544,6 +4556,30 @@ def switch_browser_test(mode: str, review_output: Path | None = None,
             "return !editor.hidden&&editor.closest('.effect-catalog-panel')==="
             "document.querySelector('.effect-catalog-panel')})()"
         )
+    elif (review_output is not None and mode == "rig-vibrato" and
+          os.environ.get("RIG_LEGACY_NUMERIC_KEYBOARD_REVIEW") == "1" and
+          os.environ.get("RIG_LEGACY_NUMERIC_EFFECT") == "vibrato"):
+        review_prepare_expression = (
+            "(()=>{const category=document.querySelector('#effect-category-filter');"
+            "const search=document.querySelector('#effect-search');"
+            "const box=document.querySelector('.effect-row input[data-effect=\"19\"]');"
+            "const result=document.querySelector('#browser-test-result');"
+            "if(!category||!search||!box||result?.dataset.status!=='passed')return false;"
+            "category.value='modulation';category.dispatchEvent(new Event('change',{bubbles:true}));"
+            "search.value='vibrato';search.dispatchEvent(new Event('input',{bubbles:true}));"
+            "if(!box.checked)box.click();"
+            "const edit=document.querySelector('#catalog-rig-chain [data-catalog-rig-edit=\"19\"]');"
+            "const editor=document.querySelector('#rig-editor');if(!edit||!editor)return false;"
+            "if(editor.hidden)edit.click();"
+            "const ids=['vibrato-rate-hz','vibrato-depth-ms','vibrato-mix'];"
+            "const values=['6.2','0.42','65'];"
+            "const fields=ids.map(id=>document.querySelector('#'+id+'-exact-value'));"
+            "if(fields.some((field,index)=>!field||field.value!==values[index]||field.hidden))return false;"
+            "const field=fields.at(-1);field.focus();field.scrollIntoView({block:'center'});"
+            "result.hidden=true;return field.matches(':focus-visible')&&"
+            "category.value==='modulation'&&search.value==='vibrato'&&"
+            "document.documentElement.scrollWidth<=innerWidth+1})()"
+        )
     elif (review_output is not None and mode == "rig-treble" and
           os.environ.get("RIG_LEGACY_NUMERIC_KEYBOARD_REVIEW") == "1" and
           os.environ.get("RIG_LEGACY_NUMERIC_EFFECT") == "treble"):
@@ -6593,7 +6629,7 @@ def switch_browser_test(mode: str, review_output: Path | None = None,
                 url += "&compactDeleteReview=1&compactEmptySaveReview=1"
             if mode == "rig-saved" and os.environ.get("PRESET_UNSUPPORTED_ORDER_REVIEW") == "1":
                 url += "&unsupportedOrderReview=1"
-            if keyboard_review and mode in {"rig-studio-delay", "rig-diatonic", "rig-gate", "rig-pedal-comp", "rig-optical", "rig-swell", "rig-boost", "rig-treble"}:
+            if keyboard_review and mode in {"rig-studio-delay", "rig-diatonic", "rig-gate", "rig-pedal-comp", "rig-optical", "rig-swell", "rig-boost", "rig-treble", "rig-vibrato"}:
                 url += "&legacyNumericKeyboard=" + (
                     "studio" if mode == "rig-studio-delay" else
                     "gate" if mode == "rig-gate" else
@@ -6601,7 +6637,8 @@ def switch_browser_test(mode: str, review_output: Path | None = None,
                     "optical" if mode == "rig-optical" else
                     "swell" if mode == "rig-swell" else
                     "boost" if mode == "rig-boost" else
-                    "treble" if mode == "rig-treble" else "diatonic"
+                    "treble" if mode == "rig-treble" else
+                    "vibrato" if mode == "rig-vibrato" else "diatonic"
                 )
             if mode == "rig-export" and os.environ.get("PRESET_SHARE_IMPORT_REVIEW") == "1":
                 phase = os.environ.get("PRESET_SHARE_IMPORT_PHASE", "applied")
@@ -6683,7 +6720,7 @@ def switch_browser_test(mode: str, review_output: Path | None = None,
                     (mode == "rig-treble" and keyboard_review) or
                     mode == "workspace-route" or
                     mode == "practice-loop-route" or
-                    (keyboard_review and mode in {"rig-studio-delay", "rig-diatonic", "rig-gate", "rig-pedal-comp", "rig-optical", "rig-swell", "rig-boost", "rig-treble"})
+                    (keyboard_review and mode in {"rig-studio-delay", "rig-diatonic", "rig-gate", "rig-pedal-comp", "rig-optical", "rig-swell", "rig-boost", "rig-treble", "rig-vibrato"})
                 ),
                 drive_touch_waits=(
                     (mode == "rig-replace" and

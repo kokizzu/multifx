@@ -97228,14 +97228,17 @@ async function runLegacyNumericKeyboardReview(effect) {
     const swell = effect === "swell";
     const boost = effect === "boost";
     const treble = effect === "treble";
-    if (!studio && !gate && !pedal && !optical && !swell && !boost && !treble && effect !== "diatonic") {
+    const vibrato = effect === "vibrato";
+    if (!studio && !gate && !pedal && !optical && !swell && !boost && !treble && !vibrato && effect !== "diatonic") {
       throw new Error("Unknown legacy numeric keyboard fixture.");
     }
-    const id = studio ? 123 : gate ? 4 : pedal ? 5 : optical ? 23 : swell ? 32 : boost ? 9 : treble ? 161 : 50;
-    const category = studio ? "delay" : gate || pedal || optical || swell ? "dynamics" : boost || treble ? "drive" : "pitch";
+    const id = studio ? 123 : gate ? 4 : pedal ? 5 : optical ? 23 : swell ? 32 : boost ? 9 :
+      treble ? 161 : vibrato ? 19 : 50;
+    const category = studio ? "delay" : gate || pedal || optical || swell ? "dynamics" :
+      boost || treble ? "drive" : vibrato ? "modulation" : "pitch";
     const search = studio ? "studio pan delay" : gate ? "noise gate" : pedal ? "pedal compressor" :
       optical ? "optical compressor" : swell ? "auto swell" : boost ? "clean boost" :
-        treble ? "treble booster" : "diatonic harmonizer";
+        treble ? "treble booster" : vibrato ? "vibrato" : "diatonic harmonizer";
     const box = effectsList.querySelector(`input[data-effect="${id}"]`);
     const chain = document.getElementById("catalog-rig-chain");
     const catalog = document.querySelector(".effect-catalog-panel");
@@ -97308,24 +97311,33 @@ async function runLegacyNumericKeyboardReview(effect) {
       }
     };
 
-    if (treble) {
-      const entries = [
+    if (treble || vibrato) {
+      const family = vibrato ? "Vibrato" : "Treble Booster";
+      const entries = (vibrato ? [
+        { name: "rate", control: vibratoRate, label: "Rate", value: "6.2", controlValue: "6.2", output: "6.2 Hz" },
+        { name: "depth", control: vibratoDepth, label: "Depth", value: "0.42", controlValue: "0.42", output: "0.42 ms" },
+        { name: "mix", control: vibratoMix, label: "Wet mix", value: "65", controlValue: "0.65", output: "65%" },
+      ] : [
         { name: "cutoff", control: trebleBoosterControls[0], label: "Cutoff", value: "550", output: "550 Hz" },
         { name: "boost", control: trebleBoosterControls[1], label: "Boost", value: "6.5", output: "6.5 dB" },
         { name: "level", control: trebleBoosterControls[2], label: "Level", value: "-3.5", output: "-3.5 dB" },
         { name: "mix", control: trebleBoosterControls[3], label: "Mix", value: "75", output: "75%" },
         { name: "smoothing", control: trebleBoosterControls[4], label: "Parameter smoothing", value: "12", output: "12 ms" },
-      ].map(entry => ({
+      ]).map(entry => ({
         ...entry,
+        controlValue: entry.controlValue ?? entry.value,
         field: activeRigExactValueControls.get(entry.control),
         display: entry.control.closest("label")?.querySelector("output"),
       }));
+      const entryScale = control => Number(control.dataset.exactScale || 1);
       const invalidEntries = entries.filter(({ control, field, display, label }) =>
         !control || !field || !display || field.type !== "number" || field.hidden ||
-        field.min !== control.min || field.max !== control.max || field.step !== control.step ||
+        Number(field.min) !== Number(control.min) * entryScale(control) ||
+        Number(field.max) !== Number(control.max) * entryScale(control) ||
+        Number(field.step) !== Number(control.step) * entryScale(control) ||
         field.offsetHeight < 44 || !field.getAttribute("aria-label")?.includes(label));
       if (invalidEntries.length) {
-        throw new Error("Treble Booster exact-value controls lost their labels, range, step, or 44 px target: " +
+        throw new Error(`${family} exact-value controls lost their labels, range, step, or 44 px target: ` +
           JSON.stringify(invalidEntries.map(({ control, field, label }) => ({
             label,
             control: control?.id,
@@ -97333,7 +97345,8 @@ async function runLegacyNumericKeyboardReview(effect) {
             type: field?.type,
             hidden: field?.hidden,
             range: [field?.min, field?.max, field?.step],
-            expectedRange: [control?.min, control?.max, control?.step],
+            expectedRange: control && [Number(control.min) * entryScale(control),
+              Number(control.max) * entryScale(control), Number(control.step) * entryScale(control)],
             height: field?.getBoundingClientRect().height,
             accessibleName: field?.getAttribute("aria-label"),
           }))));
@@ -97343,59 +97356,60 @@ async function runLegacyNumericKeyboardReview(effect) {
         const before = entry.control.value;
         const beforeDisplay = entry.display.value;
         entry.control.focus();
+        const statusPrefix = vibrato ? "rig-legacy-vibrato" : "rig-legacy-treble";
         await waitForKeyboard(
-          `rig-legacy-treble-${entry.name}-field-tab`,
+          `${statusPrefix}-${entry.name}-field-tab`,
           () => document.activeElement === entry.field,
-          `Tab did not reach the Treble Booster ${entry.label} exact-value field.`,
+          `Tab did not reach the ${family} ${entry.label} exact-value field.`,
         );
-        assertFocus(entry.field, `Treble Booster ${entry.label} exact-value field`);
+        assertFocus(entry.field, `${family} ${entry.label} exact-value field`);
 
         let committed = false;
         entry.field.addEventListener("change", () => { committed = true; }, { once: true });
         await waitForKeyboard(
-          `rig-legacy-treble-${entry.name}-type`,
+          `${statusPrefix}-${entry.name}-type`,
           () => entry.field.value === entry.value,
-          `Keyboard text did not enter the Treble Booster ${entry.label} value.`,
+          `Keyboard text did not enter the ${family} ${entry.label} value.`,
         );
         if (entry.control.value !== before || entry.display.value !== beforeDisplay) {
-          throw new Error(`Treble Booster ${entry.label} changed before its keyboard commit.`);
+          throw new Error(`${family} ${entry.label} changed before its keyboard commit.`);
         }
         await waitForKeyboard(
-          `rig-legacy-treble-${entry.name}-commit-tab`,
-          () => committed && entry.control.value === entry.value &&
+          `${statusPrefix}-${entry.name}-commit-tab`,
+          () => committed && entry.control.value === entry.controlValue &&
             entry.display.value === entry.output && document.activeElement !== entry.field,
-          `Tab did not commit the Treble Booster ${entry.label} value and synchronize its display.`,
+          `Tab did not commit the ${family} ${entry.label} value and synchronize its display.`,
         );
         await waitForKeyboard(
-          `rig-legacy-treble-${entry.name}-shift-tab`,
+          `${statusPrefix}-${entry.name}-shift-tab`,
           () => document.activeElement === entry.field,
-          `Shift+Tab did not return to the Treble Booster ${entry.label} value.`,
+          `Shift+Tab did not return to the ${family} ${entry.label} value.`,
         );
-        assertFocus(entry.field, `Committed Treble Booster ${entry.label} exact-value field`);
+        assertFocus(entry.field, `Committed ${family} ${entry.label} exact-value field`);
         const rect = entry.field.getBoundingClientRect();
         if (rect.top < 0 || rect.left < 0 || rect.bottom > innerHeight || rect.right > innerWidth ||
             document.documentElement.scrollWidth > innerWidth + 1) {
-          throw new Error(`Treble Booster ${entry.label} is clipped or causes page overflow at ${innerWidth}x${innerHeight}.`);
+          throw new Error(`${family} ${entry.label} is clipped or causes page overflow at ${innerWidth}x${innerHeight}.`);
         }
-        await verifyPlayback(`Treble Booster ${entry.label} edit`);
+        await verifyPlayback(`${family} ${entry.label} edit`);
       }
 
       const close = document.getElementById("rig-editor-close");
       close.focus({ preventScroll: true });
       await waitForKeyboard("rig-legacy-editor-back-enter", () => activeRigSelectedEffectIndex === null &&
-        rigEditor.parentElement === editorHome, "Enter did not close the Treble Booster editor and restore its original location.");
+        rigEditor.parentElement === editorHome, `Enter did not close the ${family} editor and restore its original location.`);
       const returned = chain.querySelector(`[data-catalog-rig-edit="${id}"]`);
       if (!returned || document.activeElement !== returned || !returned.matches(":focus-visible") ||
           effectCategoryFilter.value !== category || effectSearch.value !== search ||
           rigEditor.parentElement !== editorHome || catalog.classList.contains("has-docked-rig-editor") ||
           document.documentElement.scrollWidth > innerWidth + 1) {
-        throw new Error("Closing the Treble Booster editor lost chain focus, filters, or responsive layout.");
+        throw new Error(`Closing the ${family} editor lost chain focus, filters, or responsive layout.`);
       }
-      await verifyPlayback("Treble Booster editor close");
+      await verifyPlayback(`${family} editor close`);
       testResult.textContent = JSON.stringify({
-        effect: "Treble Booster · project-authored, no Rangemaster parity",
+        effect: vibrato ? "Vibrato · project-authored" : "Treble Booster · project-authored, no Rangemaster parity",
         values: entries.map(({ label, value, output }) => `${label}: ${value} → ${output}`),
-        keyboard: "Tab → Ctrl+A/type exact value → Tab commit → Shift+Tab for each control; Enter returns to same chain item",
+        keyboard: `Tab → Ctrl+A/type exact value → Tab commit → Shift+Tab for each control; Enter returns to same chain item`,
         filter: `${category} / ${search} retained`,
         localAudio: "same Guitar-TECHS source and Worklet; finite, non-silent 128-frame stereo blocks after each edit and close",
         viewport: `${innerWidth}x${innerHeight}`,
@@ -105910,6 +105924,9 @@ if (selftestMode === "practice-position") {
   void runDigitalDelayRigReview();
 } else if (selftestMode === "rig-peq") {
   void runPeqRigReview();
+} else if (selftestMode === "rig-vibrato" &&
+    new URLSearchParams(location.search).get("legacyNumericKeyboard") === "vibrato") {
+  void runLegacyNumericKeyboardReview("vibrato");
 } else if (selftestMode === "rig-vibrato") {
   void runVibratoRigReview();
 } else if (selftestMode === "rig-phaser") {
