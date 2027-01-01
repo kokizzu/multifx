@@ -4876,22 +4876,30 @@ class TabletFxProcessor extends AudioWorkletProcessor {
       let hasPickBurstParameters = false;
       let pickBurstParameters = null;
       let pickBurstValues = null;
+      let hasAmRingModParameters = false;
+      let amRingModParameters = null;
+      let amRingModValues = null;
       const sourceSchemaVersion = message.source_schema_version;
       const hasSourceSchemaVersion = Object.prototype.hasOwnProperty.call(
         message, "source_schema_version",
       );
       const sourceSchemaVersionValid = !hasSourceSchemaVersion ||
         (Number.isInteger(sourceSchemaVersion) &&
-         sourceSchemaVersion >= 1 && sourceSchemaVersion <= 29);
-      let parametersValid = sourceSchemaVersionValid && !hasParameters;
+         sourceSchemaVersion >= 1 && sourceSchemaVersion <= 30);
+      let parametersValid = sourceSchemaVersionValid && !hasParameters &&
+        !(message.type === "apply-effect-scene" &&
+          sourceSchemaVersion >= 30);
       if (sourceSchemaVersionValid && hasParameters &&
           message.type === "apply-effect-scene" &&
           requestedParameters !== null &&
           typeof requestedParameters === "object" &&
           !Array.isArray(requestedParameters)) {
         const effectIds = Object.keys(requestedParameters);
-        parametersValid = effectIds.length <= 12 && effectIds.every(
-          (effectId) => effectId === "grunt-boost-project-authored" ||
+        parametersValid = effectIds.length <= 13 &&
+          (sourceSchemaVersion === undefined || sourceSchemaVersion < 30 ||
+            effectIds.includes("am-ring-mod")) &&
+          effectIds.every((effectId) =>
+            effectId === "grunt-boost-project-authored" ||
             effectId === "dattorro-reverb" || effectId === "envelope-wah" ||
             effectId === "compressor" || effectId === "guitar-graphic-eq" ||
             effectId === "delay" || effectId === "tone-tilt" ||
@@ -4901,8 +4909,8 @@ class TabletFxProcessor extends AudioWorkletProcessor {
              sourceSchemaVersion >= 20) ||
             (effectId === "bass-attack-softener" &&
              sourceSchemaVersion >= 22) ||
-            (effectId === "pick-burst" && sourceSchemaVersion >= 23),
-        );
+            (effectId === "pick-burst" && sourceSchemaVersion >= 23) ||
+            (effectId === "am-ring-mod" && sourceSchemaVersion >= 30));
         if (parametersValid && effectIds.includes("grunt-boost-project-authored")) {
           const gruntBoostParameters = requestedParameters[
             "grunt-boost-project-authored"
@@ -5269,6 +5277,40 @@ class TabletFxProcessor extends AudioWorkletProcessor {
           }
           parametersValid = hasPickBurstParameters;
         }
+        if (parametersValid && effectIds.includes("am-ring-mod")) {
+          amRingModParameters = requestedParameters["am-ring-mod"];
+          const keys = ["rate_hz", "depth", "mix", "level_db"];
+          const bounds = [[0.1, 2000, 0.1], [0, 1, 0.01],
+            [0, 1, 0.01], [-24, 12, 0.1]];
+          const hasExactKeys = amRingModParameters !== null &&
+            typeof amRingModParameters === "object" &&
+            !Array.isArray(amRingModParameters) &&
+            Object.keys(amRingModParameters).length === keys.length &&
+            keys.every((key) => Object.prototype.hasOwnProperty.call(
+              amRingModParameters, key,
+            ));
+          hasAmRingModParameters = hasExactKeys && keys.every((key, index) => {
+            const value = amRingModParameters[key];
+            const [minimum, maximum, step] = bounds[index];
+            const steps = (value - minimum) / step;
+            return typeof value === "number" && Number.isFinite(value) &&
+              value >= minimum && value <= maximum &&
+              Math.abs(steps - Math.round(steps)) <= 1e-6;
+          });
+          if (hasAmRingModParameters) {
+            amRingModValues = keys.map((key) => amRingModParameters[key]);
+          }
+          parametersValid = hasAmRingModParameters;
+        }
+      }
+      if (parametersValid && message.type === "apply-effect-scene" &&
+          Number.isInteger(sourceSchemaVersion) && sourceSchemaVersion < 30 &&
+          !hasAmRingModParameters) {
+        amRingModParameters = {
+          rate_hz: 440, depth: 0.5, mix: 1, level_db: 0,
+        };
+        amRingModValues = [440, 0.5, 1, 0];
+        hasAmRingModParameters = true;
       }
       let accepted = Array.isArray(requested) &&
         requested.length === EFFECTS.length &&
@@ -5279,13 +5321,13 @@ class TabletFxProcessor extends AudioWorkletProcessor {
       let rollbackSucceeded = true;
       const sceneOrder = message.rigOrder === undefined ? null : rigProcessOrder(message.rigOrder);
       if (accepted && message.drives !== undefined &&
-          (message.type !== "apply-effect-scene" || ![25, 26, 27, 28, 29].includes(sourceSchemaVersion) ||
+          (message.type !== "apply-effect-scene" || ![25, 26, 27, 28, 29, 30].includes(sourceSchemaVersion) ||
            !validDriveScene(message.drives, sourceSchemaVersion))) {
         accepted = false;
         failedField = "parameters";
       }
       if (accepted && message.rigOrder !== undefined &&
-          (message.type !== "apply-effect-scene" || ![24, 25, 26, 27, 28, 29].includes(sourceSchemaVersion) ||
+          (message.type !== "apply-effect-scene" || ![24, 25, 26, 27, 28, 29, 30].includes(sourceSchemaVersion) ||
            this.rigMove || !canApplyPresetProcessOrder({
              pipelineOrder: this.pipelineProcessOrder, extraOrder: this.extraProcessOrder,
            }, sceneOrder, this.active))) {
@@ -5457,6 +5499,9 @@ class TabletFxProcessor extends AudioWorkletProcessor {
       if (accepted && hasPickBurstParameters) {
         this.module._tf_chain_set_pick_burst(this.chain, ...pickBurstValues);
       }
+      if (accepted && hasAmRingModParameters) {
+        this.configureAmRingMod(amRingModValues);
+      }
       if (accepted && message.drives) {
         const drives = message.drives;
         this.module._tf_chain_set_overdrive(this.chain, ...drives.overdrive);
@@ -5549,6 +5594,12 @@ class TabletFxProcessor extends AudioWorkletProcessor {
         response.parameters = {
           ...response.parameters,
           "pick-burst": { ...pickBurstParameters },
+        };
+      }
+      if (accepted && hasAmRingModParameters) {
+        response.parameters = {
+          ...response.parameters,
+          "am-ring-mod": { ...amRingModParameters },
         };
       }
       if (accepted && hasMultibandCompressorParameters) {

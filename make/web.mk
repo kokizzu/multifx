@@ -928,6 +928,16 @@ web-test-ui14d92-octobot-persistence-review: web-js-check
 	$(PYTHON) scripts/web.py --capture-test-review --review-output "$(UI14D92_OCTOBOT_REVIEW_OUTPUT_DIR)/octobot-save-390x844.png" --review-width 390 --review-height 844 --review-mobile true --review-selector "#rig-save-name" test-rig-octo
 	$(PYTHON) scripts/web.py --capture-test-review --review-output "$(UI14D92_OCTOBOT_REVIEW_OUTPUT_DIR)/octobot-save-1280x900.png" --review-width 1280 --review-height 900 --review-mobile false --review-selector "#rig-save-name" test-rig-octo
 
+# Review AM Ring Mod scene and Save Rig persistence at phone and desktop viewports.
+UI14D93_AM_REVIEW_OUTPUT_DIR ?= /tmp/multifx-ui14d93-am-ring-mod-persistence
+.PHONY: web-test-ui14d93-am-ring-mod-persistence-review
+web-test-ui14d93-am-ring-mod-persistence-review: web-js-check
+	mkdir -p "$(UI14D93_AM_REVIEW_OUTPUT_DIR)"
+	$(PYTHON) scripts/web.py --capture-test-review --review-output "$(UI14D93_AM_REVIEW_OUTPUT_DIR)/am-scene-390x844.png" --review-width 390 --review-height 844 --review-mobile true --review-selector "#effect-scene-name" test-rig-am
+	$(PYTHON) scripts/web.py --capture-test-review --review-output "$(UI14D93_AM_REVIEW_OUTPUT_DIR)/am-scene-1280x900.png" --review-width 1280 --review-height 900 --review-mobile false --review-selector "#effect-scene-name" test-rig-am
+	$(PYTHON) scripts/web.py --capture-test-review --review-output "$(UI14D93_AM_REVIEW_OUTPUT_DIR)/am-save-390x844.png" --review-width 390 --review-height 844 --review-mobile true --review-selector "#rig-save-name" test-rig-am
+	$(PYTHON) scripts/web.py --capture-test-review --review-output "$(UI14D93_AM_REVIEW_OUTPUT_DIR)/am-save-1280x900.png" --review-width 1280 --review-height 900 --review-mobile false --review-selector "#rig-save-name" test-rig-am
+
 .PHONY: web-test-rig-cloud
 web-test-rig-cloud: web-js-check
 	$(PYTHON) scripts/web.py test-rig-cloud

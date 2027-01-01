@@ -1,7 +1,11 @@
 import { presetPass, PRESET_STAGE_LIMIT, NUMERIC_SCHEMAS, NUMERIC_KEYS, DRIVE_KEYS, checkNumericStage, validNumericStage, multiDelaySettings, numericStageControls, plexDelaySettings, plexDelayPresetParameters, TREMOLO_BEATS } from "./preset_process_order.mjs";
 import { decodeAiff, decodePcmWave, decodeCabinetIrWave } from "./wav_decoder.js";
 import { validDriveScene } from "./scene_drives.mjs";
-import { connectSceneShare } from "./scene_share.js";
+import {
+  buildPortableSceneShare,
+  connectSceneShare,
+  importPortableSceneShare,
+} from "./scene_share.js";
 import {
   decodePhraseLoopWav,
   deletePhraseLoopSlot,
@@ -7671,6 +7675,7 @@ async function runBassAttackSoftenerBrowserSmokeTest(reference, captureView, cap
       parameters: { ...persistenceProbe.parameters },
     };
     delete legacyPersistenceProbe.parameters["pick-burst"];
+    delete legacyPersistenceProbe.parameters[AM_RING_MOD_SCENE_EFFECT_ID];
     const persistenceRoundTrip = parseEffectSceneDocument({
       schemaVersion: 22,
       slots: [legacyPersistenceProbe, ...emptyEffectSceneSlots().slice(1)],
@@ -7678,7 +7683,7 @@ async function runBassAttackSoftenerBrowserSmokeTest(reference, captureView, cap
     const persistedBassParameters = persistenceRoundTrip?.parameters?.[
       "bass-attack-softener"
     ];
-    if (EFFECT_SCENE_SCHEMA_VERSION !== 29 ||
+    if (EFFECT_SCENE_SCHEMA_VERSION !== 30 ||
         persistenceRoundTrip?.source_schema_version !== 22 ||
         persistedBassParameters?.sensitivity !== 4 ||
         persistedBassParameters?.softening !== 1 ||
@@ -11679,7 +11684,7 @@ const LEGACY_EFFECT_SCENE_STORAGE_KEYS = [
   OLDEST_EFFECT_SCENE_STORAGE_KEY,
 ];
 const EFFECT_SCENE_SLOT_COUNT = 8;
-const EFFECT_SCENE_SCHEMA_VERSION = 29;
+const EFFECT_SCENE_SCHEMA_VERSION = 30;
 const MAX_EFFECT_SCENE_IMPORT_BYTES = 131072;
 const GRUNT_BOOST_SCENE_EFFECT_ID = "grunt-boost-project-authored";
 const GRUNT_BOOST_SCENE_PARAMETER_ID = "gain_db";
@@ -11701,6 +11706,8 @@ const PICK_BURST_SCENE_EFFECT_ID = "pick-burst";
 const PICK_BURST_PARAMETER_IDS = [
   "threshold_db", "decay_ms", "power", "tone_hz", "mix", "level_db",
 ];
+const AM_RING_MOD_SCENE_EFFECT_ID = "am-ring-mod";
+const AM_RING_MOD_PARAMETER_IDS = ["rate_hz", "depth", "mix", "level_db"];
 const MONO_GUITAR_SYNTH_WAVEFORM_NAMES = [
   "sine", "triangle", "sawtooth", "square", "pwm", "organ", "fm-keys", "fm-bass", "fm-bell", "fm-four-operator",
 ];
@@ -12579,6 +12586,48 @@ function pickBurstValuesFromSceneParameters(parameters) {
   return PICK_BURST_PARAMETER_IDS.map((id) => checked[id]);
 }
 
+function validateSavedAmRingModSceneParameters(parameters) {
+  const bounds = {
+    rate_hz: [0.1, 2000, 0.1],
+    depth: [0, 1, 0.01],
+    mix: [0, 1, 0.01],
+    level_db: [-24, 12, 0.1],
+  };
+  if (!isPlainRecord(parameters) ||
+      Object.keys(parameters).length !== AM_RING_MOD_PARAMETER_IDS.length ||
+      AM_RING_MOD_PARAMETER_IDS.some((id) =>
+        !Object.prototype.hasOwnProperty.call(parameters, id))) {
+    throw new Error("Saved AM Ring Mod parameters must contain all four controls.");
+  }
+  for (const id of AM_RING_MOD_PARAMETER_IDS) {
+    const value = parameters[id];
+    const [minimum, maximum, step] = bounds[id];
+    if (typeof value !== "number" || !Number.isFinite(value) ||
+        value < minimum || value > maximum) {
+      throw new Error(`Saved AM Ring Mod '${id}' is outside its supported range.`);
+    }
+    const steps = (value - minimum) / step;
+    if (Math.abs(steps - Math.round(steps)) > 1e-6) {
+      throw new Error(`Saved AM Ring Mod '${id}' is outside its supported range.`);
+    }
+  }
+  return Object.fromEntries(AM_RING_MOD_PARAMETER_IDS.map((id) =>
+    [id, parameters[id]]));
+}
+
+function amRingModSceneParameterObject(values = DEFAULT_PARAMETERS.amRingMod) {
+  const normalized = Array.isArray(values) && values.length === 4
+    ? values : DEFAULT_PARAMETERS.amRingMod;
+  return Object.fromEntries(AM_RING_MOD_PARAMETER_IDS.map(
+    (id, index) => [id, Number(normalized[index])],
+  ));
+}
+
+function amRingModValuesFromSceneParameters(parameters) {
+  const checked = validateSavedAmRingModSceneParameters(parameters);
+  return AM_RING_MOD_PARAMETER_IDS.map((id) => checked[id]);
+}
+
 function validateSavedEffectSceneParameters(
   parameters, schemaVersion, storageSchemaVersion = schemaVersion,
 ) {
@@ -12589,7 +12638,21 @@ function validateSavedEffectSceneParameters(
     return validateSavedGruntBoostSceneParameters(parameters);
   }
   const effectIds = Object.keys(parameters);
-  const supportedEffectIds = schemaVersion >= 23
+  const hasAmRingMod = Object.prototype.hasOwnProperty.call(
+    parameters, AM_RING_MOD_SCENE_EFFECT_ID,
+  );
+  if ((schemaVersion >= 30) !== hasAmRingMod) {
+    throw new Error("AM Ring Mod scene parameters require schema v30.");
+  }
+  const supportedEffectIds = schemaVersion >= 30
+    ? [GRUNT_BOOST_SCENE_EFFECT_ID, DATTORRO_SCENE_EFFECT_ID,
+      ENVELOPE_WAH_SCENE_EFFECT_ID, STUDIO_COMPRESSOR_SCENE_EFFECT_ID,
+      GUITAR_GRAPHIC_EQ_SCENE_EFFECT_ID, STANDARD_DELAY_SCENE_EFFECT_ID,
+      TONE_TILT_SCENE_EFFECT_ID, MULTIBAND_COMPRESSOR_SCENE_EFFECT_ID,
+      THREE_BAND_DRIVE_SCENE_EFFECT_ID, MONO_GUITAR_SYNTH_SCENE_EFFECT_ID,
+      BASS_ATTACK_SOFTENER_SCENE_EFFECT_ID, PICK_BURST_SCENE_EFFECT_ID,
+      AM_RING_MOD_SCENE_EFFECT_ID]
+    : schemaVersion >= 23
     ? [GRUNT_BOOST_SCENE_EFFECT_ID, DATTORRO_SCENE_EFFECT_ID,
       ENVELOPE_WAH_SCENE_EFFECT_ID, STUDIO_COMPRESSOR_SCENE_EFFECT_ID,
       GUITAR_GRAPHIC_EQ_SCENE_EFFECT_ID, STANDARD_DELAY_SCENE_EFFECT_ID,
@@ -12741,6 +12804,12 @@ function validateSavedEffectSceneParameters(
         parameters[PICK_BURST_SCENE_EFFECT_ID],
       );
   }
+  if (schemaVersion >= 30 && hasAmRingMod) {
+    result[AM_RING_MOD_SCENE_EFFECT_ID] =
+      validateSavedAmRingModSceneParameters(
+        parameters[AM_RING_MOD_SCENE_EFFECT_ID],
+      );
+  }
   return result;
 }
 
@@ -12824,7 +12893,7 @@ function emptyEffectSceneSlots() {
 
 function parseEffectSceneDocument(parsed) {
   if (!isPlainRecord(parsed) ||
-      ![1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 26, 27, 28, EFFECT_SCENE_SCHEMA_VERSION].includes(parsed.schemaVersion) ||
+      ![1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 26, 27, 28, 29, EFFECT_SCENE_SCHEMA_VERSION].includes(parsed.schemaVersion) ||
       !Array.isArray(parsed.slots) ||
       parsed.slots.length !== EFFECT_SCENE_SLOT_COUNT) {
     throw new Error("Saved scenes use an unsupported format; existing data was left untouched.");
@@ -12910,6 +12979,12 @@ function parseEffectSceneDocument(parsed) {
     } else if (parsed.schemaVersion < 3 &&
                Object.prototype.hasOwnProperty.call(scene, "parameters")) {
       throw new Error("Parameterized scenes require schema v3 or later.");
+    }
+    if (sourceSchemaVersion >= 30 &&
+        !Object.prototype.hasOwnProperty.call(
+          result.parameters || {}, AM_RING_MOD_SCENE_EFFECT_ID,
+        )) {
+      throw new Error("Schema v30 scenes require AM Ring Mod settings.");
     }
     return result;
   });
@@ -16477,6 +16552,7 @@ function captureCurrentEffectScene(name) {
       [BASS_ATTACK_SOFTENER_SCENE_EFFECT_ID]:
         bassAttackSoftenerSceneParameterObject(),
       [PICK_BURST_SCENE_EFFECT_ID]: pickBurstSceneParameterObject(),
+      [AM_RING_MOD_SCENE_EFFECT_ID]: amRingModSceneParameterObject(),
     },
   };
 }
@@ -16722,6 +16798,7 @@ async function loadSelectedEffectScene(sceneOverride = null) {
     ...DEFAULT_PARAMETERS.bassAttackSoftener,
   ];
   const previousPickBurstParameters = [...DEFAULT_PARAMETERS.pickBurst];
+  const previousAmRingModParameters = [...DEFAULT_PARAMETERS.amRingMod];
   const savedGruntBoostDb = scene.parameters?.[
     GRUNT_BOOST_SCENE_EFFECT_ID
   ]?.[GRUNT_BOOST_SCENE_PARAMETER_ID];
@@ -16759,6 +16836,9 @@ async function loadSelectedEffectScene(sceneOverride = null) {
   ];
   const savedPickBurstParameters = scene.parameters?.[
     PICK_BURST_SCENE_EFFECT_ID
+  ];
+  const savedAmRingModParameters = scene.parameters?.[
+    AM_RING_MOD_SCENE_EFFECT_ID
   ];
   if (!workletNode) {
     setOutputDspUi(scene.outputDsp || defaultOutputDspSettings(), false);
@@ -16820,6 +16900,11 @@ async function loadSelectedEffectScene(sceneOverride = null) {
         savedPickBurstParameters ?? pickBurstSceneParameterObject(),
       ), false,
     );
+    setAmRingModUi(
+      amRingModValuesFromSceneParameters(
+        savedAmRingModParameters ?? amRingModSceneParameterObject(),
+      ), false,
+    );
     clearRigBypasses();
     restoreDriveSceneUi(scene.drives);
     if (scene.rigOrder) rigSignalOrder = scene.rigOrder.slice();
@@ -16872,6 +16957,7 @@ async function loadSelectedEffectScene(sceneOverride = null) {
     setMonoGuitarSynthUi(previousMonoGuitarSynthParameters, false);
     setBassAttackSoftenerUi(previousBassAttackSoftenerParameters, false);
     setPickBurstUi(previousPickBurstParameters, false);
+    setAmRingModUi(previousAmRingModParameters, false);
     setOutputDspUi(previousOutputDsp, false);
     if (result.failedField === "rigOrder") {
       setLocalizedStatus(effectSceneStatus, appLocaleCatalog, "scene.status.stopForOrder");
@@ -16953,6 +17039,12 @@ async function loadSelectedEffectScene(sceneOverride = null) {
   setPickBurstUi(
     pickBurstValuesFromSceneParameters(
       savedPickBurstParameters ?? pickBurstSceneParameterObject(),
+    ), false,
+  );
+  setAmRingModUi(
+    amRingModValuesFromSceneParameters(
+      result.parameters?.[AM_RING_MOD_SCENE_EFFECT_ID] ??
+        savedAmRingModParameters ?? amRingModSceneParameterObject(),
     ), false,
   );
   setLocalizedStatus(effectSceneStatus, appLocaleCatalog,
@@ -27586,6 +27678,17 @@ function updateAmRingMod(event, post = true) {
   if (post && workletNode && (changed || !event)) {
     workletNode.port.postMessage({ type: "am-ring-mod", value: values });
   }
+}
+
+function setAmRingModUi(values, post = true) {
+  if (!Array.isArray(values) || values.length !== AM_RING_MOD_PARAMETER_IDS.length ||
+      values.some((value) => typeof value !== "number" || !Number.isFinite(value))) {
+    throw new Error("AM Ring Mod UI requires all four finite controls.");
+  }
+  amRingModControls.forEach((control, index) => {
+    control.value = String(values[index]);
+  });
+  updateAmRingMod(null, post);
 }
 
 for (const control of amRingModControls) {
@@ -40904,22 +41007,26 @@ async function verifyOctobotPresetAndScenePersistence(captureView) {
   effectSceneSaveButton.click();
   const sceneDocument = JSON.parse(localStorage.getItem(EFFECT_SCENE_STORAGE_KEY));
   const scene = parseEffectSceneDocument(sceneDocument)[0];
-  if (sceneDocument.schemaVersion !== 29 || scene?.source_schema_version !== 29 ||
+  if (sceneDocument.schemaVersion !== EFFECT_SCENE_SCHEMA_VERSION ||
+      scene?.source_schema_version !== EFFECT_SCENE_SCHEMA_VERSION ||
       scene?.enabled[82] !== true || scene?.drives?.octobot?.join() !== expected.join()) {
-    throw new Error("Schema-29 scene did not preserve Octobot and its three branch levels.");
+    throw new Error("Current-schema scene did not preserve Octobot and its three branch levels.");
   }
   const oldShapes = [
     [26, ["mercatorDistortion", "manualThruZeroFlanger", "octobot"]],
     [27, ["manualThruZeroFlanger", "octobot"]],
     [28, ["octobot"]],
+    [29, []],
   ];
   for (const [schemaVersion, removed] of oldShapes) {
     const document = structuredClone(sceneDocument);
     document.schemaVersion = schemaVersion;
     document.slots[0].source_schema_version = schemaVersion;
+    delete document.slots[0].parameters[AM_RING_MOD_SCENE_EFFECT_ID];
     for (const key of removed) delete document.slots[0].drives[key];
     const oldScene = parseEffectSceneDocument(document)[0];
     if (oldScene?.source_schema_version !== schemaVersion ||
+        Object.hasOwn(oldScene.parameters || {}, AM_RING_MOD_SCENE_EFFECT_ID) ||
         removed.some(key => Object.hasOwn(oldScene.drives, key))) {
       throw new Error(`Schema-${schemaVersion} scene did not retain its earlier drive shape.`);
     }
@@ -40932,7 +41039,7 @@ async function verifyOctobotPresetAndScenePersistence(captureView) {
   } catch {
     rejected = true;
   }
-  if (!rejected) throw new Error("A schema-29 scene missing Octobot settings was accepted.");
+  if (!rejected) throw new Error("A schema-30 scene missing Octobot settings was accepted.");
 
   const changedValues = [0.21, 0.17, 0.09];
   octobotControls.forEach((control, index) => {
@@ -40955,7 +41062,7 @@ async function verifyOctobotPresetAndScenePersistence(captureView) {
   return {
     savedPreset: true,
     savedSceneSchema: sceneDocument.schemaVersion,
-    previousSceneSchemas: [26, 27, 28],
+    previousSceneSchemas: [26, 27, 28, 29],
     controls: 3,
     explicitApplyRequired: true,
     sourceAndWorkletStable: true,
@@ -71897,6 +72004,7 @@ async function runStandardDelayStereoWetWidthBrowserSmokeTest(
 
     const legacyScene = captureCurrentEffectScene("Width migration");
     legacyScene.source_schema_version = 18;
+    delete legacyScene.parameters[AM_RING_MOD_SCENE_EFFECT_ID];
     delete legacyScene.parameters[STANDARD_DELAY_SCENE_EFFECT_ID].stereo_wet_width;
     delete legacyScene.parameters[MONO_GUITAR_SYNTH_SCENE_EFFECT_ID];
     const legacySlots = emptyEffectSceneSlots();
@@ -71951,6 +72059,7 @@ async function runStandardDelayStereoWetWidthBrowserSmokeTest(
       "Browser scene v21 did not store all 30 Mono Guitar Synth controls.");
     const organSceneInLegacyV20 = structuredClone(savedScenes.slots[7]);
     organSceneInLegacyV20.source_schema_version = 20;
+    delete organSceneInLegacyV20.parameters[AM_RING_MOD_SCENE_EFFECT_ID];
     delete organSceneInLegacyV20.rigOrder;
     delete organSceneInLegacyV20.drives;
     let organInLegacyV20Rejected = false;
@@ -71970,6 +72079,7 @@ async function runStandardDelayStereoWetWidthBrowserSmokeTest(
     };
     legacyV19Document.slots[0] = structuredClone(savedScenes.slots[7]);
     legacyV19Document.slots[0].source_schema_version = 19;
+    delete legacyV19Document.slots[0].parameters[AM_RING_MOD_SCENE_EFFECT_ID];
     delete legacyV19Document.slots[0].rigOrder;
     delete legacyV19Document.slots[0].drives;
     delete legacyV19Document.slots[0].parameters[
@@ -86561,13 +86671,16 @@ async function verifyMercatorPresetAndScenePersistence(expected) {
   effectSceneSaveButton.click();
   const sceneDocument = JSON.parse(localStorage.getItem(EFFECT_SCENE_STORAGE_KEY));
   const scene = parseEffectSceneDocument(sceneDocument)[0];
-  if (sceneDocument.schemaVersion !== 29 || scene?.source_schema_version !== 29 ||
+  if (sceneDocument.schemaVersion !== EFFECT_SCENE_SCHEMA_VERSION ||
+      scene?.source_schema_version !== EFFECT_SCENE_SCHEMA_VERSION ||
       scene?.enabled[80] !== true ||
       scene?.enabled[81] !== true ||
       scene?.drives?.mercatorDistortion?.join() !== expected ||
       scene?.drives?.manualThruZeroFlanger?.join() !== manualTzfExpected.join() ||
-      scene?.drives?.octobot?.join() !== "0.65,0.2,0.25") {
-    throw new Error("Saved scene did not preserve both drive effects under schema 29: " +
+      scene?.drives?.octobot?.join() !== "0.65,0.2,0.25" ||
+      JSON.stringify(scene?.parameters?.[AM_RING_MOD_SCENE_EFFECT_ID]) !==
+        JSON.stringify({ rate_hz: 440, depth: 0.5, mix: 1, level_db: 0 })) {
+    throw new Error("Saved scene did not preserve drive and AM settings under the current schema: " +
       JSON.stringify({ schema: sceneDocument.schemaVersion,
         sourceSchema: scene?.source_schema_version,
         enabled: [scene?.enabled[80], scene?.enabled[81]],
@@ -86578,6 +86691,7 @@ async function verifyMercatorPresetAndScenePersistence(expected) {
   const legacyDocument = structuredClone(sceneDocument);
   legacyDocument.schemaVersion = 26;
   legacyDocument.slots[0].source_schema_version = 26;
+  delete legacyDocument.slots[0].parameters[AM_RING_MOD_SCENE_EFFECT_ID];
   delete legacyDocument.slots[0].drives.mercatorDistortion;
   delete legacyDocument.slots[0].drives.manualThruZeroFlanger;
   delete legacyDocument.slots[0].drives.octobot;
@@ -86591,6 +86705,7 @@ async function verifyMercatorPresetAndScenePersistence(expected) {
   const previousDocument = structuredClone(sceneDocument);
   previousDocument.schemaVersion = 27;
   previousDocument.slots[0].source_schema_version = 27;
+  delete previousDocument.slots[0].parameters[AM_RING_MOD_SCENE_EFFECT_ID];
   delete previousDocument.slots[0].drives.manualThruZeroFlanger;
   delete previousDocument.slots[0].drives.octobot;
   const previousScene = parseEffectSceneDocument(previousDocument)[0];
@@ -86603,6 +86718,7 @@ async function verifyMercatorPresetAndScenePersistence(expected) {
   const priorDocument = structuredClone(sceneDocument);
   priorDocument.schemaVersion = 28;
   priorDocument.slots[0].source_schema_version = 28;
+  delete priorDocument.slots[0].parameters[AM_RING_MOD_SCENE_EFFECT_ID];
   delete priorDocument.slots[0].drives.octobot;
   const priorScene = parseEffectSceneDocument(priorDocument)[0];
   if (priorScene?.source_schema_version !== 28 ||
@@ -86948,6 +87064,92 @@ async function runAmRigReview() {
     const expected = "1000,0.8,0.75,-6";
     if (DEFAULT_PARAMETERS.amRingMod.join() !== expected || !status.textContent.includes("60%") ||
         !status.textContent.includes("0.80×")) throw new Error("AM effective depth or peak gain.");
+    effectSceneSlot.value = "0";
+    effectSceneName.value = "AM practice";
+    effectSceneSaveButton.click();
+    const amSceneDocument = JSON.parse(localStorage.getItem(EFFECT_SCENE_STORAGE_KEY));
+    const amScene = parseEffectSceneDocument(amSceneDocument)[0];
+    if (amSceneDocument.schemaVersion !== 30 || amScene?.source_schema_version !== 30 ||
+        JSON.stringify(amScene?.parameters?.["am-ring-mod"]) !==
+          JSON.stringify({ rate_hz: 1000, depth: 0.8, mix: 0.75, level_db: -6 })) {
+      throw new Error("Scene did not preserve AM Ring Mod settings under schema 30.");
+    }
+    const oldAmSceneDocument = structuredClone(amSceneDocument);
+    oldAmSceneDocument.schemaVersion = 29;
+    oldAmSceneDocument.slots[0].source_schema_version = 29;
+    delete oldAmSceneDocument.slots[0].parameters[AM_RING_MOD_SCENE_EFFECT_ID];
+    const oldAmScene = parseEffectSceneDocument(oldAmSceneDocument)[0];
+    const invalidAmSceneDocument = structuredClone(amSceneDocument);
+    delete invalidAmSceneDocument.slots[0].parameters[AM_RING_MOD_SCENE_EFFECT_ID];
+    let missingAmRejected = false;
+    try {
+      parseEffectSceneDocument(invalidAmSceneDocument);
+    } catch {
+      missingAmRejected = true;
+    }
+    const oldSchemaWithAmDocument = structuredClone(oldAmSceneDocument);
+    oldSchemaWithAmDocument.slots[0].parameters[AM_RING_MOD_SCENE_EFFECT_ID] =
+      amRingModSceneParameterObject([1000, 0.8, 0.75, -6]);
+    let oldAmRejected = false;
+    try {
+      parseEffectSceneDocument(oldSchemaWithAmDocument);
+    } catch {
+      oldAmRejected = true;
+    }
+    if (oldAmScene?.source_schema_version !== 29 ||
+        Object.hasOwn(oldAmScene.parameters, AM_RING_MOD_SCENE_EFFECT_ID) ||
+        !missingAmRejected || !oldAmRejected) {
+      throw new Error("AM Ring Mod schema-29 compatibility or schema-30 requirements are incorrect.");
+    }
+    const portableAmScene = buildPortableSceneShare(JSON.stringify(amSceneDocument));
+    if (portableAmScene.document.schemaVersion !== 30 ||
+        portableAmScene.document.slots[0]?.parameters?.[AM_RING_MOD_SCENE_EFFECT_ID]?.rate_hz !== 1000 ||
+        !portableAmScene.document.dependencies.parameter_effects.some(({ id, version }) =>
+          id === AM_RING_MOD_SCENE_EFFECT_ID && version === 1)) {
+      throw new Error("Portable scene share omitted AM Ring Mod parameters or dependency.");
+    }
+    const portableLegacyAmScene = buildPortableSceneShare(
+      JSON.stringify(oldAmSceneDocument),
+    );
+    if (portableLegacyAmScene.document.schemaVersion !== 30 ||
+        portableLegacyAmScene.document.slots[0]?.source_schema_version !== 29 ||
+        Object.hasOwn(
+          portableLegacyAmScene.document.slots[0].parameters || {},
+          AM_RING_MOD_SCENE_EFFECT_ID,
+        )) {
+      throw new Error("Schema-29 portable scene did not retain its original AM-free shape.");
+    }
+    await importPortableSceneShare(portableAmScene.document);
+    const importedAmScene = effectSceneStorage.slots[0];
+    if (JSON.stringify(
+      importedAmScene?.parameters?.[AM_RING_MOD_SCENE_EFFECT_ID],
+    ) !== JSON.stringify({
+      rate_hz: 1000, depth: 0.8, mix: 0.75, level_db: -6,
+    })) {
+      throw new Error("Portable scene import lost AM Ring Mod settings.");
+    }
+    for (const [field, value] of [["rate_hz", 2000.1], ["depth", 0.805]]) {
+      const invalidAmRangeDocument = structuredClone(amSceneDocument);
+      invalidAmRangeDocument.slots[0].parameters[AM_RING_MOD_SCENE_EFFECT_ID][field] = value;
+      let invalidAmRangeRejected = false;
+      try {
+        parseEffectSceneDocument(invalidAmRangeDocument);
+      } catch {
+        invalidAmRangeRejected = true;
+      }
+      if (!invalidAmRangeRejected) {
+        throw new Error(`AM Ring Mod scene accepted invalid ${field} value ${value}.`);
+      }
+      let invalidAmShareRejected = false;
+      try {
+        buildPortableSceneShare(JSON.stringify(invalidAmRangeDocument));
+      } catch {
+        invalidAmShareRejected = true;
+      }
+      if (!invalidAmShareRejected) {
+        throw new Error(`AM Ring Mod portable share accepted invalid ${field} value ${value}.`);
+      }
+    }
     const metrics = {};
     rigSave.open = true;
     const indices = updateRigSave();
@@ -87008,8 +87210,45 @@ async function runAmRigReview() {
       }
       if (restoredPairs < 100 || !(restoredDepth > 0.598 && restoredDepth < 0.601))
         throw new Error("AM recall missing modulation " + [restoredPairs, restoredDepth]);
+      const bypass = await checkRigLiveBypass(review, 83);
+      const sceneSourceBefore = activeSource;
+      const sceneNodeBefore = workletNode;
+      setAmRingModUi([330, 0.25, 0.4, -2]);
+      const beforeSceneRecall = review.counts[0] + 4096;
+      await waitForCapture(review.counts, beforeSceneRecall);
+      const sceneRecall = await loadSelectedEffectScene(importedAmScene);
+      if (!sceneRecall?.applied || !sceneRecall.result?.accepted ||
+          DEFAULT_PARAMETERS.amRingMod.join() !== expected ||
+          activeSource !== sceneSourceBefore || workletNode !== sceneNodeBefore ||
+          amRingModControls.map(control => control.value).join() !== "1000,0.8,0.75,-6") {
+        throw new Error("AM Ring Mod scene recall did not restore controls on the existing source/Worklet.");
+      }
+      await waitForCapture(review.counts,
+        sceneRecall.result.captureSampleCount + 4096);
+      let scenePeak = 0;
+      for (let i = sceneRecall.result.captureSampleCount + 512;
+           i < sceneRecall.result.captureSampleCount + 4096; i++) {
+        scenePeak = Math.max(scenePeak, Math.abs(samples[i]));
+      }
+      if (!(scenePeak > 0.01 && scenePeak < 1)) {
+        throw new Error("AM Ring Mod scene recall lost finite local-guitar output: " + scenePeak);
+      }
+      setAmRingModUi([330, 0.25, 0.4, -2]);
+      const legacySceneRecall = await loadSelectedEffectScene(oldAmScene);
+      if (!legacySceneRecall?.applied || !legacySceneRecall.result?.accepted ||
+          DEFAULT_PARAMETERS.amRingMod.join() !== "440,0.5,1,0" ||
+          amRingModControls.map(control => control.value).join() !== "440,0.5,1,0" ||
+          JSON.stringify(legacySceneRecall.result.parameters?.[
+            AM_RING_MOD_SCENE_EFFECT_ID
+          ]) !== JSON.stringify({ rate_hz: 440, depth: 0.5, mix: 1, level_db: 0 }) ||
+          activeSource !== sceneSourceBefore || workletNode !== sceneNodeBefore) {
+        throw new Error("Schema-29 scene did not apply the established AM defaults on the existing source/Worklet.");
+      }
       Object.assign(metrics, { edits, pairs, rms, error, depth, levelError, restoredDepth, restoredPairs,
-        bytes: effectMemory[83], bypass: await checkRigLiveBypass(review, 83) });
+        scenePeak, legacySceneDefaulted: true,
+        sceneSchema: amSceneDocument.schemaVersion,
+        portableDependency: AM_RING_MOD_SCENE_EFFECT_ID,
+        bytes: effectMemory[83], bypass });
     } else if (params.has("recall")) {
       enter(c[2], "0");
       await recall();
@@ -93185,6 +93424,7 @@ async function runSceneOrderRigReview() {
       throw new Error("Eight exported scenes exceed import limit");
     const legacy = JSON.parse(exported);
     legacy.schemaVersion = legacy.slots[0].source_schema_version = 23;
+    delete legacy.slots[0].parameters[AM_RING_MOD_SCENE_EFFECT_ID];
     delete legacy.slots[0].rigOrder;
     delete legacy.slots[0].drives;
     const oldScene = parseEffectSceneDocument(legacy)[0];
@@ -95163,8 +95403,12 @@ async function runRigShareReview() {
     const pack = JSON.parse(text);
     const expected = parseEffectSceneDocument(JSON.parse(serializeEffectSceneLibrary()));
     expected[0].name = "Scene 1";
-    if (text.includes("file private") || pack.schemaVersion !== 29 ||
+    if (text.includes("file private") ||
+        pack.schemaVersion !== EFFECT_SCENE_SCHEMA_VERSION ||
         pack.slots[7].drives.overdrive[2] !== 0.62 ||
+        pack.slots[7].parameters?.[AM_RING_MOD_SCENE_EFFECT_ID]?.rate_hz !== 440 ||
+        !pack.dependencies.parameter_effects.some(({ id, version }) =>
+          id === AM_RING_MOD_SCENE_EFFECT_ID && version === 1) ||
         JSON.stringify(pack.slots) !== JSON.stringify(expected))
       throw new Error("Incomplete scene package");
     review.click();
@@ -95376,6 +95620,7 @@ async function runDriveScenesRigReview() {
     }
     const legacy = JSON.parse(exported);
     legacy.schemaVersion = legacy.slots[0].source_schema_version = 24;
+    delete legacy.slots[0].parameters[AM_RING_MOD_SCENE_EFFECT_ID];
     delete legacy.slots[0].drives;
     if (parseEffectSceneDocument(legacy)[0].drives) throw new Error("Legacy scene gained drives");
     const bad = JSON.parse(exported);

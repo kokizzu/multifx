@@ -119,6 +119,7 @@ PYTHON ?= python3
 .PHONY: plan-ui14d91-tzf-persistence-checkpoint test-ui14d91-tzf-persistence-checkpoint apply-ui14d91-tzf-persistence-checkpoint verify-ui14d91-tzf-persistence-checkpoint
 .PHONY: web-test-ui14d91-tzf-persistence-review
 .PHONY: web-test-ui14d92-octobot-persistence-review
+.PHONY: web-test-ui14d93-am-ring-mod-persistence-review
 .PHONY: plan-ui14d92-octobot-persistence-checkpoint test-ui14d92-octobot-persistence-checkpoint apply-ui14d92-octobot-persistence-checkpoint verify-ui14d92-octobot-persistence-checkpoint
 .PHONY: plan-ui14f79-monosynth-steps-checkpoint test-ui14f79-monosynth-steps-checkpoint apply-ui14f79-monosynth-steps-checkpoint verify-ui14f79-monosynth-steps-checkpoint
 .PHONY: plan-ui14f80-monosynth-step-controls-checkpoint test-ui14f80-monosynth-step-controls-checkpoint apply-ui14f80-monosynth-step-controls-checkpoint verify-ui14f80-monosynth-step-controls-checkpoint

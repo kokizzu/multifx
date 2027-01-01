@@ -4522,7 +4522,7 @@ def switch_browser_test(mode: str, review_output: Path | None = None,
             "save.open=true;scenes.open=true;"
             "return save.open&&scenes.open})()"
         )
-    elif review_output is not None and mode == "rig-octo":
+    elif review_output is not None and mode in ("rig-octo", "rig-am"):
         is_scene_review = review_selector == "#effect-scene-name"
         field_selector = "#effect-scene-name" if is_scene_review else "#rig-save-name"
         disclosure_selector = "#scene-editor" if is_scene_review else "#rig-save"

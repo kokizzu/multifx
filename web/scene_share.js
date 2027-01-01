@@ -54,6 +54,7 @@ const PARAMETER_EFFECT_VERSIONS = Object.freeze({
   "mono-guitar-synth": 1,
   "bass-attack-softener": 1,
   "pick-burst": 1,
+  "am-ring-mod": 1,
   "drive-blocks": 1,
   "post-chain-output-dsp": 1,
 });
@@ -307,6 +308,9 @@ function copyParameters(
   parameters, sceneSchemaVersion, storageSchemaVersion = sceneSchemaVersion,
 ) {
   requireRecord(parameters, "Scene parameters");
+  if ((sceneSchemaVersion >= 30) !== Object.hasOwn(parameters, "am-ring-mod")) {
+    throw new Error("AM Ring Mod scene parameters require schema v30.");
+  }
   const result = {};
   for (const [effectId, values] of Object.entries(parameters)) {
     if (!Object.hasOwn(PARAMETER_EFFECT_VERSIONS, effectId) ||
@@ -405,6 +409,23 @@ function copyParameters(
       result[effectId] = {
         gain_db: requireNumber(values.gain_db, -6, 6, "Tone Tilt gain"),
       };
+    } else if (effectId === "am-ring-mod") {
+      if (sceneSchemaVersion < 30) {
+        throw new Error("AM Ring Mod scene parameters require schema v30.");
+      }
+      const ranges = {
+        rate_hz: [0.1, 2000, 0.1],
+        depth: [0, 1, 0.01],
+        mix: [0, 1, 0.01],
+        level_db: [-24, 12, 0.1],
+      };
+      requireExactKeys(values, Object.keys(ranges), "AM Ring Mod parameters");
+      result[effectId] = {};
+      for (const [key, [minimum, maximum, step]] of Object.entries(ranges)) {
+        result[effectId][key] = requireNumber(
+          values[key], minimum, maximum, `AM Ring Mod ${key}`, step,
+        );
+      }
     } else if (effectId === "multiband-compressor") {
       result[effectId] = copyMultibandCompressorParameters(
         values, sceneSchemaVersion,
@@ -490,6 +511,10 @@ function projectScene(
     result.parameters = copyParameters(
       scene.parameters, sourceSchemaVersion, sceneSchemaVersion,
     );
+  }
+  if (sourceSchemaVersion >= 30 &&
+      !Object.hasOwn(result.parameters || {}, "am-ring-mod")) {
+    throw new Error("Schema v30 scenes require AM Ring Mod settings.");
   }
   return result;
 }
