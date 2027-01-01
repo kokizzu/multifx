@@ -91272,6 +91272,57 @@ async function runWahRigReview() {
         throw new Error("First wah failed to bypass without restarting");
       }
     }
+    if (review?.live) {
+      const meter = document.getElementById("rig-load");
+      const waiting = appLocaleCatalog.get("rig.load.waiting");
+      const idle = appLocaleCatalog.get("rig.load.idle");
+      const envelopeBox = effectsList.querySelector('[data-category="filter"] input[data-effect="8"]');
+      if (!meter || !envelopeBox || activeSource || envelopeBox.checked) {
+        throw new Error("Wah review did not reach its stopped, bypassed state before Play.");
+      }
+      envelopeBox.click();
+      const envelopeFocus = activeRigEffects.querySelector('[data-focus-effect="8"]');
+      if (!envelopeFocus) throw new Error("Enabled Envelope Wah did not appear in the active chain.");
+      envelopeFocus.click();
+      if (!meter.checkVisibility() || rigEditorHome?.id !== 8 || meter.textContent.trim() !== idle) {
+        throw new Error("Envelope Wah DSP meter did not show idle after Stop: " + JSON.stringify({
+          meter: meter.textContent.trim(), idle, visible: meter.checkVisibility(), editor: rigEditorHome?.id ?? null,
+        }));
+      }
+      playbackOffset = 0;
+      renderPlaybackTime(playbackOffset);
+      playButton.click();
+      const playDeadline = performance.now() + 3000;
+      while ((!activeSource || audioStatus.textContent.trim() !== "Playing processed chain") &&
+             performance.now() < playDeadline) {
+        await new Promise(resolve => setTimeout(resolve, 20));
+      }
+      if (!activeSource || audioStatus.textContent.trim() !== "Playing processed chain") {
+        throw new Error("Wah review could not resume the same local source through Play.");
+      }
+      const meterDeadline = performance.now() + 3000;
+      while ((!rigLoadRows?.[8] || meter.textContent.trim() === waiting || meter.textContent.trim() === idle) &&
+             performance.now() < meterDeadline) {
+        await new Promise(resolve => setTimeout(resolve, 50));
+      }
+      if (!meter.checkVisibility() || meter.textContent.trim() === waiting || meter.textContent.trim() === idle ||
+          !rigLoadRows?.[8]) {
+        const sequence = stats ? Atomics.load(stats, 0) : null;
+        throw new Error("Envelope Wah Play did not refresh the block DSP status: " + JSON.stringify({
+          meter: meter.textContent.trim(), visible: meter.checkVisibility(), active: Boolean(activeSource), sequence,
+          start: rigLoadStart, rows: rigLoadRows?.length ?? null,
+        }));
+      }
+      const pages = [...document.querySelectorAll("#touch-wah-editor .editor-pages button")];
+      if (pages.length !== 3) throw new Error("Envelope Wah review lost its three editor pages.");
+      if (pages[0].getAttribute("aria-pressed") !== "true") pages[0].click();
+      pages[0].focus({ preventScroll: true });
+      if (!activeSource || audioStatus.textContent.trim() !== "Playing processed chain" ||
+          rigEditor.hidden || !rigEditor.contains(document.getElementById("touch-wah-editor")) ||
+          rigEditorHome?.id !== 8 || !envelopeBox.checked || !pages[0].matches(":focus-visible")) {
+        throw new Error("Wah review did not retain local Play, the selected editor, and visible Sweep focus.");
+      }
+    }
     if (document.documentElement.scrollWidth > visualViewport.width + 1)
       throw new Error("Rig page overflows the viewport");
     testResult.textContent = JSON.stringify(metrics, null, 2);
