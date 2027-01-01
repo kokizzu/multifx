@@ -1198,6 +1198,16 @@ web-test-ui14f116-notch-keyboard-review: web-js-check
 	RIG_LEGACY_NUMERIC_KEYBOARD_REVIEW=1 RIG_LEGACY_NUMERIC_EFFECT=notch $(PYTHON) scripts/web.py --capture-test-review --review-output "$(UI14F116_NOTCH_REVIEW_OUTPUT_DIR)/notch-1280x900.png" --review-width 1280 --review-height 900 --review-mobile false --review-selector "#notch-filter-mix-exact-value" test-rig-notch
 	UI14F116_NOTCH_CAPTURE_ACTIONS=1 RIG_LEGACY_NUMERIC_KEYBOARD_REVIEW=1 RIG_LEGACY_NUMERIC_EFFECT=notch $(PYTHON) scripts/web.py --capture-test-review --review-output "$(UI14F116_NOTCH_REVIEW_OUTPUT_DIR)/notch-actions-320x700.png" --review-width 320 --review-height 700 --review-mobile true --review-selector "#rig-editor-close" test-rig-notch
 
+# Review Formant Filter output-page navigation and exact-value keyboard editing.
+UI14F117_FORMANT_REVIEW_OUTPUT_DIR ?= /tmp/multifx-ui14f117-formant-review
+.PHONY: web-test-ui14f117-formant-output-keyboard-review
+web-test-ui14f117-formant-output-keyboard-review: web-js-check
+	mkdir -p "$(UI14F117_FORMANT_REVIEW_OUTPUT_DIR)"
+	RIG_LEGACY_NUMERIC_KEYBOARD_REVIEW=1 RIG_LEGACY_NUMERIC_EFFECT=formant $(PYTHON) scripts/web.py --capture-test-review --review-output "$(UI14F117_FORMANT_REVIEW_OUTPUT_DIR)/formant-output-320x700.png" --review-width 320 --review-height 700 --review-mobile true --review-selector "#formant-filter-balance-percent-exact-value" test-rig-formant
+	RIG_LEGACY_NUMERIC_KEYBOARD_REVIEW=1 RIG_LEGACY_NUMERIC_EFFECT=formant $(PYTHON) scripts/web.py --capture-test-review --review-output "$(UI14F117_FORMANT_REVIEW_OUTPUT_DIR)/formant-output-390x844.png" --review-width 390 --review-height 844 --review-mobile true --review-selector "#formant-filter-balance-percent-exact-value" test-rig-formant
+	RIG_LEGACY_NUMERIC_KEYBOARD_REVIEW=1 RIG_LEGACY_NUMERIC_EFFECT=formant $(PYTHON) scripts/web.py --capture-test-review --review-output "$(UI14F117_FORMANT_REVIEW_OUTPUT_DIR)/formant-output-1280x900.png" --review-width 1280 --review-height 900 --review-mobile false --review-selector "#formant-filter-balance-percent-exact-value" test-rig-formant
+	UI14F117_FORMANT_CAPTURE_ACTIONS=1 RIG_LEGACY_NUMERIC_KEYBOARD_REVIEW=1 RIG_LEGACY_NUMERIC_EFFECT=formant $(PYTHON) scripts/web.py --capture-test-review --review-output "$(UI14F117_FORMANT_REVIEW_OUTPUT_DIR)/formant-actions-320x700.png" --review-width 320 --review-height 700 --review-mobile true --review-selector "#rig-editor-close" test-rig-formant
+
 .PHONY: web-test-rig-swell
 web-test-rig-swell: web-js-check
 	$(PYTHON) scripts/web.py test-rig-swell

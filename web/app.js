@@ -83771,6 +83771,10 @@ async function runChamberRigReview() {
 
 async function runFormantRigReview() {
   testResult.hidden = false;
+  if (new URLSearchParams(location.search).get("legacyNumericKeyboard") === "formant") {
+    await runLegacyNumericKeyboardReview("formant");
+    return;
+  }
   try {
     await processorReady;
     const box = effectsList.querySelector('[data-category="filter"] input[data-effect="43"]');
@@ -97281,16 +97285,18 @@ async function runLegacyNumericKeyboardReview(effect) {
     const treble = effect === "treble";
     const vibrato = effect === "vibrato";
     const notch = effect === "notch";
-    if (!studio && !gate && !pedal && !optical && !swell && !boost && !treble && !vibrato && !notch && effect !== "diatonic") {
+    const formant = effect === "formant";
+    if (!studio && !gate && !pedal && !optical && !swell && !boost && !treble && !vibrato && !notch && !formant && effect !== "diatonic") {
       throw new Error("Unknown legacy numeric keyboard fixture.");
     }
     const id = studio ? 123 : gate ? 4 : pedal ? 5 : optical ? 23 : swell ? 32 : boost ? 9 :
-      treble ? 161 : vibrato ? 19 : notch ? 37 : 50;
+      treble ? 161 : vibrato ? 19 : notch ? 37 : formant ? 43 : 50;
     const category = studio ? "delay" : gate || pedal || optical || swell ? "dynamics" :
-      boost || treble ? "drive" : vibrato ? "modulation" : notch ? "filter" : "pitch";
+      boost || treble ? "drive" : vibrato ? "modulation" : notch || formant ? "filter" : "pitch";
     const search = studio ? "studio pan delay" : gate ? "noise gate" : pedal ? "pedal compressor" :
       optical ? "optical compressor" : swell ? "auto swell" : boost ? "clean boost" :
-        treble ? "treble booster" : vibrato ? "vibrato" : notch ? "notch filter" : "diatonic harmonizer";
+        treble ? "treble booster" : vibrato ? "vibrato" : notch ? "notch filter" :
+          formant ? "formant filter" : "diatonic harmonizer";
     const box = effectsList.querySelector(`input[data-effect="${id}"]`);
     const chain = document.getElementById("catalog-rig-chain");
     const catalog = document.querySelector(".effect-catalog-panel");
@@ -97363,9 +97369,27 @@ async function runLegacyNumericKeyboardReview(effect) {
       }
     };
 
-    if (treble || vibrato || notch) {
-      const family = notch ? "Notch Filter" : vibrato ? "Vibrato" : "Treble Booster";
-      const entries = (notch ? [
+    if (formant) {
+      const outputTab = rigEditor.querySelector('.formant-pages button[aria-controls="formant-output"]');
+      const outputPanel = document.getElementById("formant-output");
+      if (!outputTab || !outputPanel) throw new Error("Formant Output page controls are missing.");
+      outputTab.focus();
+      assertFocus(outputTab, "Formant Output page");
+      await waitForKeyboard(
+        "rig-legacy-formant-output-enter",
+        () => !outputPanel.hidden && outputTab.getAttribute("aria-pressed") === "true",
+        "Enter did not open the Formant Output page.",
+      );
+    }
+
+    if (treble || vibrato || notch || formant) {
+      const family = formant ? "Formant Filter" : notch ? "Notch Filter" : vibrato ? "Vibrato" : "Treble Booster";
+      const entries = (formant ? [
+        { name: "q", control: formantFilterQ, label: "Resonance Q", value: "5.5", output: "5.50" },
+        { name: "mix", control: formantFilterMix, label: "Wet mix", value: "78", output: "78%" },
+        { name: "level", control: formantFilterLevel, label: "Output level", value: "-2", output: "-2.0 dB" },
+        { name: "balance", control: formantFilterBalance, label: "Balance", value: "-25", output: "-25%" },
+      ] : notch ? [
         { name: "frequency", control: notchFilterFrequency, label: "Center frequency", value: "713", output: "713 Hz" },
         { name: "q", control: notchFilterQ, label: "Q", value: "6.25", output: "6.25" },
         { name: "mix", control: notchFilterMix, label: "Wet mix", value: "72", output: "72%" },
@@ -97412,7 +97436,8 @@ async function runLegacyNumericKeyboardReview(effect) {
         const before = entry.control.value;
         const beforeDisplay = entry.display.value;
         entry.control.focus();
-        const statusPrefix = notch ? "rig-legacy-notch" : vibrato ? "rig-legacy-vibrato" : "rig-legacy-treble";
+        const statusPrefix = formant ? "rig-legacy-formant" : notch ? "rig-legacy-notch" :
+          vibrato ? "rig-legacy-vibrato" : "rig-legacy-treble";
         await waitForKeyboard(
           `${statusPrefix}-${entry.name}-field-tab`,
           () => document.activeElement === entry.field,
@@ -97463,7 +97488,8 @@ async function runLegacyNumericKeyboardReview(effect) {
       }
       await verifyPlayback(`${family} editor close`);
       testResult.textContent = JSON.stringify({
-        effect: notch ? "Notch Filter" : vibrato ? "Vibrato · project-authored" : "Treble Booster · project-authored, no Rangemaster parity",
+        effect: formant ? "Formant Filter" : notch ? "Notch Filter" :
+          vibrato ? "Vibrato · project-authored" : "Treble Booster · project-authored, no Rangemaster parity",
         values: entries.map(({ label, value, output }) => `${label}: ${value} → ${output}`),
         keyboard: `Tab → Ctrl+A/type exact value → Tab commit → Shift+Tab for each control; Enter returns to same chain item`,
         filter: `${category} / ${search} retained`,
