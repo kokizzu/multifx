@@ -110,6 +110,7 @@ PYTHON ?= python3
 .PHONY: web-test-ui14f104-compact-deformer-recovery-review
 .PHONY: plan-ui14f104-compact-deformer-recovery-checkpoint test-ui14f104-compact-deformer-recovery-checkpoint apply-ui14f104-compact-deformer-recovery-checkpoint verify-ui14f104-compact-deformer-recovery-checkpoint
 .PHONY: plan-ui14f105-crosswalk-closeout-checkpoint test-ui14f105-crosswalk-closeout-checkpoint apply-ui14f105-crosswalk-closeout-checkpoint verify-ui14f105-crosswalk-closeout-checkpoint
+.PHONY: plan-ui14f106-noise-gate-keyboard-checkpoint test-ui14f106-noise-gate-keyboard-checkpoint apply-ui14f106-noise-gate-keyboard-checkpoint verify-ui14f106-noise-gate-keyboard-checkpoint
 .PHONY: plan-ui14f79-monosynth-steps-checkpoint test-ui14f79-monosynth-steps-checkpoint apply-ui14f79-monosynth-steps-checkpoint verify-ui14f79-monosynth-steps-checkpoint
 .PHONY: plan-ui14f80-monosynth-step-controls-checkpoint test-ui14f80-monosynth-step-controls-checkpoint apply-ui14f80-monosynth-step-controls-checkpoint verify-ui14f80-monosynth-step-controls-checkpoint
 .PHONY: plan-ui14f81-monosynth-upper-step-banks-checkpoint test-ui14f81-monosynth-upper-step-banks-checkpoint apply-ui14f81-monosynth-upper-step-banks-checkpoint verify-ui14f81-monosynth-upper-step-banks-checkpoint
