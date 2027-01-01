@@ -1183,6 +1183,19 @@ apply-ui14f119-bitcrusher-keyboard-checkpoint:
 verify-ui14f119-bitcrusher-keyboard-checkpoint:
 	$(PYTHON) scripts/record_ui14f119_bitcrusher_keyboard_checkpoint.py verify
 
+.PHONY: plan-ui14f120-mbc-keyboard-checkpoint test-ui14f120-mbc-keyboard-checkpoint apply-ui14f120-mbc-keyboard-checkpoint verify-ui14f120-mbc-keyboard-checkpoint
+plan-ui14f120-mbc-keyboard-checkpoint:
+	$(PYTHON) scripts/record_ui14f120_mbc_keyboard_checkpoint.py plan
+
+test-ui14f120-mbc-keyboard-checkpoint:
+	$(PYTHON) scripts/record_ui14f120_mbc_keyboard_checkpoint.py test
+
+apply-ui14f120-mbc-keyboard-checkpoint:
+	$(PYTHON) scripts/record_ui14f120_mbc_keyboard_checkpoint.py apply
+
+verify-ui14f120-mbc-keyboard-checkpoint:
+	$(PYTHON) scripts/record_ui14f120_mbc_keyboard_checkpoint.py verify
+
 .PHONY: plan-prime-drum-mute-checkpoint apply-prime-drum-mute-checkpoint verify-prime-drum-mute-checkpoint test-prime-drum-mute-checkpoint
 plan-prime-drum-mute-checkpoint:
 	$(PYTHON) scripts/record_prime_drum_mute_checkpoint.py plan
