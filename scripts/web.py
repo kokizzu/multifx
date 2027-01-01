@@ -4580,6 +4580,64 @@ def switch_browser_test(mode: str, review_output: Path | None = None,
             "category.value==='modulation'&&search.value==='vibrato'&&"
             "document.documentElement.scrollWidth<=innerWidth+1})()"
         )
+    elif (review_output is not None and mode == "rig-tbt" and
+          os.environ.get("UI14F114_TBT_DISCRETE_CONTROL_REVIEW") == "1"):
+        review_prepare_expression = (
+            "(()=>{const category=document.querySelector('#effect-category-filter');"
+            "const search=document.querySelector('#effect-search');"
+            "const result=document.querySelector('#browser-test-result');"
+            "const box=document.querySelector('.effect-row input[data-effect=\"154\"]');"
+            "const editor=document.querySelector('#rig-editor');"
+            "if(!category||!search||!result||!box||!editor||result.dataset.status!=='passed')"
+            "throw new Error(JSON.stringify({category:Boolean(category),search:Boolean(search),result:result?.dataset.status,"
+            "box:Boolean(box),editor:Boolean(editor)}));"
+            "category.value='modulation';category.dispatchEvent(new Event('change',{bubbles:true}));"
+            "search.value='tube bias';search.dispatchEvent(new Event('input',{bubbles:true}));"
+            "if(!box.checked)box.click();"
+            "const edit=document.querySelector('#catalog-rig-chain [data-catalog-rig-edit=\"154\"]');"
+            "if(!edit)throw new Error('Tube Bias Tremolo is absent from the selected current rig');"
+            "if(editor.hidden)edit.click();"
+            "const controls=document.querySelector('#tbt-editor');"
+            "const sync=document.querySelector('#tone-master-tube-bias-tremolo-tempo-sync');"
+            "const division=document.querySelector('#tone-master-tube-bias-tremolo-tap-division');"
+            "if(!controls||!sync||!division||controls.hidden)"
+            "throw new Error(JSON.stringify({controls:Boolean(controls),controlsHidden:controls?.hidden,"
+            "sync:Boolean(sync),syncChecked:sync?.checked,division:Boolean(division),"
+            "editorHidden:editor.hidden}));"
+            "if(sync.checked)sync.click();"
+            "if(sync.checked)throw new Error('Could not reset Tempo Sync before the keyboard review');"
+            "if(division.value!=='4'){division.value='4';division.dispatchEvent(new Event('change',{bubbles:true}))}"
+            "sync.focus({preventScroll:true});"
+            "if(document.activeElement!==sync)throw new Error('Could not focus Tempo Sync before the keyboard review');"
+            "result.hidden=true;return category.value==='modulation'&&search.value==='tube bias'&&box.checked&&"
+            "controls.contains(sync)&&controls.contains(division)&&!editor.hidden})()"
+        )
+        review_before_capture_keys = [
+            ("Space", False), ("Tab", False), ("ArrowDown", False),
+        ]
+        review_before_capture_expression = (
+            "(()=>{const sync=document.querySelector('#tone-master-tube-bias-tremolo-tempo-sync');"
+            "const division=document.querySelector('#tone-master-tube-bias-tremolo-tap-division');"
+            "const syncOutput=sync?.closest('label')?.querySelector('output');"
+            "const divisionOutput=division?.closest('label')?.querySelector('output');"
+            "const result=document.querySelector('#browser-test-result');"
+            "const actions=document.querySelector('#rig-editor .rig-editor-actions');"
+            "const nav=document.querySelector('.workspace-nav');"
+            "if(!sync||!division||!syncOutput||!divisionOutput||!actions||!nav||!result)return false;"
+            "const rect=division.getBoundingClientRect();const actionRect=actions.getBoundingClientRect();"
+            "const navBottom=nav.getBoundingClientRect().bottom;"
+            "return {passed:result.dataset.status==='passed'&&sync.checked&&syncOutput.textContent.trim()==='On'&&"
+            "division.value==='5'&&divisionOutput.textContent.trim()==='Quarter triplet'&&"
+            "document.activeElement===division&&division.matches(':focus-visible')&&"
+            "sync.closest('label').getBoundingClientRect().height>=44&&division.closest('label').getBoundingClientRect().height>=44&&"
+            "rect.top>=navBottom&&rect.bottom<=innerHeight&&actionRect.top>=navBottom&&actionRect.bottom<=innerHeight&&"
+            "document.documentElement.scrollWidth<=innerWidth+1,"
+            "tempoSync:syncOutput.textContent.trim(),tapDivision:divisionOutput.textContent.trim(),"
+            "focusedId:document.activeElement.id,focusVisible:division.matches(':focus-visible'),"
+            "controlHeight:division.closest('label').getBoundingClientRect().height,viewportWidth:innerWidth,"
+            "actionTop:actionRect.top,actionBottom:actionRect.bottom,navBottom,"
+            "documentWidth:document.documentElement.scrollWidth}})()"
+        )
     elif (review_output is not None and mode == "rig-treble" and
           os.environ.get("RIG_LEGACY_NUMERIC_KEYBOARD_REVIEW") == "1" and
           os.environ.get("RIG_LEGACY_NUMERIC_EFFECT") == "treble"):
