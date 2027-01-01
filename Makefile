@@ -115,6 +115,7 @@ PYTHON ?= python3
 .PHONY: plan-ui14f108-optical-keyboard-checkpoint test-ui14f108-optical-keyboard-checkpoint apply-ui14f108-optical-keyboard-checkpoint verify-ui14f108-optical-keyboard-checkpoint
 .PHONY: plan-ui14f109-auto-swell-keyboard-checkpoint test-ui14f109-auto-swell-keyboard-checkpoint apply-ui14f109-auto-swell-keyboard-checkpoint verify-ui14f109-auto-swell-keyboard-checkpoint
 .PHONY: plan-ui14f109-auto-swell-keyboard-checkpoint test-ui14f109-auto-swell-keyboard-checkpoint apply-ui14f109-auto-swell-keyboard-checkpoint verify-ui14f109-auto-swell-keyboard-checkpoint
+.PHONY: plan-ui14d90-mercator-persistence-checkpoint test-ui14d90-mercator-persistence-checkpoint apply-ui14d90-mercator-persistence-checkpoint verify-ui14d90-mercator-persistence-checkpoint
 .PHONY: plan-ui14f79-monosynth-steps-checkpoint test-ui14f79-monosynth-steps-checkpoint apply-ui14f79-monosynth-steps-checkpoint verify-ui14f79-monosynth-steps-checkpoint
 .PHONY: plan-ui14f80-monosynth-step-controls-checkpoint test-ui14f80-monosynth-step-controls-checkpoint apply-ui14f80-monosynth-step-controls-checkpoint verify-ui14f80-monosynth-step-controls-checkpoint
 .PHONY: plan-ui14f81-monosynth-upper-step-banks-checkpoint test-ui14f81-monosynth-upper-step-banks-checkpoint apply-ui14f81-monosynth-upper-step-banks-checkpoint verify-ui14f81-monosynth-upper-step-banks-checkpoint
