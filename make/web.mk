@@ -1218,6 +1218,16 @@ web-test-ui14f118-harmonic-keyboard-review: web-js-check
 	RIG_LEGACY_NUMERIC_KEYBOARD_REVIEW=1 RIG_LEGACY_NUMERIC_EFFECT=harmonic $(PYTHON) scripts/web.py --capture-test-review --review-output "$(UI14F118_HARMONIC_REVIEW_OUTPUT_DIR)/harmonic-1280x900.png" --review-width 1280 --review-height 900 --review-mobile false --review-selector "#harmonic-resonator-mix-exact-value" test-rig-resonator
 	UI14F118_HARMONIC_CAPTURE_ACTIONS=1 RIG_LEGACY_NUMERIC_KEYBOARD_REVIEW=1 RIG_LEGACY_NUMERIC_EFFECT=harmonic $(PYTHON) scripts/web.py --capture-test-review --review-output "$(UI14F118_HARMONIC_REVIEW_OUTPUT_DIR)/harmonic-actions-320x700.png" --review-width 320 --review-height 700 --review-mobile true --review-selector "#rig-editor-close" test-rig-resonator
 
+# Review Bit Crusher exact-value keyboard editing, local Play, and compact actions.
+UI14F119_CRUSHER_REVIEW_OUTPUT_DIR ?= /tmp/multifx-ui14f119-bitcrusher-review
+.PHONY: web-test-ui14f119-bitcrusher-keyboard-review
+web-test-ui14f119-bitcrusher-keyboard-review: web-js-check
+	mkdir -p "$(UI14F119_CRUSHER_REVIEW_OUTPUT_DIR)"
+	RIG_LEGACY_NUMERIC_KEYBOARD_REVIEW=1 RIG_LEGACY_NUMERIC_EFFECT=crusher $(PYTHON) scripts/web.py --capture-test-review --review-output "$(UI14F119_CRUSHER_REVIEW_OUTPUT_DIR)/bitcrusher-320x700.png" --review-width 320 --review-height 700 --review-mobile true --review-selector "#bit-crusher-mix-exact-value" test-rig-crusher
+	RIG_LEGACY_NUMERIC_KEYBOARD_REVIEW=1 RIG_LEGACY_NUMERIC_EFFECT=crusher $(PYTHON) scripts/web.py --capture-test-review --review-output "$(UI14F119_CRUSHER_REVIEW_OUTPUT_DIR)/bitcrusher-390x844.png" --review-width 390 --review-height 844 --review-mobile true --review-selector "#bit-crusher-mix-exact-value" test-rig-crusher
+	RIG_LEGACY_NUMERIC_KEYBOARD_REVIEW=1 RIG_LEGACY_NUMERIC_EFFECT=crusher $(PYTHON) scripts/web.py --capture-test-review --review-output "$(UI14F119_CRUSHER_REVIEW_OUTPUT_DIR)/bitcrusher-1280x900.png" --review-width 1280 --review-height 900 --review-mobile false --review-selector "#bit-crusher-mix-exact-value" test-rig-crusher
+	UI14F119_CRUSHER_CAPTURE_ACTIONS=1 RIG_LEGACY_NUMERIC_KEYBOARD_REVIEW=1 RIG_LEGACY_NUMERIC_EFFECT=crusher $(PYTHON) scripts/web.py --capture-test-review --review-output "$(UI14F119_CRUSHER_REVIEW_OUTPUT_DIR)/bitcrusher-actions-320x700.png" --review-width 320 --review-height 700 --review-mobile true --review-selector "#rig-editor-close" test-rig-crusher
+
 .PHONY: web-test-rig-swell
 web-test-rig-swell: web-js-check
 	$(PYTHON) scripts/web.py test-rig-swell

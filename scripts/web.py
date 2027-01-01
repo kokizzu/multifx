@@ -1437,6 +1437,11 @@ def run_chrome_page(chrome: str, profile: Path, url: str,
                             for name in ("root", "decay", "brightness", "mix")
                             for suffix in ("field-tab", "commit-tab", "shift-tab")
                         },
+                        **{
+                            f"rig-legacy-crusher-{name}-{suffix}": ("Tab", "Tab", 9)
+                            for name in ("bit-depth", "sample-rate-divisor", "mix")
+                            for suffix in ("field-tab", "commit-tab", "shift-tab")
+                        },
                         "practice-loop-play-enter": ("Enter", "Enter", 13),
                         "practice-loop-mark-a-enter": ("Enter", "Enter", 13),
                         "practice-loop-mark-b-tab": ("Tab", "Tab", 9),
@@ -1650,9 +1655,14 @@ def run_chrome_page(chrome: str, profile: Path, url: str,
                         "rig-legacy-harmonic-brightness-type": "42",
                         "rig-legacy-harmonic-mix-type": "68",
                     }
+                    crusher_numeric_values = {
+                        "rig-legacy-crusher-bit-depth-type": "11",
+                        "rig-legacy-crusher-sample-rate-divisor-type": "7",
+                        "rig-legacy-crusher-mix-type": "63",
+                    }
                     numeric_keyboard_values = (
                         treble_numeric_values | vibrato_numeric_values | notch_numeric_values |
-                        formant_numeric_values | harmonic_numeric_values
+                        formant_numeric_values | harmonic_numeric_values | crusher_numeric_values
                     )
                     if (drive_keyboard_waits and status in numeric_keyboard_values and
                             status not in sent_keyboard_statuses):
@@ -1749,6 +1759,8 @@ def run_chrome_page(chrome: str, profile: Path, url: str,
                                   isinstance(status, str) and status.startswith("rig-legacy-formant-") and
                                   status.endswith("-shift-tab")) or (
                                   isinstance(status, str) and status.startswith("rig-legacy-harmonic-") and
+                                  status.endswith("-shift-tab")) or (
+                                  isinstance(status, str) and status.startswith("rig-legacy-crusher-") and
                                   status.endswith("-shift-tab"))
                         control = status in {
                             "scene-save-name-select-all",
@@ -4939,6 +4951,52 @@ def switch_browser_test(mode: str, review_output: Path | None = None,
             "if(Object.values(checks).some(value=>!value))throw new Error(JSON.stringify(checks));"
             "return {passed:true,checks,values:fields.map(input=>input.value),viewport:`${innerWidth}x${innerHeight}`}})()"
         )
+    elif (review_output is not None and mode == "rig-crusher" and
+          os.environ.get("RIG_LEGACY_NUMERIC_KEYBOARD_REVIEW") == "1" and
+          os.environ.get("RIG_LEGACY_NUMERIC_EFFECT") == "crusher"):
+        capture_actions = os.environ.get("UI14F119_CRUSHER_CAPTURE_ACTIONS") == "1"
+        review_prepare_expression = (
+            "(async()=>{const category=document.querySelector('#effect-category-filter');"
+            "const search=document.querySelector('#effect-search');const result=document.querySelector('#browser-test-result');"
+            "const chain=document.querySelector('#catalog-rig-chain');const editor=document.querySelector('#rig-editor');"
+            "const box=[...document.querySelectorAll('.effect-row input')].find(input=>input.dataset.effect==='46');"
+            "if(!category||!search||!result||!chain||!editor||!box||result.dataset.status!=='passed')"
+            "throw new Error(JSON.stringify({category:Boolean(category),search:Boolean(search),"
+            "result:result?.dataset.status,chain:Boolean(chain),editor:Boolean(editor),box:Boolean(box)}));"
+            "category.value='drive';category.dispatchEvent(new Event('change',{bubbles:true}));"
+            "search.value='bit crusher';search.dispatchEvent(new Event('input',{bubbles:true}));"
+            "if(!box.checked)box.click();"
+            "const edit=[...chain.querySelectorAll('[data-catalog-rig-edit]')].find(button=>button.dataset.catalogRigEdit==='46');"
+            "if(!edit)throw new Error('Bit Crusher is absent from the active chain');"
+            "if(editor.hidden)edit.click();"
+            "const ids=['bit-crusher-bit-depth','bit-crusher-rate-divisor','bit-crusher-mix'];"
+            "const values=['11','7','63'];const outputs=['11 bits','÷7','63%'];"
+            "const labels=['Bit depth','Sample-rate divisor','Wet mix'];"
+            "const controls=ids.map(id=>document.getElementById(id));"
+            "const fields=ids.map(id=>document.getElementById(id+'-exact-value'));"
+            "const displays=controls.map(control=>control?.closest('label')?.querySelector('output'));"
+            "if(controls.some(control=>!control)||fields.some((field,index)=>!field||field.value!==values[index]||field.hidden||"
+            "!field.getAttribute('aria-label')?.includes(labels[index]))||"
+            "displays.some((display,index)=>!display||display.value!==outputs[index]))"
+            "throw new Error(JSON.stringify({values:fields.map(field=>field?.value),outputs:displays.map(display=>display?.value)}));"
+            "const actions=document.querySelector('#rig-editor .rig-editor-actions');"
+            "const target=" + ("document.querySelector('#rig-editor-close')" if capture_actions else "fields.at(-1)") + ";"
+            "if(!actions||!target)throw new Error('Bit Crusher editor is missing its action row or focus target');"
+            "target.focus({preventScroll:true});target.scrollIntoView({block:'center'});"
+            "await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));"
+            "const nav=document.querySelector('.workspace-nav');const rect=target.getBoundingClientRect();"
+            "const navBottom=nav?.getBoundingClientRect().bottom||0;const actionRect=actions.getBoundingClientRect();"
+            "const checks={editorVisible:!editor.hidden&&controls.every(control=>editor.contains(control)),"
+            "filtersRetained:category.value==='drive'&&search.value==='bit crusher',"
+            "focusVisible:document.activeElement===target&&target.matches(':focus-visible'),"
+            "targetsAtLeast44px:fields.every(input=>input.getBoundingClientRect().height>=44),"
+            "focusedTargetInBounds:rect.top>=navBottom&&rect.bottom<=innerHeight&&rect.left>=0&&rect.right<=innerWidth,"
+            "actionsInBounds:" + ("Boolean(actionRect&&actionRect.top>=navBottom&&actionRect.bottom<=innerHeight)" if capture_actions else "true") + ","
+            "noHorizontalOverflow:document.documentElement.scrollWidth<=innerWidth+1};"
+            "if(Object.values(checks).some(value=>!value))throw new Error(JSON.stringify(checks));"
+            "return {passed:true,checks,values:fields.map(input=>input.value),outputs:displays.map(output=>output.value),"
+            "viewport:String(innerWidth)+'x'+String(innerHeight)}})()"
+        )
     elif (review_output is not None and mode == "rig-treble" and
           os.environ.get("RIG_LEGACY_NUMERIC_KEYBOARD_REVIEW") == "1" and
           os.environ.get("RIG_LEGACY_NUMERIC_EFFECT") == "treble"):
@@ -6988,7 +7046,7 @@ def switch_browser_test(mode: str, review_output: Path | None = None,
                 url += "&compactDeleteReview=1&compactEmptySaveReview=1"
             if mode == "rig-saved" and os.environ.get("PRESET_UNSUPPORTED_ORDER_REVIEW") == "1":
                 url += "&unsupportedOrderReview=1"
-            if keyboard_review and mode in {"rig-studio-delay", "rig-diatonic", "rig-gate", "rig-pedal-comp", "rig-optical", "rig-swell", "rig-boost", "rig-treble", "rig-vibrato", "rig-notch", "rig-formant", "rig-resonator"}:
+            if keyboard_review and mode in {"rig-studio-delay", "rig-diatonic", "rig-gate", "rig-pedal-comp", "rig-optical", "rig-swell", "rig-boost", "rig-treble", "rig-vibrato", "rig-notch", "rig-formant", "rig-resonator", "rig-crusher"}:
                 url += "&legacyNumericKeyboard=" + (
                     "studio" if mode == "rig-studio-delay" else
                     "gate" if mode == "rig-gate" else
@@ -7000,7 +7058,8 @@ def switch_browser_test(mode: str, review_output: Path | None = None,
                     "vibrato" if mode == "rig-vibrato" else
                     "notch" if mode == "rig-notch" else
                     "formant" if mode == "rig-formant" else
-                    "harmonic" if mode == "rig-resonator" else "diatonic"
+                    "harmonic" if mode == "rig-resonator" else
+                    "crusher" if mode == "rig-crusher" else "diatonic"
                 )
             if mode == "rig-export" and os.environ.get("PRESET_SHARE_IMPORT_REVIEW") == "1":
                 phase = os.environ.get("PRESET_SHARE_IMPORT_PHASE", "applied")
@@ -7084,7 +7143,7 @@ def switch_browser_test(mode: str, review_output: Path | None = None,
                     (mode == "rig-treble" and keyboard_review) or
                     mode == "workspace-route" or
                     mode == "practice-loop-route" or
-                    (keyboard_review and mode in {"rig-studio-delay", "rig-diatonic", "rig-gate", "rig-pedal-comp", "rig-optical", "rig-swell", "rig-boost", "rig-treble", "rig-vibrato", "rig-notch", "rig-formant", "rig-resonator"})
+                    (keyboard_review and mode in {"rig-studio-delay", "rig-diatonic", "rig-gate", "rig-pedal-comp", "rig-optical", "rig-swell", "rig-boost", "rig-treble", "rig-vibrato", "rig-notch", "rig-formant", "rig-resonator", "rig-crusher"})
                 ),
                 drive_touch_waits=(
                     (mode == "rig-replace" and

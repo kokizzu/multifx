@@ -97287,19 +97287,20 @@ async function runLegacyNumericKeyboardReview(effect) {
     const notch = effect === "notch";
     const formant = effect === "formant";
     const harmonic = effect === "harmonic";
+    const crusher = effect === "crusher";
     if (!studio && !gate && !pedal && !optical && !swell && !boost && !treble && !vibrato && !notch &&
-        !formant && !harmonic && effect !== "diatonic") {
+        !formant && !harmonic && !crusher && effect !== "diatonic") {
       throw new Error("Unknown legacy numeric keyboard fixture.");
     }
     const id = studio ? 123 : gate ? 4 : pedal ? 5 : optical ? 23 : swell ? 32 : boost ? 9 :
-      treble ? 161 : vibrato ? 19 : notch ? 37 : formant ? 43 : harmonic ? 44 : 50;
+      treble ? 161 : vibrato ? 19 : notch ? 37 : formant ? 43 : harmonic ? 44 : crusher ? 46 : 50;
     const category = studio ? "delay" : gate || pedal || optical || swell ? "dynamics" :
-      boost || treble ? "drive" : vibrato ? "modulation" : notch || formant ? "filter" :
+      boost || treble || crusher ? "drive" : vibrato ? "modulation" : notch || formant ? "filter" :
         harmonic ? "resonator" : "pitch";
     const search = studio ? "studio pan delay" : gate ? "noise gate" : pedal ? "pedal compressor" :
       optical ? "optical compressor" : swell ? "auto swell" : boost ? "clean boost" :
         treble ? "treble booster" : vibrato ? "vibrato" : notch ? "notch filter" :
-          formant ? "formant filter" : harmonic ? "harmonic resonator" : "diatonic harmonizer";
+          formant ? "formant filter" : harmonic ? "harmonic resonator" : crusher ? "bit crusher" : "diatonic harmonizer";
     const box = effectsList.querySelector(`input[data-effect="${id}"]`);
     const chain = document.getElementById("catalog-rig-chain");
     const catalog = document.querySelector(".effect-catalog-panel");
@@ -97385,10 +97386,17 @@ async function runLegacyNumericKeyboardReview(effect) {
       );
     }
 
-    if (treble || vibrato || notch || formant || harmonic) {
-      const family = harmonic ? "Harmonic Resonator" : formant ? "Formant Filter" :
-        notch ? "Notch Filter" : vibrato ? "Vibrato" : "Treble Booster";
-      const entries = (harmonic ? [
+    if (treble || vibrato || notch || formant || harmonic || crusher) {
+      const family = crusher ? "Bit Crusher · project-authored" : harmonic ? "Harmonic Resonator" :
+        formant ? "Formant Filter" : notch ? "Notch Filter" : vibrato ? "Vibrato" : "Treble Booster";
+      const entries = (crusher ? [
+        { name: "bit-depth", control: bitCrusherBitDepth, label: "Bit depth", value: "11",
+          output: "11 bits", parameterIndex: 0, parameterValue: 11 },
+        { name: "sample-rate-divisor", control: bitCrusherRateDivisor, label: "Sample-rate divisor", value: "7",
+          output: "÷7", parameterIndex: 1, parameterValue: 7 },
+        { name: "mix", control: bitCrusherMix, label: "Wet mix", value: "63", controlValue: "63",
+          output: "63%", parameterIndex: 2, parameterValue: 0.63 },
+      ] : harmonic ? [
         { name: "root", control: harmonicResonatorRoot, label: "Root frequency", value: "392", output: "392 Hz" },
         { name: "decay", control: harmonicResonatorDecay, label: "Decay", value: "2.75", output: "2.75 s" },
         { name: "brightness", control: harmonicResonatorBrightness, label: "Brightness", value: "42", output: "42%" },
@@ -97445,7 +97453,7 @@ async function runLegacyNumericKeyboardReview(effect) {
         const before = entry.control.value;
         const beforeDisplay = entry.display.value;
         entry.control.focus();
-        const statusPrefix = harmonic ? "rig-legacy-harmonic" : formant ? "rig-legacy-formant" : notch ? "rig-legacy-notch" :
+        const statusPrefix = crusher ? "rig-legacy-crusher" : harmonic ? "rig-legacy-harmonic" : formant ? "rig-legacy-formant" : notch ? "rig-legacy-notch" :
           vibrato ? "rig-legacy-vibrato" : "rig-legacy-treble";
         await waitForKeyboard(
           `${statusPrefix}-${entry.name}-field-tab`,
@@ -97467,7 +97475,9 @@ async function runLegacyNumericKeyboardReview(effect) {
         await waitForKeyboard(
           `${statusPrefix}-${entry.name}-commit-tab`,
           () => committed && entry.control.value === entry.controlValue &&
-            entry.display.value === entry.output && document.activeElement !== entry.field,
+            entry.display.value === entry.output &&
+            (!crusher || DEFAULT_PARAMETERS.bitCrusher[entry.parameterIndex] === entry.parameterValue) &&
+            document.activeElement !== entry.field,
           `Tab did not commit the ${family} ${entry.label} value and synchronize its display.`,
         );
         await waitForKeyboard(
@@ -97497,8 +97507,9 @@ async function runLegacyNumericKeyboardReview(effect) {
       }
       await verifyPlayback(`${family} editor close`);
       testResult.textContent = JSON.stringify({
-        effect: harmonic ? "Harmonic Resonator" : formant ? "Formant Filter" : notch ? "Notch Filter" :
-          vibrato ? "Vibrato · project-authored" : "Treble Booster · project-authored, no Rangemaster parity",
+        effect: crusher ? "Bit Crusher · project-authored" : harmonic ? "Harmonic Resonator" :
+          formant ? "Formant Filter" : notch ? "Notch Filter" : vibrato ? "Vibrato · project-authored" :
+            "Treble Booster · project-authored, no Rangemaster parity",
         values: entries.map(({ label, value, output }) => `${label}: ${value} → ${output}`),
         keyboard: `Tab → Ctrl+A/type exact value → Tab commit → Shift+Tab for each control; Enter returns to same chain item`,
         filter: `${category} / ${search} retained`,
@@ -106088,12 +106099,16 @@ if (selftestMode === "practice-position") {
 } else if (selftestMode === "rig-mbc") {
   void runMultibandRigReview();
 } else if (selftestMode === "rig-crusher") {
-  void runRangeRigReview({
-    id: 46, category: "drive", name: "bitCrusher", first: bitCrusherBitDepth,
-    defaults: "16,1,1", displayed: "16,1,100", slider: "12",
-    edits: ["8", "4", "65"], expected: "8,4,0.65",
-    units: ["8 bits", "÷4", "65%"], ackType: "crusher-edit",
-  });
+  if (new URLSearchParams(location.search).get("legacyNumericKeyboard") === "crusher") {
+    void runLegacyNumericKeyboardReview("crusher");
+  } else {
+    void runRangeRigReview({
+      id: 46, category: "drive", name: "bitCrusher", first: bitCrusherBitDepth,
+      defaults: "16,1,1", displayed: "16,1,100", slider: "12",
+      edits: ["8", "4", "65"], expected: "8,4,0.65",
+      units: ["8 bits", "÷4", "65%"], ackType: "crusher-edit",
+    });
+  }
 } else if (selftestMode === "rig-notch") {
   void runNotchRigReview();
 } else if (selftestMode === "rig-step-filter") {
