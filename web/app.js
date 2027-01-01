@@ -97224,12 +97224,14 @@ async function runLegacyNumericKeyboardReview(effect) {
     const studio = effect === "studio";
     const gate = effect === "gate";
     const pedal = effect === "pedal";
-    if (!studio && !gate && !pedal && effect !== "diatonic") {
+    const optical = effect === "optical";
+    if (!studio && !gate && !pedal && !optical && effect !== "diatonic") {
       throw new Error("Unknown legacy numeric keyboard fixture.");
     }
-    const id = studio ? 123 : gate ? 4 : pedal ? 5 : 50;
-    const category = studio ? "delay" : gate || pedal ? "dynamics" : "pitch";
-    const search = studio ? "studio pan delay" : gate ? "noise gate" : pedal ? "pedal compressor" : "diatonic harmonizer";
+    const id = studio ? 123 : gate ? 4 : pedal ? 5 : optical ? 23 : 50;
+    const category = studio ? "delay" : gate || pedal || optical ? "dynamics" : "pitch";
+    const search = studio ? "studio pan delay" : gate ? "noise gate" : pedal ? "pedal compressor" :
+      optical ? "optical compressor" : "diatonic harmonizer";
     const box = effectsList.querySelector(`input[data-effect="${id}"]`);
     const chain = document.getElementById("catalog-rig-chain");
     const catalog = document.querySelector(".effect-catalog-panel");
@@ -97254,10 +97256,18 @@ async function runLegacyNumericKeyboardReview(effect) {
     const assertFocus = (element, label) => {
       const style = getComputedStyle(element);
       const rect = element.getBoundingClientRect();
+      const viewportTolerance = 1; // Chromium can report subpixel bounds at the viewport edge.
       if (document.activeElement !== element || !element.matches(":focus-visible") ||
-          rect.top < 0 || rect.left < 0 || rect.bottom > innerHeight || rect.right > innerWidth ||
+          rect.top < -viewportTolerance || rect.left < -viewportTolerance ||
+          rect.bottom > innerHeight + viewportTolerance || rect.right > innerWidth + viewportTolerance ||
           style.outlineStyle === "none" || Number.parseFloat(style.outlineWidth) < 2) {
-        throw new Error(`${label} did not retain visible keyboard focus inside the viewport.`);
+        throw new Error(`${label} did not retain visible keyboard focus inside the viewport: ${JSON.stringify({
+          activeId: document.activeElement?.id, elementId: element.id,
+          focusVisible: element.matches(":focus-visible"),
+          rect: { left: rect.left, top: rect.top, right: rect.right, bottom: rect.bottom },
+          viewport: { width: innerWidth, height: innerHeight },
+          outline: { style: style.outlineStyle, width: style.outlineWidth },
+        })}`);
       }
     };
     edit.focus({ preventScroll: true });
@@ -97331,6 +97341,18 @@ async function runLegacyNumericKeyboardReview(effect) {
       if (contextBounds.bottom > sensitivityBounds.top && contextBounds.top < sensitivityBounds.bottom) {
         throw new Error("Sticky current-rig context obscured the Pedal Compressor Sensitivity control.");
       }
+    } else if (optical) {
+      const threshold = opticalCompressorControls[0].input;
+      field = activeRigExactValueControls.get(threshold);
+      expectedValue = "-21.5";
+      if (!field || field.min !== "-60" || field.max !== "0" || field.step !== "0.5" ||
+          field.offsetHeight < 44 || !field.getAttribute("aria-label")?.includes("Threshold")) {
+        throw new Error("Optical Compressor threshold exact-value field lost its range, accessible name, or touch target.");
+      }
+      threshold.focus({ preventScroll: true });
+      await waitForKeyboard("rig-legacy-optical-tab", () => document.activeElement === field,
+        "Tab did not focus the Optical Compressor threshold exact-value field.");
+      assertFocus(field, "Optical Compressor threshold exact-value field");
     } else {
       diatonicHarmonizerControls[3].value = "13";
       diatonicHarmonizerControls[3].dispatchEvent(new Event("change", { bubbles: true }));
@@ -97348,7 +97370,7 @@ async function runLegacyNumericKeyboardReview(effect) {
     let committed = false;
     field.addEventListener("change", () => { committed = true; }, { once: true });
     const typeStatus = studio ? "rig-legacy-bpm-type" : gate ? "rig-legacy-gate-type" :
-      pedal ? "rig-legacy-pedal-type" : "rig-legacy-note-type";
+      pedal ? "rig-legacy-pedal-type" : optical ? "rig-legacy-optical-type" : "rig-legacy-note-type";
     await waitForKeyboard(typeStatus, () => {
       if (field.value !== expectedValue) return false;
       if (studio) return Number(delayBpm.value) === 135 && Number(DEFAULT_PARAMETERS.studioPanDelay[9]) === 135;
@@ -97356,17 +97378,19 @@ async function runLegacyNumericKeyboardReview(effect) {
     }, "Keyboard text did not update the native numeric field and its live parameter state.");
 
     const nextFocus = studio ? studioPanDelayTapDivision : gate ? noiseGateAttenuation :
-      pedal ? pedalCompRanges[3] : diatonicCustomScaleNotes[6];
+      pedal ? pedalCompRanges[3] : optical ? opticalCompressorControls[1].input : diatonicCustomScaleNotes[6];
     const tabNextStatus = studio ? "rig-legacy-bpm-tab-next" : gate ? "rig-legacy-gate-tab-next" :
-      pedal ? "rig-legacy-pedal-tab-next" : "rig-legacy-note-tab-next";
+      pedal ? "rig-legacy-pedal-tab-next" : optical ? "rig-legacy-optical-tab-next" : "rig-legacy-note-tab-next";
     const shiftTabStatus = studio ? "rig-legacy-bpm-shift-tab" : gate ? "rig-legacy-gate-shift-tab" :
-      pedal ? "rig-legacy-pedal-shift-tab" : "rig-legacy-note-shift-tab";
+      pedal ? "rig-legacy-pedal-shift-tab" : optical ? "rig-legacy-optical-shift-tab" : "rig-legacy-note-shift-tab";
     const parameterCommitted = () => studio || (gate
       ? DEFAULT_PARAMETERS.noiseGate[0] === -74
       : pedal
         ? Math.abs(DEFAULT_PARAMETERS.pedalCompressor[2] - 0.37) < 1e-12
-      : DEFAULT_PARAMETERS.diatonicHarmonizerCustomScale[6] === 10 &&
-        DEFAULT_PARAMETERS.diatonicHarmonizerCustomScale[7] === 11);
+        : optical
+          ? DEFAULT_PARAMETERS.opticalCompressor[0] === -21.5
+          : DEFAULT_PARAMETERS.diatonicHarmonizerCustomScale[6] === 10 &&
+            DEFAULT_PARAMETERS.diatonicHarmonizerCustomScale[7] === 11);
     await waitForKeyboard(tabNextStatus,
       () => committed && document.activeElement === nextFocus && parameterCommitted(),
       "Tab did not commit the typed value and move to the next numeric-editor control.");
@@ -97389,14 +97413,17 @@ async function runLegacyNumericKeyboardReview(effect) {
     }
     await verifyPlayback("Legacy numeric editor close");
     testResult.textContent = JSON.stringify({
-      effect: studio ? "Studio Pan Delay" : gate ? "Noise Gate" : pedal ? "Pedal Compressor" : "Diatonic Harmonizer",
+      effect: studio ? "Studio Pan Delay" : gate ? "Noise Gate" : pedal ? "Pedal Compressor" :
+        optical ? "Optical Compressor" : "Diatonic Harmonizer",
       keyboard: studio
         ? "Tab to BPM → Ctrl+A/type 135 → Tab commit → Shift+Tab → Enter Back to rig"
         : gate
           ? "Tab from threshold slider to exact value → Ctrl+A/type -74 → Tab commit → Shift+Tab → Enter Back to rig"
           : pedal
             ? "Tab from attack slider to exact value → Ctrl+A/type 37 → Tab commit → Shift+Tab → Enter Back to rig"
-            : "Tab six times to note 6 → Ctrl+A/type 10 → Tab commit → Shift+Tab → Enter Back to rig",
+            : optical
+              ? "Tab from threshold slider to exact value → Ctrl+A/type -21.5 → Tab commit → Shift+Tab → Enter Back to rig"
+              : "Tab six times to note 6 → Ctrl+A/type 10 → Tab commit → Shift+Tab → Enter Back to rig",
       parameter: expectedValue,
       filter: `${category} / ${search} retained`,
       focus: "edited value remains keyboard visible; Enter returns focus to the same chain item",
@@ -102357,6 +102384,10 @@ async function checkDynamicsRecall(review, id, detector, ranges, fields) {
 
 async function runCompressorRigReview(fet) {
   testResult.hidden = false;
+  if (!fet && new URLSearchParams(location.search).get("legacyNumericKeyboard") === "optical") {
+    await runLegacyNumericKeyboardReview("optical");
+    return;
+  }
   try {
     await processorReady;
     const id = fet ? 24 : 23;

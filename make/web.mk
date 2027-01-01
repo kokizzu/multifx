@@ -1125,6 +1125,15 @@ web-test-ui14f107-pedal-compressor-keyboard-review: web-js-check
 	RIG_LEGACY_NUMERIC_KEYBOARD_REVIEW=1 $(PYTHON) scripts/web.py --capture-test-review --review-output "$(UI14F107_PEDAL_COMP_REVIEW_OUTPUT_DIR)/pedal-compressor-390x844.png" --review-width 390 --review-height 844 --review-mobile true --review-selector "#pedal-comp-editor" test-rig-pedal-comp
 	RIG_LEGACY_NUMERIC_KEYBOARD_REVIEW=1 $(PYTHON) scripts/web.py --capture-test-review --review-output "$(UI14F107_PEDAL_COMP_REVIEW_OUTPUT_DIR)/pedal-compressor-1280x900.png" --review-width 1280 --review-height 900 --review-mobile false --review-selector "#pedal-comp-editor" test-rig-pedal-comp
 
+# Review Optical Compressor fractional threshold keyboard entry from discovery through return to the active chain.
+UI14F108_OPTICAL_REVIEW_OUTPUT_DIR ?= /tmp/multifx-ui14f108-optical-review
+.PHONY: web-test-ui14f108-optical-compressor-keyboard-review
+web-test-ui14f108-optical-compressor-keyboard-review: web-js-check
+	mkdir -p "$(UI14F108_OPTICAL_REVIEW_OUTPUT_DIR)"
+	RIG_LEGACY_NUMERIC_KEYBOARD_REVIEW=1 $(PYTHON) scripts/web.py --capture-test-review --review-output "$(UI14F108_OPTICAL_REVIEW_OUTPUT_DIR)/optical-compressor-320x700.png" --review-width 320 --review-height 700 --review-mobile true --review-selector "#optical-editor" test-rig-optical
+	RIG_LEGACY_NUMERIC_KEYBOARD_REVIEW=1 $(PYTHON) scripts/web.py --capture-test-review --review-output "$(UI14F108_OPTICAL_REVIEW_OUTPUT_DIR)/optical-compressor-390x844.png" --review-width 390 --review-height 844 --review-mobile true --review-selector "#optical-editor" test-rig-optical
+	RIG_LEGACY_NUMERIC_KEYBOARD_REVIEW=1 $(PYTHON) scripts/web.py --capture-test-review --review-output "$(UI14F108_OPTICAL_REVIEW_OUTPUT_DIR)/optical-compressor-1280x900.png" --review-width 1280 --review-height 900 --review-mobile false --review-selector "#optical-editor" test-rig-optical
+
 .PHONY: web-test-rig-swell
 web-test-rig-swell: web-js-check
 	$(PYTHON) scripts/web.py test-rig-swell
