@@ -97225,13 +97225,14 @@ async function runLegacyNumericKeyboardReview(effect) {
     const gate = effect === "gate";
     const pedal = effect === "pedal";
     const optical = effect === "optical";
-    if (!studio && !gate && !pedal && !optical && effect !== "diatonic") {
+    const swell = effect === "swell";
+    if (!studio && !gate && !pedal && !optical && !swell && effect !== "diatonic") {
       throw new Error("Unknown legacy numeric keyboard fixture.");
     }
-    const id = studio ? 123 : gate ? 4 : pedal ? 5 : optical ? 23 : 50;
-    const category = studio ? "delay" : gate || pedal || optical ? "dynamics" : "pitch";
+    const id = studio ? 123 : gate ? 4 : pedal ? 5 : optical ? 23 : swell ? 32 : 50;
+    const category = studio ? "delay" : gate || pedal || optical || swell ? "dynamics" : "pitch";
     const search = studio ? "studio pan delay" : gate ? "noise gate" : pedal ? "pedal compressor" :
-      optical ? "optical compressor" : "diatonic harmonizer";
+      optical ? "optical compressor" : swell ? "auto swell" : "diatonic harmonizer";
     const box = effectsList.querySelector(`input[data-effect="${id}"]`);
     const chain = document.getElementById("catalog-rig-chain");
     const catalog = document.querySelector(".effect-catalog-panel");
@@ -97353,6 +97354,17 @@ async function runLegacyNumericKeyboardReview(effect) {
       await waitForKeyboard("rig-legacy-optical-tab", () => document.activeElement === field,
         "Tab did not focus the Optical Compressor threshold exact-value field.");
       assertFocus(field, "Optical Compressor threshold exact-value field");
+    } else if (swell) {
+      field = activeRigExactValueControls.get(autoSwellAttack);
+      expectedValue = "325";
+      if (!field || field.min !== "1" || field.max !== "5000" || field.step !== "1" ||
+          field.offsetHeight < 44 || !field.getAttribute("aria-label")?.includes("Attack")) {
+        throw new Error("Auto Swell attack exact-value field lost its range, accessible name, or touch target.");
+      }
+      autoSwellAttack.focus({ preventScroll: true });
+      await waitForKeyboard("rig-legacy-swell-tab", () => document.activeElement === field,
+        "Tab did not focus the Auto Swell attack exact-value field.");
+      assertFocus(field, "Auto Swell attack exact-value field");
     } else {
       diatonicHarmonizerControls[3].value = "13";
       diatonicHarmonizerControls[3].dispatchEvent(new Event("change", { bubbles: true }));
@@ -97370,7 +97382,8 @@ async function runLegacyNumericKeyboardReview(effect) {
     let committed = false;
     field.addEventListener("change", () => { committed = true; }, { once: true });
     const typeStatus = studio ? "rig-legacy-bpm-type" : gate ? "rig-legacy-gate-type" :
-      pedal ? "rig-legacy-pedal-type" : optical ? "rig-legacy-optical-type" : "rig-legacy-note-type";
+      pedal ? "rig-legacy-pedal-type" : optical ? "rig-legacy-optical-type" :
+        swell ? "rig-legacy-swell-type" : "rig-legacy-note-type";
     await waitForKeyboard(typeStatus, () => {
       if (field.value !== expectedValue) return false;
       if (studio) return Number(delayBpm.value) === 135 && Number(DEFAULT_PARAMETERS.studioPanDelay[9]) === 135;
@@ -97378,19 +97391,24 @@ async function runLegacyNumericKeyboardReview(effect) {
     }, "Keyboard text did not update the native numeric field and its live parameter state.");
 
     const nextFocus = studio ? studioPanDelayTapDivision : gate ? noiseGateAttenuation :
-      pedal ? pedalCompRanges[3] : optical ? opticalCompressorControls[1].input : diatonicCustomScaleNotes[6];
+      pedal ? pedalCompRanges[3] : optical ? opticalCompressorControls[1].input :
+        swell ? autoSwellRelease : diatonicCustomScaleNotes[6];
     const tabNextStatus = studio ? "rig-legacy-bpm-tab-next" : gate ? "rig-legacy-gate-tab-next" :
-      pedal ? "rig-legacy-pedal-tab-next" : optical ? "rig-legacy-optical-tab-next" : "rig-legacy-note-tab-next";
+      pedal ? "rig-legacy-pedal-tab-next" : optical ? "rig-legacy-optical-tab-next" :
+        swell ? "rig-legacy-swell-tab-next" : "rig-legacy-note-tab-next";
     const shiftTabStatus = studio ? "rig-legacy-bpm-shift-tab" : gate ? "rig-legacy-gate-shift-tab" :
-      pedal ? "rig-legacy-pedal-shift-tab" : optical ? "rig-legacy-optical-shift-tab" : "rig-legacy-note-shift-tab";
+      pedal ? "rig-legacy-pedal-shift-tab" : optical ? "rig-legacy-optical-shift-tab" :
+        swell ? "rig-legacy-swell-shift-tab" : "rig-legacy-note-shift-tab";
     const parameterCommitted = () => studio || (gate
       ? DEFAULT_PARAMETERS.noiseGate[0] === -74
       : pedal
         ? Math.abs(DEFAULT_PARAMETERS.pedalCompressor[2] - 0.37) < 1e-12
         : optical
           ? DEFAULT_PARAMETERS.opticalCompressor[0] === -21.5
-          : DEFAULT_PARAMETERS.diatonicHarmonizerCustomScale[6] === 10 &&
-            DEFAULT_PARAMETERS.diatonicHarmonizerCustomScale[7] === 11);
+          : swell
+            ? DEFAULT_PARAMETERS.autoSwell[1] === 325
+            : DEFAULT_PARAMETERS.diatonicHarmonizerCustomScale[6] === 10 &&
+              DEFAULT_PARAMETERS.diatonicHarmonizerCustomScale[7] === 11);
     await waitForKeyboard(tabNextStatus,
       () => committed && document.activeElement === nextFocus && parameterCommitted(),
       "Tab did not commit the typed value and move to the next numeric-editor control.");
@@ -97414,7 +97432,7 @@ async function runLegacyNumericKeyboardReview(effect) {
     await verifyPlayback("Legacy numeric editor close");
     testResult.textContent = JSON.stringify({
       effect: studio ? "Studio Pan Delay" : gate ? "Noise Gate" : pedal ? "Pedal Compressor" :
-        optical ? "Optical Compressor" : "Diatonic Harmonizer",
+        optical ? "Optical Compressor" : swell ? "Auto Swell" : "Diatonic Harmonizer",
       keyboard: studio
         ? "Tab to BPM → Ctrl+A/type 135 → Tab commit → Shift+Tab → Enter Back to rig"
         : gate
@@ -97423,6 +97441,8 @@ async function runLegacyNumericKeyboardReview(effect) {
             ? "Tab from attack slider to exact value → Ctrl+A/type 37 → Tab commit → Shift+Tab → Enter Back to rig"
             : optical
               ? "Tab from threshold slider to exact value → Ctrl+A/type -21.5 → Tab commit → Shift+Tab → Enter Back to rig"
+              : swell
+                ? "Tab from attack slider to exact value → Ctrl+A/type 325 → Tab commit → Shift+Tab → Enter Back to rig"
               : "Tab six times to note 6 → Ctrl+A/type 10 → Tab commit → Shift+Tab → Enter Back to rig",
       parameter: expectedValue,
       filter: `${category} / ${search} retained`,
@@ -102267,6 +102287,10 @@ async function runRotaryRigReview() {
 
 async function runAutoSwellRigReview() {
   testResult.hidden = false;
+  if (new URLSearchParams(location.search).get("legacyNumericKeyboard") === "swell") {
+    await runLegacyNumericKeyboardReview("swell");
+    return;
+  }
   try {
     await processorReady;
     const box = effectsList.querySelector('[data-category="dynamics"] input[data-effect="32"]');

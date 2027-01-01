@@ -1134,6 +1134,15 @@ web-test-ui14f108-optical-compressor-keyboard-review: web-js-check
 	RIG_LEGACY_NUMERIC_KEYBOARD_REVIEW=1 $(PYTHON) scripts/web.py --capture-test-review --review-output "$(UI14F108_OPTICAL_REVIEW_OUTPUT_DIR)/optical-compressor-390x844.png" --review-width 390 --review-height 844 --review-mobile true --review-selector "#optical-editor" test-rig-optical
 	RIG_LEGACY_NUMERIC_KEYBOARD_REVIEW=1 $(PYTHON) scripts/web.py --capture-test-review --review-output "$(UI14F108_OPTICAL_REVIEW_OUTPUT_DIR)/optical-compressor-1280x900.png" --review-width 1280 --review-height 900 --review-mobile false --review-selector "#optical-editor" test-rig-optical
 
+# Review Auto Swell Attack's exact-value keyboard route without repeating its existing DSP review.
+UI14F109_SWELL_REVIEW_OUTPUT_DIR ?= /tmp/multifx-ui14f109-auto-swell-review
+.PHONY: web-test-ui14f109-auto-swell-keyboard-review
+web-test-ui14f109-auto-swell-keyboard-review: web-js-check
+	mkdir -p "$(UI14F109_SWELL_REVIEW_OUTPUT_DIR)"
+	RIG_LEGACY_NUMERIC_KEYBOARD_REVIEW=1 $(PYTHON) scripts/web.py --capture-test-review --review-output "$(UI14F109_SWELL_REVIEW_OUTPUT_DIR)/auto-swell-attack-320x700.png" --review-width 320 --review-height 700 --review-mobile true --review-selector "#swell-editor" test-rig-swell
+	RIG_LEGACY_NUMERIC_KEYBOARD_REVIEW=1 $(PYTHON) scripts/web.py --capture-test-review --review-output "$(UI14F109_SWELL_REVIEW_OUTPUT_DIR)/auto-swell-attack-390x844.png" --review-width 390 --review-height 844 --review-mobile true --review-selector "#swell-editor" test-rig-swell
+	RIG_LEGACY_NUMERIC_KEYBOARD_REVIEW=1 $(PYTHON) scripts/web.py --capture-test-review --review-output "$(UI14F109_SWELL_REVIEW_OUTPUT_DIR)/auto-swell-attack-1280x900.png" --review-width 1280 --review-height 900 --review-mobile false --review-selector "#swell-editor" test-rig-swell
+
 .PHONY: web-test-rig-swell
 web-test-rig-swell: web-js-check
 	$(PYTHON) scripts/web.py test-rig-swell

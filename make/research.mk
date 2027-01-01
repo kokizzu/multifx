@@ -1032,6 +1032,20 @@ apply-ui14f108-optical-keyboard-checkpoint:
 verify-ui14f108-optical-keyboard-checkpoint:
 	$(PYTHON) scripts/record_ui14f108_optical_keyboard_checkpoint.py verify
 
+# Auto Swell Attack keyboard review, distinct from its earlier DSP audit.
+.PHONY: plan-ui14f109-auto-swell-keyboard-checkpoint test-ui14f109-auto-swell-keyboard-checkpoint apply-ui14f109-auto-swell-keyboard-checkpoint verify-ui14f109-auto-swell-keyboard-checkpoint
+plan-ui14f109-auto-swell-keyboard-checkpoint:
+	$(PYTHON) scripts/record_ui14f109_auto_swell_keyboard_checkpoint.py plan
+
+test-ui14f109-auto-swell-keyboard-checkpoint:
+	$(PYTHON) scripts/record_ui14f109_auto_swell_keyboard_checkpoint.py test
+
+apply-ui14f109-auto-swell-keyboard-checkpoint:
+	$(PYTHON) scripts/record_ui14f109_auto_swell_keyboard_checkpoint.py apply
+
+verify-ui14f109-auto-swell-keyboard-checkpoint:
+	$(PYTHON) scripts/record_ui14f109_auto_swell_keyboard_checkpoint.py verify
+
 .PHONY: plan-prime-drum-mute-checkpoint apply-prime-drum-mute-checkpoint verify-prime-drum-mute-checkpoint test-prime-drum-mute-checkpoint
 plan-prime-drum-mute-checkpoint:
 	$(PYTHON) scripts/record_prime_drum_mute_checkpoint.py plan
