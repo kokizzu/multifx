@@ -4638,6 +4638,78 @@ def switch_browser_test(mode: str, review_output: Path | None = None,
             "actionTop:actionRect.top,actionBottom:actionRect.bottom,navBottom,"
             "documentWidth:document.documentElement.scrollWidth}})()"
         )
+    elif (review_output is not None and mode == "rig-wah" and
+          os.environ.get("UI14F115_ENVELOPE_WAH_PAGES_REVIEW") == "1"):
+        review_prepare_expression = (
+            "(async()=>{const category=document.querySelector('#effect-category-filter');"
+            "const search=document.querySelector('#effect-search');"
+            "const result=document.querySelector('#browser-test-result');"
+            "const box=document.querySelector('.effect-row input[data-effect=\"8\"]');"
+            "const editor=document.querySelector('#rig-editor');"
+            "const audio=document.querySelector('#audio-status');const play=document.querySelector('#play-button');"
+            "const file=document.querySelector('#file-name');const meter=document.querySelector('#rig-load');"
+            "if(!category||!search||!result||!box||!editor||!audio||!play||!file||!meter||result.dataset.status!=='passed')"
+            "throw new Error(JSON.stringify({category:Boolean(category),search:Boolean(search),"
+            "result:result?.dataset.status,box:Boolean(box),editor:Boolean(editor),"
+            "audio:audio?.textContent.trim(),file:file?.textContent.trim(),meter:Boolean(meter)}));"
+            "category.value='filter';category.dispatchEvent(new Event('change',{bubbles:true}));"
+            "search.value='envelope wah';search.dispatchEvent(new Event('input',{bubbles:true}));"
+            "if(!box.checked)box.click();"
+            "if(file.textContent.trim()!=='rig.wav')throw new Error('The local Guitar-TECHS source was not retained');"
+            "if(audio.textContent.trim()!=='Playing processed chain')play.click();"
+            "const deadline=performance.now()+3000;while(performance.now()<deadline&&"
+            "audio.textContent.trim()!=='Playing processed chain')await new Promise(requestAnimationFrame);"
+            "if(audio.textContent.trim()!=='Playing processed chain')throw new Error('Local playback did not resume');"
+            "const meterDeadline=performance.now()+2000;while(performance.now()<meterDeadline&&"
+            "meter.textContent.trim()==='Waiting for audio measurements')await new Promise(requestAnimationFrame);"
+            "const edit=document.querySelector('#catalog-rig-chain [data-catalog-rig-edit=\"8\"]');"
+            "if(!edit)throw new Error('Envelope Wah is absent from the selected current rig');"
+            "if(editor.hidden)edit.click();"
+            "const controls=document.querySelector('#touch-wah-editor');"
+            "if(!controls||controls.hidden)throw new Error('Envelope Wah editor is not visible');"
+            "const pages=[...controls.querySelectorAll('.editor-pages button')];"
+            "if(pages.length!==3)"
+            "throw new Error(JSON.stringify({controls:Boolean(controls),hidden:controls?.hidden,pages:pages.length}));"
+            "const sweep=pages[0];if(sweep.getAttribute('aria-pressed')!=='true')sweep.click();"
+            "sweep.focus({preventScroll:true});"
+            "if(document.activeElement!==sweep)throw new Error('Could not focus Sweep before page navigation');"
+            "result.hidden=true;return {passed:category.value==='filter'&&search.value==='envelope wah'&&"
+            "audio.textContent.trim()==='Playing processed chain'&&box.checked&&!editor.hidden,"
+            "audioStatus:audio.textContent.trim(),blockDspStatus:meter.textContent.trim()}})()"
+        )
+        review_before_capture_keys = [
+            ("Tab", False), ("Enter", False), ("Tab", False), ("Enter", False),
+        ]
+        review_before_capture_expression = (
+            "(()=>{const editor=document.querySelector('#touch-wah-editor');"
+            "const audio=document.querySelector('#audio-status');"
+            "const meter=document.querySelector('#rig-load');"
+            "if(!editor)return false;"
+            "const pages=[...editor.querySelectorAll('.editor-pages button')];"
+            "const panels=['touch-wah-Sweep','touch-wah-Range','touch-wah-Feel'].map(id=>document.getElementById(id));"
+            "const feel=pages[2];const nav=document.querySelector('.workspace-nav');"
+            "const actions=document.querySelector('#rig-editor .rig-editor-actions');"
+            "const result=document.querySelector('#browser-test-result');"
+            "if(pages.length!==3||panels.some(panel=>!panel)||!nav||!actions||!result)return false;"
+            "const selected=pages.filter(page=>page.getAttribute('aria-pressed')==='true');"
+            "const navBottom=nav.getBoundingClientRect().bottom;const pageRect=feel.getBoundingClientRect();"
+            "const actionRect=actions.getBoundingClientRect();"
+            "const feelRows=[...panels[2].querySelectorAll('input,select')].map(control=>"
+            "control.closest('label')?.getBoundingClientRect());"
+            "return {passed:result.dataset.status==='passed'&&audio?.textContent.trim()==='Playing processed chain'&&"
+            "selected.length===1&&selected[0]===feel&&"
+            "panels[0].hidden&&panels[1].hidden&&!panels[2].hidden&&document.activeElement===feel&&"
+            "feel.matches(':focus-visible')&&pageRect.height>=44&&pageRect.top>=navBottom&&"
+            "feelRows.length===6&&feelRows.every(rect=>rect&&rect.height>=44&&rect.bottom<=innerHeight)&&"
+            "actionRect.top>=navBottom&&actionRect.bottom<=innerHeight&&"
+            "document.documentElement.scrollWidth<=innerWidth+1,"+
+            "selectedPage:feel.textContent.trim(),focusVisible:feel.matches(':focus-visible'),"
+            "audioStatus:audio?.textContent.trim(),"
+            "blockDspStatus:meter?.textContent.trim(),"
+            "pageHeight:pageRect.height,feelControlHeights:feelRows.map(rect=>rect?.height),"
+            "actionsTop:actionRect.top,actionsBottom:actionRect.bottom,navBottom,"
+            "viewportWidth:innerWidth,documentWidth:document.documentElement.scrollWidth}})()"
+        )
     elif (review_output is not None and mode == "rig-treble" and
           os.environ.get("RIG_LEGACY_NUMERIC_KEYBOARD_REVIEW") == "1" and
           os.environ.get("RIG_LEGACY_NUMERIC_EFFECT") == "treble"):
@@ -6775,6 +6847,8 @@ def switch_browser_test(mode: str, review_output: Path | None = None,
                         os.environ.get("RIG_KEYBOARD_SUMMARY_REVIEW") == "1") or
                     (mode == "rig-handoff" and
                         os.environ.get("RIG_CHAIN_FIRST_REVIEW") == "1") or
+                    (mode == "rig-wah" and
+                     os.environ.get("UI14F115_ENVELOPE_WAH_PAGES_REVIEW") == "1") or
                     (mode == "rig-treble" and keyboard_review) or
                     mode == "workspace-route" or
                     mode == "practice-loop-route" or

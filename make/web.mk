@@ -1179,6 +1179,15 @@ web-test-ui14f114-tbt-discrete-control-review: web-js-check
 	UI14F114_TBT_DISCRETE_CONTROL_REVIEW=1 $(PYTHON) scripts/web.py --capture-test-review --review-output "$(UI14F114_TBT_REVIEW_OUTPUT_DIR)/tube-bias-tremolo-390x844.png" --review-width 390 --review-height 844 --review-mobile true test-rig-tbt
 	UI14F114_TBT_DISCRETE_CONTROL_REVIEW=1 $(PYTHON) scripts/web.py --capture-test-review --review-output "$(UI14F114_TBT_REVIEW_OUTPUT_DIR)/tube-bias-tremolo-1280x900.png" --review-width 1280 --review-height 900 --review-mobile false test-rig-tbt
 
+# Review the Envelope Wah page navigation from Sweep through Range to Feel.
+UI14F115_ENVELOPE_WAH_REVIEW_OUTPUT_DIR ?= /tmp/multifx-ui14f115-envelope-wah-pages
+.PHONY: web-test-ui14f115-envelope-wah-pages-review
+web-test-ui14f115-envelope-wah-pages-review: web-js-check
+	mkdir -p "$(UI14F115_ENVELOPE_WAH_REVIEW_OUTPUT_DIR)"
+	UI14F115_ENVELOPE_WAH_PAGES_REVIEW=1 $(PYTHON) scripts/web.py --capture-test-review --review-output "$(UI14F115_ENVELOPE_WAH_REVIEW_OUTPUT_DIR)/envelope-wah-pages-320x700.png" --review-width 320 --review-height 700 --review-mobile true test-rig-wah
+	UI14F115_ENVELOPE_WAH_PAGES_REVIEW=1 $(PYTHON) scripts/web.py --capture-test-review --review-output "$(UI14F115_ENVELOPE_WAH_REVIEW_OUTPUT_DIR)/envelope-wah-pages-390x844.png" --review-width 390 --review-height 844 --review-mobile true test-rig-wah
+	UI14F115_ENVELOPE_WAH_PAGES_REVIEW=1 $(PYTHON) scripts/web.py --capture-test-review --review-output "$(UI14F115_ENVELOPE_WAH_REVIEW_OUTPUT_DIR)/envelope-wah-pages-1280x900.png" --review-width 1280 --review-height 900 --review-mobile false test-rig-wah
+
 .PHONY: web-test-rig-swell
 web-test-rig-swell: web-js-check
 	$(PYTHON) scripts/web.py test-rig-swell
