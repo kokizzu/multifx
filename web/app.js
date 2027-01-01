@@ -97280,16 +97280,17 @@ async function runLegacyNumericKeyboardReview(effect) {
     const boost = effect === "boost";
     const treble = effect === "treble";
     const vibrato = effect === "vibrato";
-    if (!studio && !gate && !pedal && !optical && !swell && !boost && !treble && !vibrato && effect !== "diatonic") {
+    const notch = effect === "notch";
+    if (!studio && !gate && !pedal && !optical && !swell && !boost && !treble && !vibrato && !notch && effect !== "diatonic") {
       throw new Error("Unknown legacy numeric keyboard fixture.");
     }
     const id = studio ? 123 : gate ? 4 : pedal ? 5 : optical ? 23 : swell ? 32 : boost ? 9 :
-      treble ? 161 : vibrato ? 19 : 50;
+      treble ? 161 : vibrato ? 19 : notch ? 37 : 50;
     const category = studio ? "delay" : gate || pedal || optical || swell ? "dynamics" :
-      boost || treble ? "drive" : vibrato ? "modulation" : "pitch";
+      boost || treble ? "drive" : vibrato ? "modulation" : notch ? "filter" : "pitch";
     const search = studio ? "studio pan delay" : gate ? "noise gate" : pedal ? "pedal compressor" :
       optical ? "optical compressor" : swell ? "auto swell" : boost ? "clean boost" :
-        treble ? "treble booster" : vibrato ? "vibrato" : "diatonic harmonizer";
+        treble ? "treble booster" : vibrato ? "vibrato" : notch ? "notch filter" : "diatonic harmonizer";
     const box = effectsList.querySelector(`input[data-effect="${id}"]`);
     const chain = document.getElementById("catalog-rig-chain");
     const catalog = document.querySelector(".effect-catalog-panel");
@@ -97362,9 +97363,13 @@ async function runLegacyNumericKeyboardReview(effect) {
       }
     };
 
-    if (treble || vibrato) {
-      const family = vibrato ? "Vibrato" : "Treble Booster";
-      const entries = (vibrato ? [
+    if (treble || vibrato || notch) {
+      const family = notch ? "Notch Filter" : vibrato ? "Vibrato" : "Treble Booster";
+      const entries = (notch ? [
+        { name: "frequency", control: notchFilterFrequency, label: "Center frequency", value: "713", output: "713 Hz" },
+        { name: "q", control: notchFilterQ, label: "Q", value: "6.25", output: "6.25" },
+        { name: "mix", control: notchFilterMix, label: "Wet mix", value: "72", output: "72%" },
+      ] : vibrato ? [
         { name: "rate", control: vibratoRate, label: "Rate", value: "6.2", controlValue: "6.2", output: "6.2 Hz" },
         { name: "depth", control: vibratoDepth, label: "Depth", value: "0.42", controlValue: "0.42", output: "0.42 ms" },
         { name: "mix", control: vibratoMix, label: "Wet mix", value: "65", controlValue: "0.65", output: "65%" },
@@ -97407,7 +97412,7 @@ async function runLegacyNumericKeyboardReview(effect) {
         const before = entry.control.value;
         const beforeDisplay = entry.display.value;
         entry.control.focus();
-        const statusPrefix = vibrato ? "rig-legacy-vibrato" : "rig-legacy-treble";
+        const statusPrefix = notch ? "rig-legacy-notch" : vibrato ? "rig-legacy-vibrato" : "rig-legacy-treble";
         await waitForKeyboard(
           `${statusPrefix}-${entry.name}-field-tab`,
           () => document.activeElement === entry.field,
@@ -97458,7 +97463,7 @@ async function runLegacyNumericKeyboardReview(effect) {
       }
       await verifyPlayback(`${family} editor close`);
       testResult.textContent = JSON.stringify({
-        effect: vibrato ? "Vibrato · project-authored" : "Treble Booster · project-authored, no Rangemaster parity",
+        effect: notch ? "Notch Filter" : vibrato ? "Vibrato · project-authored" : "Treble Booster · project-authored, no Rangemaster parity",
         values: entries.map(({ label, value, output }) => `${label}: ${value} → ${output}`),
         keyboard: `Tab → Ctrl+A/type exact value → Tab commit → Shift+Tab for each control; Enter returns to same chain item`,
         filter: `${category} / ${search} retained`,
@@ -102001,6 +102006,10 @@ async function runRangeRigReview({ id, category, name, first, defaults, displaye
 
 async function runNotchRigReview() {
   testResult.hidden = false;
+  if (new URLSearchParams(location.search).get("legacyNumericKeyboard") === "notch") {
+    await runLegacyNumericKeyboardReview("notch");
+    return;
+  }
   try {
     await processorReady;
     const box = effectsList.querySelector('[data-category="filter"] input[data-effect="37"]');

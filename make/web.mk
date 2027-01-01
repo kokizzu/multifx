@@ -1188,6 +1188,16 @@ web-test-ui14f115-envelope-wah-pages-review: web-js-check
 	UI14F115_ENVELOPE_WAH_PAGES_REVIEW=1 $(PYTHON) scripts/web.py --capture-test-review --review-output "$(UI14F115_ENVELOPE_WAH_REVIEW_OUTPUT_DIR)/envelope-wah-pages-390x844.png" --review-width 390 --review-height 844 --review-mobile true test-rig-wah
 	UI14F115_ENVELOPE_WAH_PAGES_REVIEW=1 $(PYTHON) scripts/web.py --capture-test-review --review-output "$(UI14F115_ENVELOPE_WAH_REVIEW_OUTPUT_DIR)/envelope-wah-pages-1280x900.png" --review-width 1280 --review-height 900 --review-mobile false test-rig-wah
 
+# Review the Notch Filter exact-value keyboard path in the chain-first workspace.
+UI14F116_NOTCH_REVIEW_OUTPUT_DIR ?= /tmp/multifx-ui14f116-notch-review
+.PHONY: web-test-ui14f116-notch-keyboard-review
+web-test-ui14f116-notch-keyboard-review: web-js-check
+	mkdir -p "$(UI14F116_NOTCH_REVIEW_OUTPUT_DIR)"
+	RIG_LEGACY_NUMERIC_KEYBOARD_REVIEW=1 RIG_LEGACY_NUMERIC_EFFECT=notch $(PYTHON) scripts/web.py --capture-test-review --review-output "$(UI14F116_NOTCH_REVIEW_OUTPUT_DIR)/notch-320x700.png" --review-width 320 --review-height 700 --review-mobile true --review-selector "#notch-filter-mix-exact-value" test-rig-notch
+	RIG_LEGACY_NUMERIC_KEYBOARD_REVIEW=1 RIG_LEGACY_NUMERIC_EFFECT=notch $(PYTHON) scripts/web.py --capture-test-review --review-output "$(UI14F116_NOTCH_REVIEW_OUTPUT_DIR)/notch-390x844.png" --review-width 390 --review-height 844 --review-mobile true --review-selector "#notch-filter-mix-exact-value" test-rig-notch
+	RIG_LEGACY_NUMERIC_KEYBOARD_REVIEW=1 RIG_LEGACY_NUMERIC_EFFECT=notch $(PYTHON) scripts/web.py --capture-test-review --review-output "$(UI14F116_NOTCH_REVIEW_OUTPUT_DIR)/notch-1280x900.png" --review-width 1280 --review-height 900 --review-mobile false --review-selector "#notch-filter-mix-exact-value" test-rig-notch
+	UI14F116_NOTCH_CAPTURE_ACTIONS=1 RIG_LEGACY_NUMERIC_KEYBOARD_REVIEW=1 RIG_LEGACY_NUMERIC_EFFECT=notch $(PYTHON) scripts/web.py --capture-test-review --review-output "$(UI14F116_NOTCH_REVIEW_OUTPUT_DIR)/notch-actions-320x700.png" --review-width 320 --review-height 700 --review-mobile true --review-selector "#rig-editor-close" test-rig-notch
+
 .PHONY: web-test-rig-swell
 web-test-rig-swell: web-js-check
 	$(PYTHON) scripts/web.py test-rig-swell

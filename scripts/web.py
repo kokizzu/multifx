@@ -1421,6 +1421,11 @@ def run_chrome_page(chrome: str, profile: Path, url: str,
                             for name in ("rate", "depth", "mix")
                             for suffix in ("field-tab", "commit-tab", "shift-tab")
                         },
+                        **{
+                            f"rig-legacy-notch-{name}-{suffix}": ("Tab", "Tab", 9)
+                            for name in ("frequency", "q", "mix")
+                            for suffix in ("field-tab", "commit-tab", "shift-tab")
+                        },
                         "practice-loop-play-enter": ("Enter", "Enter", 13),
                         "practice-loop-mark-a-enter": ("Enter", "Enter", 13),
                         "practice-loop-mark-b-tab": ("Tab", "Tab", 9),
@@ -1617,7 +1622,12 @@ def run_chrome_page(chrome: str, profile: Path, url: str,
                         "rig-legacy-vibrato-depth-type": "0.42",
                         "rig-legacy-vibrato-mix-type": "65",
                     }
-                    numeric_keyboard_values = treble_numeric_values | vibrato_numeric_values
+                    notch_numeric_values = {
+                        "rig-legacy-notch-frequency-type": "713",
+                        "rig-legacy-notch-q-type": "6.25",
+                        "rig-legacy-notch-mix-type": "72",
+                    }
+                    numeric_keyboard_values = treble_numeric_values | vibrato_numeric_values | notch_numeric_values
                     if (drive_keyboard_waits and status in numeric_keyboard_values and
                             status not in sent_keyboard_statuses):
                         for event_type in ("keyDown", "keyUp"):
@@ -1707,7 +1717,9 @@ def run_chrome_page(chrome: str, profile: Path, url: str,
                             "rig-add-source-shift-tab",
                         } or (isinstance(status, str) and status.startswith("rig-legacy-treble-") and
                               status.endswith("-shift-tab")) or (isinstance(status, str) and
-                              status.startswith("rig-legacy-vibrato-") and status.endswith("-shift-tab"))
+                              status.startswith("rig-legacy-vibrato-") and status.endswith("-shift-tab")) or (
+                                  isinstance(status, str) and status.startswith("rig-legacy-notch-") and
+                                  status.endswith("-shift-tab"))
                         control = status in {
                             "scene-save-name-select-all",
                             "scene-overwrite-name-select-all",
@@ -4757,6 +4769,50 @@ def switch_browser_test(mode: str, review_output: Path | None = None,
             "actionsTop:actionRect.top,actionsBottom:actionRect.bottom,navBottom,"
             "viewportWidth:innerWidth,documentWidth:document.documentElement.scrollWidth}})()"
         )
+    elif (review_output is not None and mode == "rig-notch" and
+          os.environ.get("RIG_LEGACY_NUMERIC_KEYBOARD_REVIEW") == "1" and
+          os.environ.get("RIG_LEGACY_NUMERIC_EFFECT") == "notch"):
+        capture_actions = os.environ.get("UI14F116_NOTCH_CAPTURE_ACTIONS") == "1"
+        review_prepare_expression = (
+            "(async()=>{const category=document.querySelector('#effect-category-filter');"
+            "const search=document.querySelector('#effect-search');const result=document.querySelector('#browser-test-result');"
+            "const box=document.querySelector('.effect-row input[data-effect=\"37\"]');"
+            "const editor=document.querySelector('#rig-editor');"
+            "if(!category||!search||!result||!box||!editor||result.dataset.status!=='passed')"
+            "throw new Error(JSON.stringify({category:Boolean(category),search:Boolean(search),"
+            "result:result?.dataset.status,box:Boolean(box),editor:Boolean(editor)}));"
+            "category.value='filter';category.dispatchEvent(new Event('change',{bubbles:true}));"
+            "search.value='notch filter';search.dispatchEvent(new Event('input',{bubbles:true}));"
+            "if(!box.checked)box.click();"
+            "const edit=document.querySelector('#catalog-rig-chain [data-catalog-rig-edit=\"37\"]');"
+            "if(!edit)throw new Error('Notch Filter is absent from the active chain');"
+            "if(editor.hidden)edit.click();"
+            "const ids=['notch-filter-frequency-hz','notch-filter-q','notch-filter-mix'];"
+            "const values=['713','6.25','72'];"
+            "const controls=ids.map(id=>document.getElementById(id));"
+            "const fields=ids.map(id=>document.getElementById(id+'-exact-value'));"
+            "if(controls.some(control=>!control)||fields.some((field,index)=>!field||field.value!==values[index]||field.hidden))"
+            "throw new Error(JSON.stringify({values:fields.map(field=>field?.value),expected:values}));"
+            "const field=fields.at(-1);const actions=document.querySelector('#rig-editor .rig-editor-actions');"
+            "const captureActions=" + ("true" if capture_actions else "false") + ";"
+            "const target=captureActions?document.querySelector('#rig-editor-close'):field;"
+            "if(!actions||!target)throw new Error('Notch editor is missing its action row or focus target');"
+            "target.focus({preventScroll:true});target.scrollIntoView({block:'center'});"
+            "await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));"
+            "const nav=document.querySelector('.workspace-nav');"
+            "const rect=target.getBoundingClientRect();const navBottom=nav?.getBoundingClientRect().bottom||0;"
+            "const actionRect=actions?.getBoundingClientRect();"
+            "const checks={editorVisible:!editor.hidden&&editor.contains(controls[0])&&controls.every(control=>editor.contains(control)),"
+            "filtersRetained:category.value==='filter'&&search.value==='notch filter',"
+            "focusVisible:document.activeElement===target&&target.matches(':focus-visible'),"
+            "fieldsLabeled:fields.every((input,index)=>input.getAttribute('aria-label')?.includes(['Center frequency','Q','Wet mix'][index])),"
+            "targetsAtLeast44px:fields.every(input=>input.getBoundingClientRect().height>=44),"
+            "focusedFieldInBounds:rect.top>=navBottom&&rect.bottom<=innerHeight&&rect.left>=0&&rect.right<=innerWidth,"
+            "actionsInBounds:!captureActions||Boolean(actionRect&&actionRect.top>=navBottom&&actionRect.bottom<=innerHeight),"
+            "noHorizontalOverflow:document.documentElement.scrollWidth<=innerWidth+1};"
+            "if(Object.values(checks).some(value=>!value))throw new Error(JSON.stringify(checks));"
+            "return {passed:true,checks,values:fields.map(input=>input.value),viewport:`${innerWidth}x${innerHeight}`}})()"
+        )
     elif (review_output is not None and mode == "rig-treble" and
           os.environ.get("RIG_LEGACY_NUMERIC_KEYBOARD_REVIEW") == "1" and
           os.environ.get("RIG_LEGACY_NUMERIC_EFFECT") == "treble"):
@@ -6806,7 +6862,7 @@ def switch_browser_test(mode: str, review_output: Path | None = None,
                 url += "&compactDeleteReview=1&compactEmptySaveReview=1"
             if mode == "rig-saved" and os.environ.get("PRESET_UNSUPPORTED_ORDER_REVIEW") == "1":
                 url += "&unsupportedOrderReview=1"
-            if keyboard_review and mode in {"rig-studio-delay", "rig-diatonic", "rig-gate", "rig-pedal-comp", "rig-optical", "rig-swell", "rig-boost", "rig-treble", "rig-vibrato"}:
+            if keyboard_review and mode in {"rig-studio-delay", "rig-diatonic", "rig-gate", "rig-pedal-comp", "rig-optical", "rig-swell", "rig-boost", "rig-treble", "rig-vibrato", "rig-notch"}:
                 url += "&legacyNumericKeyboard=" + (
                     "studio" if mode == "rig-studio-delay" else
                     "gate" if mode == "rig-gate" else
@@ -6815,7 +6871,8 @@ def switch_browser_test(mode: str, review_output: Path | None = None,
                     "swell" if mode == "rig-swell" else
                     "boost" if mode == "rig-boost" else
                     "treble" if mode == "rig-treble" else
-                    "vibrato" if mode == "rig-vibrato" else "diatonic"
+                    "vibrato" if mode == "rig-vibrato" else
+                    "notch" if mode == "rig-notch" else "diatonic"
                 )
             if mode == "rig-export" and os.environ.get("PRESET_SHARE_IMPORT_REVIEW") == "1":
                 phase = os.environ.get("PRESET_SHARE_IMPORT_PHASE", "applied")
@@ -6899,7 +6956,7 @@ def switch_browser_test(mode: str, review_output: Path | None = None,
                     (mode == "rig-treble" and keyboard_review) or
                     mode == "workspace-route" or
                     mode == "practice-loop-route" or
-                    (keyboard_review and mode in {"rig-studio-delay", "rig-diatonic", "rig-gate", "rig-pedal-comp", "rig-optical", "rig-swell", "rig-boost", "rig-treble", "rig-vibrato"})
+                    (keyboard_review and mode in {"rig-studio-delay", "rig-diatonic", "rig-gate", "rig-pedal-comp", "rig-optical", "rig-swell", "rig-boost", "rig-treble", "rig-vibrato", "rig-notch"})
                 ),
                 drive_touch_waits=(
                     (mode == "rig-replace" and
