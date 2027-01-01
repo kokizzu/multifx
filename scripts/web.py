@@ -1406,6 +1406,9 @@ def run_chrome_page(chrome: str, profile: Path, url: str,
                         "rig-legacy-swell-tab": ("Tab", "Tab", 9),
                         "rig-legacy-swell-tab-next": ("Tab", "Tab", 9),
                         "rig-legacy-swell-shift-tab": ("Tab", "Tab", 9),
+                        "rig-legacy-boost-tab": ("Tab", "Tab", 9),
+                        "rig-legacy-boost-tab-next": ("Tab", "Tab", 9),
+                        "rig-legacy-boost-shift-tab": ("Tab", "Tab", 9),
                         "rig-legacy-note-tab-next": ("Tab", "Tab", 9),
                         "rig-legacy-note-shift-tab": ("Tab", "Tab", 9),
                         "practice-loop-play-enter": ("Enter", "Enter", 13),
@@ -1594,7 +1597,8 @@ def run_chrome_page(chrome: str, profile: Path, url: str,
                         sent_keyboard_statuses.add(status)
                     if (drive_keyboard_waits and status in {
                             "rig-legacy-bpm-type", "rig-legacy-gate-type", "rig-legacy-pedal-type",
-                            "rig-legacy-optical-type", "rig-legacy-swell-type", "rig-legacy-note-type",
+                            "rig-legacy-optical-type", "rig-legacy-swell-type", "rig-legacy-boost-type",
+                            "rig-legacy-note-type",
                     } and status not in sent_keyboard_statuses):
                         for event_type in ("keyDown", "keyUp"):
                             cdp_call(sock, stream, command_id, "Input.dispatchKeyEvent", {
@@ -1611,7 +1615,8 @@ def run_chrome_page(chrome: str, profile: Path, url: str,
                                      "-74" if status == "rig-legacy-gate-type" else
                                      "37" if status == "rig-legacy-pedal-type" else
                                      "-21.5" if status == "rig-legacy-optical-type" else
-                                     "325" if status == "rig-legacy-swell-type" else "10"),
+                                     "325" if status == "rig-legacy-swell-type" else
+                                     "5.5" if status == "rig-legacy-boost-type" else "10"),
                         })
                         command_id += 1
                         sent_keyboard_statuses.add(status)
@@ -1656,6 +1661,7 @@ def run_chrome_page(chrome: str, profile: Path, url: str,
                             "rig-legacy-pedal-shift-tab",
                             "rig-legacy-optical-shift-tab",
                             "rig-legacy-swell-shift-tab",
+                            "rig-legacy-boost-shift-tab",
                             "rig-legacy-note-shift-tab",
                             "scene-keyboard-stop-shift-tab",
                             "rig-add-source-shift-tab",
@@ -4703,6 +4709,25 @@ def switch_browser_test(mode: str, review_output: Path | None = None,
             "return field.value==='325'&&slider.value==='325'&&document.activeElement===field&&"
             "category.value==='dynamics'&&search.value==='auto swell'})()"
         )
+    elif keyboard_review and review_output is not None and mode == "rig-boost":
+        review_prepare_expression = (
+            "(()=>{const category=document.querySelector('#effect-category-filter');"
+            "const search=document.querySelector('#effect-search');"
+            "const box=document.querySelector('.effect-row input[data-effect=\"9\"]');"
+            "if(!category||!search||!box)return false;category.value='drive';"
+            "category.dispatchEvent(new Event('change',{bubbles:true}));"
+            "search.value='clean boost';search.dispatchEvent(new Event('input',{bubbles:true}));"
+            "if(!box.checked)box.click();"
+            "const edit=document.querySelector('#catalog-rig-chain [data-catalog-rig-edit=\"9\"]');"
+            "if(!edit)return false;edit.click();"
+            "const field=document.querySelector('#clean-boost-db-exact-value');"
+            "const slider=document.querySelector('#clean-boost-db');"
+            "if(!field||!slider)return false;field.value='5.5';"
+            "field.dispatchEvent(new KeyboardEvent('keydown',{key:'Enter',bubbles:true}));"
+            "field.focus();field.scrollIntoView({block:'center'});"
+            "return field.value==='5.5'&&slider.value==='5.5'&&document.activeElement===field&&"
+            "category.value==='drive'&&search.value==='clean boost'})()"
+        )
     elif mode == "practice-loop-keyboard" and review_output is not None:
         review_prepare_expression = (
             "(()=>{const panel=document.querySelector('.practice-loop-panel');"
@@ -6521,13 +6546,14 @@ def switch_browser_test(mode: str, review_output: Path | None = None,
                 url += "&compactDeleteReview=1&compactEmptySaveReview=1"
             if mode == "rig-saved" and os.environ.get("PRESET_UNSUPPORTED_ORDER_REVIEW") == "1":
                 url += "&unsupportedOrderReview=1"
-            if keyboard_review and mode in {"rig-studio-delay", "rig-diatonic", "rig-gate", "rig-pedal-comp", "rig-optical", "rig-swell"}:
+            if keyboard_review and mode in {"rig-studio-delay", "rig-diatonic", "rig-gate", "rig-pedal-comp", "rig-optical", "rig-swell", "rig-boost"}:
                 url += "&legacyNumericKeyboard=" + (
                     "studio" if mode == "rig-studio-delay" else
                     "gate" if mode == "rig-gate" else
                     "pedal" if mode == "rig-pedal-comp" else
                     "optical" if mode == "rig-optical" else
-                    "swell" if mode == "rig-swell" else "diatonic"
+                    "swell" if mode == "rig-swell" else
+                    "boost" if mode == "rig-boost" else "diatonic"
                 )
             if mode == "rig-export" and os.environ.get("PRESET_SHARE_IMPORT_REVIEW") == "1":
                 phase = os.environ.get("PRESET_SHARE_IMPORT_PHASE", "applied")
@@ -6608,7 +6634,7 @@ def switch_browser_test(mode: str, review_output: Path | None = None,
                         os.environ.get("RIG_CHAIN_FIRST_REVIEW") == "1") or
                     mode == "workspace-route" or
                     mode == "practice-loop-route" or
-                    (keyboard_review and mode in {"rig-studio-delay", "rig-diatonic", "rig-gate", "rig-pedal-comp", "rig-optical", "rig-swell"})
+                    (keyboard_review and mode in {"rig-studio-delay", "rig-diatonic", "rig-gate", "rig-pedal-comp", "rig-optical", "rig-swell", "rig-boost"})
                 ),
                 drive_touch_waits=(
                     (mode == "rig-replace" and

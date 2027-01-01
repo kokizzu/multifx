@@ -1143,6 +1143,15 @@ web-test-ui14f109-auto-swell-keyboard-review: web-js-check
 	RIG_LEGACY_NUMERIC_KEYBOARD_REVIEW=1 $(PYTHON) scripts/web.py --capture-test-review --review-output "$(UI14F109_SWELL_REVIEW_OUTPUT_DIR)/auto-swell-attack-390x844.png" --review-width 390 --review-height 844 --review-mobile true --review-selector "#swell-editor" test-rig-swell
 	RIG_LEGACY_NUMERIC_KEYBOARD_REVIEW=1 $(PYTHON) scripts/web.py --capture-test-review --review-output "$(UI14F109_SWELL_REVIEW_OUTPUT_DIR)/auto-swell-attack-1280x900.png" --review-width 1280 --review-height 900 --review-mobile false --review-selector "#swell-editor" test-rig-swell
 
+# Review Clean Boost's 0.5 dB exact-value keyboard path and comparison selector in the chain-first editor.
+UI14F110_BOOST_REVIEW_OUTPUT_DIR ?= /tmp/multifx-ui14f110-clean-boost-review
+.PHONY: web-test-ui14f110-clean-boost-keyboard-review
+web-test-ui14f110-clean-boost-keyboard-review: web-js-check
+	mkdir -p "$(UI14F110_BOOST_REVIEW_OUTPUT_DIR)"
+	RIG_LEGACY_NUMERIC_KEYBOARD_REVIEW=1 $(PYTHON) scripts/web.py --capture-test-review --review-output "$(UI14F110_BOOST_REVIEW_OUTPUT_DIR)/clean-boost-320x700.png" --review-width 320 --review-height 700 --review-mobile true --review-selector "#boost-editor" test-rig-boost
+	RIG_LEGACY_NUMERIC_KEYBOARD_REVIEW=1 $(PYTHON) scripts/web.py --capture-test-review --review-output "$(UI14F110_BOOST_REVIEW_OUTPUT_DIR)/clean-boost-390x844.png" --review-width 390 --review-height 844 --review-mobile true --review-selector "#boost-editor" test-rig-boost
+	RIG_LEGACY_NUMERIC_KEYBOARD_REVIEW=1 $(PYTHON) scripts/web.py --capture-test-review --review-output "$(UI14F110_BOOST_REVIEW_OUTPUT_DIR)/clean-boost-1280x900.png" --review-width 1280 --review-height 900 --review-mobile false --review-selector "#boost-editor" test-rig-boost
+
 .PHONY: web-test-rig-swell
 web-test-rig-swell: web-js-check
 	$(PYTHON) scripts/web.py test-rig-swell
