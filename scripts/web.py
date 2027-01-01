@@ -1432,6 +1432,11 @@ def run_chrome_page(chrome: str, profile: Path, url: str,
                             for suffix in ("field-tab", "commit-tab", "shift-tab")
                         },
                         "rig-legacy-formant-output-enter": ("Enter", "Enter", 13),
+                        **{
+                            f"rig-legacy-harmonic-{name}-{suffix}": ("Tab", "Tab", 9)
+                            for name in ("root", "decay", "brightness", "mix")
+                            for suffix in ("field-tab", "commit-tab", "shift-tab")
+                        },
                         "practice-loop-play-enter": ("Enter", "Enter", 13),
                         "practice-loop-mark-a-enter": ("Enter", "Enter", 13),
                         "practice-loop-mark-b-tab": ("Tab", "Tab", 9),
@@ -1639,7 +1644,16 @@ def run_chrome_page(chrome: str, profile: Path, url: str,
                         "rig-legacy-formant-level-type": "-2",
                         "rig-legacy-formant-balance-type": "-25",
                     }
-                    numeric_keyboard_values = treble_numeric_values | vibrato_numeric_values | notch_numeric_values | formant_numeric_values
+                    harmonic_numeric_values = {
+                        "rig-legacy-harmonic-root-type": "392",
+                        "rig-legacy-harmonic-decay-type": "2.75",
+                        "rig-legacy-harmonic-brightness-type": "42",
+                        "rig-legacy-harmonic-mix-type": "68",
+                    }
+                    numeric_keyboard_values = (
+                        treble_numeric_values | vibrato_numeric_values | notch_numeric_values |
+                        formant_numeric_values | harmonic_numeric_values
+                    )
                     if (drive_keyboard_waits and status in numeric_keyboard_values and
                             status not in sent_keyboard_statuses):
                         for event_type in ("keyDown", "keyUp"):
@@ -1733,6 +1747,8 @@ def run_chrome_page(chrome: str, profile: Path, url: str,
                                   isinstance(status, str) and status.startswith("rig-legacy-notch-") and
                                   status.endswith("-shift-tab")) or (
                                   isinstance(status, str) and status.startswith("rig-legacy-formant-") and
+                                  status.endswith("-shift-tab")) or (
+                                  isinstance(status, str) and status.startswith("rig-legacy-harmonic-") and
                                   status.endswith("-shift-tab"))
                         control = status in {
                             "scene-save-name-select-all",
@@ -4877,6 +4893,52 @@ def switch_browser_test(mode: str, review_output: Path | None = None,
             "if(Object.values(checks).some(value=>!value))throw new Error(JSON.stringify(checks));"
             "return {passed:true,checks,values:fields.map(input=>input.value),viewport:`${innerWidth}x${innerHeight}`}})()"
         )
+    elif (review_output is not None and mode == "rig-resonator" and
+          os.environ.get("RIG_LEGACY_NUMERIC_KEYBOARD_REVIEW") == "1" and
+          os.environ.get("RIG_LEGACY_NUMERIC_EFFECT") == "harmonic"):
+        capture_actions = os.environ.get("UI14F118_HARMONIC_CAPTURE_ACTIONS") == "1"
+        review_prepare_expression = (
+            "(async()=>{const category=document.querySelector('#effect-category-filter');"
+            "const search=document.querySelector('#effect-search');const result=document.querySelector('#browser-test-result');"
+            "const box=document.querySelector('.effect-row input[data-effect=\"44\"]');"
+            "const editor=document.querySelector('#rig-editor');"
+            "if(!category||!search||!result||!box||!editor||result.dataset.status!=='passed')"
+            "throw new Error(JSON.stringify({category:Boolean(category),search:Boolean(search),"
+            "result:result?.dataset.status,box:Boolean(box),editor:Boolean(editor)}));"
+            "category.value='resonator';category.dispatchEvent(new Event('change',{bubbles:true}));"
+            "search.value='harmonic resonator';search.dispatchEvent(new Event('input',{bubbles:true}));"
+            "if(!box.checked)box.click();"
+            "const edit=document.querySelector('#catalog-rig-chain [data-catalog-rig-edit=\"44\"]');"
+            "if(!edit)throw new Error('Harmonic Resonator is absent from the active chain');"
+            "if(editor.hidden)edit.click();"
+            "const ids=['harmonic-resonator-root-frequency-hz','harmonic-resonator-decay-seconds',"
+            "'harmonic-resonator-brightness','harmonic-resonator-mix'];"
+            "const values=['392','2.75','42','68'];"
+            "const labels=['Root frequency','Decay','Brightness','Wet mix'];"
+            "const controls=ids.map(id=>document.getElementById(id));"
+            "const fields=ids.map(id=>document.getElementById(id+'-exact-value'));"
+            "if(controls.some(control=>!control)||fields.some((field,index)=>!field||field.value!==values[index]||field.hidden||"
+            "!field.getAttribute('aria-label')?.includes(labels[index])))"
+            "throw new Error(JSON.stringify({values:fields.map(field=>field?.value),expected:values}));"
+            "const actions=document.querySelector('#rig-editor .rig-editor-actions');"
+            "const captureActions=" + ("true" if capture_actions else "false") + ";"
+            "const target=captureActions?document.querySelector('#rig-editor-close'):fields.at(-1);"
+            "if(!actions||!target)throw new Error('Harmonic Resonator editor is missing its action row or focus target');"
+            "target.focus({preventScroll:true});target.scrollIntoView({block:'center'});"
+            "await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));"
+            "const nav=document.querySelector('.workspace-nav');"
+            "const rect=target.getBoundingClientRect();const navBottom=nav?.getBoundingClientRect().bottom||0;"
+            "const actionRect=actions.getBoundingClientRect();"
+            "const checks={editorVisible:!editor.hidden&&controls.every(control=>editor.contains(control)),"
+            "filtersRetained:category.value==='resonator'&&search.value==='harmonic resonator',"
+            "focusVisible:document.activeElement===target&&target.matches(':focus-visible'),"
+            "targetsAtLeast44px:fields.every(input=>input.getBoundingClientRect().height>=44),"
+            "focusedTargetInBounds:rect.top>=navBottom&&rect.bottom<=innerHeight&&rect.left>=0&&rect.right<=innerWidth,"
+            "actionsInBounds:!captureActions||Boolean(actionRect&&actionRect.top>=navBottom&&actionRect.bottom<=innerHeight),"
+            "noHorizontalOverflow:document.documentElement.scrollWidth<=innerWidth+1};"
+            "if(Object.values(checks).some(value=>!value))throw new Error(JSON.stringify(checks));"
+            "return {passed:true,checks,values:fields.map(input=>input.value),viewport:`${innerWidth}x${innerHeight}`}})()"
+        )
     elif (review_output is not None and mode == "rig-treble" and
           os.environ.get("RIG_LEGACY_NUMERIC_KEYBOARD_REVIEW") == "1" and
           os.environ.get("RIG_LEGACY_NUMERIC_EFFECT") == "treble"):
@@ -6926,7 +6988,7 @@ def switch_browser_test(mode: str, review_output: Path | None = None,
                 url += "&compactDeleteReview=1&compactEmptySaveReview=1"
             if mode == "rig-saved" and os.environ.get("PRESET_UNSUPPORTED_ORDER_REVIEW") == "1":
                 url += "&unsupportedOrderReview=1"
-            if keyboard_review and mode in {"rig-studio-delay", "rig-diatonic", "rig-gate", "rig-pedal-comp", "rig-optical", "rig-swell", "rig-boost", "rig-treble", "rig-vibrato", "rig-notch", "rig-formant"}:
+            if keyboard_review and mode in {"rig-studio-delay", "rig-diatonic", "rig-gate", "rig-pedal-comp", "rig-optical", "rig-swell", "rig-boost", "rig-treble", "rig-vibrato", "rig-notch", "rig-formant", "rig-resonator"}:
                 url += "&legacyNumericKeyboard=" + (
                     "studio" if mode == "rig-studio-delay" else
                     "gate" if mode == "rig-gate" else
@@ -6937,7 +6999,8 @@ def switch_browser_test(mode: str, review_output: Path | None = None,
                     "treble" if mode == "rig-treble" else
                     "vibrato" if mode == "rig-vibrato" else
                     "notch" if mode == "rig-notch" else
-                    "formant" if mode == "rig-formant" else "diatonic"
+                    "formant" if mode == "rig-formant" else
+                    "harmonic" if mode == "rig-resonator" else "diatonic"
                 )
             if mode == "rig-export" and os.environ.get("PRESET_SHARE_IMPORT_REVIEW") == "1":
                 phase = os.environ.get("PRESET_SHARE_IMPORT_PHASE", "applied")
@@ -7021,7 +7084,7 @@ def switch_browser_test(mode: str, review_output: Path | None = None,
                     (mode == "rig-treble" and keyboard_review) or
                     mode == "workspace-route" or
                     mode == "practice-loop-route" or
-                    (keyboard_review and mode in {"rig-studio-delay", "rig-diatonic", "rig-gate", "rig-pedal-comp", "rig-optical", "rig-swell", "rig-boost", "rig-treble", "rig-vibrato", "rig-notch", "rig-formant"})
+                    (keyboard_review and mode in {"rig-studio-delay", "rig-diatonic", "rig-gate", "rig-pedal-comp", "rig-optical", "rig-swell", "rig-boost", "rig-treble", "rig-vibrato", "rig-notch", "rig-formant", "rig-resonator"})
                 ),
                 drive_touch_waits=(
                     (mode == "rig-replace" and

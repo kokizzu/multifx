@@ -1208,6 +1208,16 @@ web-test-ui14f117-formant-output-keyboard-review: web-js-check
 	RIG_LEGACY_NUMERIC_KEYBOARD_REVIEW=1 RIG_LEGACY_NUMERIC_EFFECT=formant $(PYTHON) scripts/web.py --capture-test-review --review-output "$(UI14F117_FORMANT_REVIEW_OUTPUT_DIR)/formant-output-1280x900.png" --review-width 1280 --review-height 900 --review-mobile false --review-selector "#formant-filter-balance-percent-exact-value" test-rig-formant
 	UI14F117_FORMANT_CAPTURE_ACTIONS=1 RIG_LEGACY_NUMERIC_KEYBOARD_REVIEW=1 RIG_LEGACY_NUMERIC_EFFECT=formant $(PYTHON) scripts/web.py --capture-test-review --review-output "$(UI14F117_FORMANT_REVIEW_OUTPUT_DIR)/formant-actions-320x700.png" --review-width 320 --review-height 700 --review-mobile true --review-selector "#rig-editor-close" test-rig-formant
 
+# Review Harmonic Resonator exact-value keyboard editing and compact actions.
+UI14F118_HARMONIC_REVIEW_OUTPUT_DIR ?= /tmp/multifx-ui14f118-harmonic-review
+.PHONY: web-test-ui14f118-harmonic-keyboard-review
+web-test-ui14f118-harmonic-keyboard-review: web-js-check
+	mkdir -p "$(UI14F118_HARMONIC_REVIEW_OUTPUT_DIR)"
+	RIG_LEGACY_NUMERIC_KEYBOARD_REVIEW=1 RIG_LEGACY_NUMERIC_EFFECT=harmonic $(PYTHON) scripts/web.py --capture-test-review --review-output "$(UI14F118_HARMONIC_REVIEW_OUTPUT_DIR)/harmonic-320x700.png" --review-width 320 --review-height 700 --review-mobile true --review-selector "#harmonic-resonator-mix-exact-value" test-rig-resonator
+	RIG_LEGACY_NUMERIC_KEYBOARD_REVIEW=1 RIG_LEGACY_NUMERIC_EFFECT=harmonic $(PYTHON) scripts/web.py --capture-test-review --review-output "$(UI14F118_HARMONIC_REVIEW_OUTPUT_DIR)/harmonic-390x844.png" --review-width 390 --review-height 844 --review-mobile true --review-selector "#harmonic-resonator-mix-exact-value" test-rig-resonator
+	RIG_LEGACY_NUMERIC_KEYBOARD_REVIEW=1 RIG_LEGACY_NUMERIC_EFFECT=harmonic $(PYTHON) scripts/web.py --capture-test-review --review-output "$(UI14F118_HARMONIC_REVIEW_OUTPUT_DIR)/harmonic-1280x900.png" --review-width 1280 --review-height 900 --review-mobile false --review-selector "#harmonic-resonator-mix-exact-value" test-rig-resonator
+	UI14F118_HARMONIC_CAPTURE_ACTIONS=1 RIG_LEGACY_NUMERIC_KEYBOARD_REVIEW=1 RIG_LEGACY_NUMERIC_EFFECT=harmonic $(PYTHON) scripts/web.py --capture-test-review --review-output "$(UI14F118_HARMONIC_REVIEW_OUTPUT_DIR)/harmonic-actions-320x700.png" --review-width 320 --review-height 700 --review-mobile true --review-selector "#rig-editor-close" test-rig-resonator
+
 .PHONY: web-test-rig-swell
 web-test-rig-swell: web-js-check
 	$(PYTHON) scripts/web.py test-rig-swell

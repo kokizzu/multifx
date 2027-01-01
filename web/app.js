@@ -97286,17 +97286,20 @@ async function runLegacyNumericKeyboardReview(effect) {
     const vibrato = effect === "vibrato";
     const notch = effect === "notch";
     const formant = effect === "formant";
-    if (!studio && !gate && !pedal && !optical && !swell && !boost && !treble && !vibrato && !notch && !formant && effect !== "diatonic") {
+    const harmonic = effect === "harmonic";
+    if (!studio && !gate && !pedal && !optical && !swell && !boost && !treble && !vibrato && !notch &&
+        !formant && !harmonic && effect !== "diatonic") {
       throw new Error("Unknown legacy numeric keyboard fixture.");
     }
     const id = studio ? 123 : gate ? 4 : pedal ? 5 : optical ? 23 : swell ? 32 : boost ? 9 :
-      treble ? 161 : vibrato ? 19 : notch ? 37 : formant ? 43 : 50;
+      treble ? 161 : vibrato ? 19 : notch ? 37 : formant ? 43 : harmonic ? 44 : 50;
     const category = studio ? "delay" : gate || pedal || optical || swell ? "dynamics" :
-      boost || treble ? "drive" : vibrato ? "modulation" : notch || formant ? "filter" : "pitch";
+      boost || treble ? "drive" : vibrato ? "modulation" : notch || formant ? "filter" :
+        harmonic ? "resonator" : "pitch";
     const search = studio ? "studio pan delay" : gate ? "noise gate" : pedal ? "pedal compressor" :
       optical ? "optical compressor" : swell ? "auto swell" : boost ? "clean boost" :
         treble ? "treble booster" : vibrato ? "vibrato" : notch ? "notch filter" :
-          formant ? "formant filter" : "diatonic harmonizer";
+          formant ? "formant filter" : harmonic ? "harmonic resonator" : "diatonic harmonizer";
     const box = effectsList.querySelector(`input[data-effect="${id}"]`);
     const chain = document.getElementById("catalog-rig-chain");
     const catalog = document.querySelector(".effect-catalog-panel");
@@ -97382,9 +97385,15 @@ async function runLegacyNumericKeyboardReview(effect) {
       );
     }
 
-    if (treble || vibrato || notch || formant) {
-      const family = formant ? "Formant Filter" : notch ? "Notch Filter" : vibrato ? "Vibrato" : "Treble Booster";
-      const entries = (formant ? [
+    if (treble || vibrato || notch || formant || harmonic) {
+      const family = harmonic ? "Harmonic Resonator" : formant ? "Formant Filter" :
+        notch ? "Notch Filter" : vibrato ? "Vibrato" : "Treble Booster";
+      const entries = (harmonic ? [
+        { name: "root", control: harmonicResonatorRoot, label: "Root frequency", value: "392", output: "392 Hz" },
+        { name: "decay", control: harmonicResonatorDecay, label: "Decay", value: "2.75", output: "2.75 s" },
+        { name: "brightness", control: harmonicResonatorBrightness, label: "Brightness", value: "42", output: "42%" },
+        { name: "mix", control: harmonicResonatorMix, label: "Wet mix", value: "68", output: "68%" },
+      ] : formant ? [
         { name: "q", control: formantFilterQ, label: "Resonance Q", value: "5.5", output: "5.50" },
         { name: "mix", control: formantFilterMix, label: "Wet mix", value: "78", output: "78%" },
         { name: "level", control: formantFilterLevel, label: "Output level", value: "-2", output: "-2.0 dB" },
@@ -97436,7 +97445,7 @@ async function runLegacyNumericKeyboardReview(effect) {
         const before = entry.control.value;
         const beforeDisplay = entry.display.value;
         entry.control.focus();
-        const statusPrefix = formant ? "rig-legacy-formant" : notch ? "rig-legacy-notch" :
+        const statusPrefix = harmonic ? "rig-legacy-harmonic" : formant ? "rig-legacy-formant" : notch ? "rig-legacy-notch" :
           vibrato ? "rig-legacy-vibrato" : "rig-legacy-treble";
         await waitForKeyboard(
           `${statusPrefix}-${entry.name}-field-tab`,
@@ -97488,7 +97497,7 @@ async function runLegacyNumericKeyboardReview(effect) {
       }
       await verifyPlayback(`${family} editor close`);
       testResult.textContent = JSON.stringify({
-        effect: formant ? "Formant Filter" : notch ? "Notch Filter" :
+        effect: harmonic ? "Harmonic Resonator" : formant ? "Formant Filter" : notch ? "Notch Filter" :
           vibrato ? "Vibrato · project-authored" : "Treble Booster · project-authored, no Rangemaster parity",
         values: entries.map(({ label, value, output }) => `${label}: ${value} → ${output}`),
         keyboard: `Tab → Ctrl+A/type exact value → Tab commit → Shift+Tab for each control; Enter returns to same chain item`,
@@ -105737,12 +105746,16 @@ if (selftestMode === "practice-position") {
 } else if (selftestMode === "rig-spectral") {
   void runSpectralRigReview();
 } else if (selftestMode === "rig-resonator") {
-  void runRangeRigReview({
-    id: 44, category: "resonator", name: "harmonicResonator", first: harmonicResonatorRoot,
-    defaults: "110,1.2,0.55,0.5", displayed: "110,1.2,55,50", slider: "820",
-    edits: ["713", "6.25", "64", "72"], expected: "713,6.25,0.64,0.72",
-    units: ["713 Hz", "6.25 s", "64%", "72%"], ackType: "resonator-edit",
-  });
+  if (new URLSearchParams(location.search).get("legacyNumericKeyboard") === "harmonic") {
+    void runLegacyNumericKeyboardReview("harmonic");
+  } else {
+    void runRangeRigReview({
+      id: 44, category: "resonator", name: "harmonicResonator", first: harmonicResonatorRoot,
+      defaults: "110,1.2,0.55,0.5", displayed: "110,1.2,55,50", slider: "820",
+      edits: ["713", "6.25", "64", "72"], expected: "713,6.25,0.64,0.72",
+      units: ["713 Hz", "6.25 s", "64%", "72%"], ackType: "resonator-edit",
+    });
+  }
 } else if (selftestMode === "rig-small-hall") {
   void runHallRigReview({
     id: 119, name: "toneMasterSmallHall", controls: toneMasterSmallHallControls,
