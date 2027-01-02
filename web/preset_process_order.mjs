@@ -87,6 +87,7 @@ export const BROWSER_PRESET_EFFECT_INDEX = Object.freeze({
   "multiband-compressor": 45,
   "stereo-filter": 96,
   "step-tremolo": 97,
+  "deluxe-looper": 98,
   "grunt-boost-project-authored": 160,
   "mice-distortion": 151,
   "treble-booster": 161,
@@ -122,6 +123,7 @@ export const NUMERIC_KEYS = Object.freeze({
   "volume-pan": "volumePan",
   "stereo-filter": "stereoFilter",
   "step-tremolo": "stepTremolo",
+  "deluxe-looper": "deluxeLooper",
   "poly-pitch": "polyPitch",
   "mice-distortion": "miceDistortion",
   "three-stage-distortion": "mercatorDistortion",
@@ -375,6 +377,14 @@ export const NUMERIC_SCHEMAS = Object.freeze({
       { ...numeric(0, 1, [1, 0.75, 0.5, 0.75][index % 4]), step: 0.01 },
     ])),
     transition_ms: { ...numeric(0, 100, 4), step: 1 },
+  },
+  "deluxe-looper": {
+    reverse: { ...numeric(0, 1, 0), step: 1 },
+    half_speed: { ...numeric(0, 1, 0), step: 1 },
+    playback_level: { ...numeric(0, 1, 1), step: 0.01 },
+    overdub_decay_db: { ...numeric(-50, 0, 0), step: 1 },
+    low_cut_hz: { ...numeric(0, 20000, 0), step: 1 },
+    high_cut_hz: { ...numeric(0, 20000, 0), step: 1 },
   },
   "poly-pitch": {
     mode: { ...numeric(0, 2, 0), step: 1 },
@@ -1354,7 +1364,7 @@ export function validNumericStage(id, values) {
           Math.abs(ticks - Math.round(ticks)) >= 1e-6) return false;
     }
   }
-  if (["poly-pitch", "poly-sustain", "step-filter-delay", "volume-pan", "stereo-filter", "step-tremolo", "phaser", "tremolo", "wah", "vibe", "multi-delay", "porta-preamp", "pitch-sequence", "rhythm-tap-delay", "plex-delay", "celestial-reverb", "dual-engine-distortion", "de-esser", "megatap-delay", "auto-pan", "ten-tap-delay", "shuffling-looper", "auto-swell-delay", "harmonic-tremolo", "resonant-delay", "enhancer", "phrase-looper", "convolution-reverb", "shimmer-reverb", "feedback-generator", "pitch-feedback-delay", "grain-delay", "note-generator", "pitch-arpeggiator", "diatonic-harmonizer", "four-band-resonator", "triple-double-chorus", "dimension-chorus", "formant-filter", "sweep-delay", "filtered-delay", "modulated-delay", "ducking-delay", "reverse-delay", "step-filter", "rhythmic-slicer", "ring-mod", "rotary-speaker", "harmonic-resonator", "bit-crusher", "notch-filter", "five-band-parametric-eq", "bass-graphic-eq", "high-pass", "low-pass", "auto-swell", "noise-gate", "pedal-compressor", "optical-compressor", "fet-compressor", "three-stage-distortion", "manual-thru-zero-flanger", "octobot", "tape-echo", "octave-fuzz", "stereo-crossover", "asheville-pattrn", "rock-box-distortion", "rock-box-boost"].includes(id)) {
+  if (["poly-pitch", "poly-sustain", "step-filter-delay", "volume-pan", "stereo-filter", "step-tremolo", "deluxe-looper", "phaser", "tremolo", "wah", "vibe", "multi-delay", "porta-preamp", "pitch-sequence", "rhythm-tap-delay", "plex-delay", "celestial-reverb", "dual-engine-distortion", "de-esser", "megatap-delay", "auto-pan", "ten-tap-delay", "shuffling-looper", "auto-swell-delay", "harmonic-tremolo", "resonant-delay", "enhancer", "phrase-looper", "convolution-reverb", "shimmer-reverb", "feedback-generator", "pitch-feedback-delay", "grain-delay", "note-generator", "pitch-arpeggiator", "diatonic-harmonizer", "four-band-resonator", "triple-double-chorus", "dimension-chorus", "formant-filter", "sweep-delay", "filtered-delay", "modulated-delay", "ducking-delay", "reverse-delay", "step-filter", "rhythmic-slicer", "ring-mod", "rotary-speaker", "harmonic-resonator", "bit-crusher", "notch-filter", "five-band-parametric-eq", "bass-graphic-eq", "high-pass", "low-pass", "auto-swell", "noise-gate", "pedal-compressor", "optical-compressor", "fet-compressor", "three-stage-distortion", "manual-thru-zero-flanger", "octobot", "tape-echo", "octave-fuzz", "stereo-crossover", "asheville-pattrn", "rock-box-distortion", "rock-box-boost"].includes(id)) {
     for (const [key, spec] of Object.entries(schema)) {
       if (!Number.isFinite(values[key])) return false;
       const ticks = (values[key] - spec.minimum) / spec.step;
@@ -1371,6 +1381,8 @@ export function validNumericStage(id, values) {
       }
     }
     if (id === "shuffling-looper" &&
+        [values.low_cut_hz, values.high_cut_hz].some(hz => hz > 0 && hz < 20)) return false;
+    if (id === "deluxe-looper" &&
         [values.low_cut_hz, values.high_cut_hz].some(hz => hz > 0 && hz < 20)) return false;
     if (id === "megatap-delay" && values.feedback_tap > values.tap_count) return false;
     if (id === "ducking-delay" && values.low_cut_hz === 10) return false;

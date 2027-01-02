@@ -67,6 +67,7 @@ const PARAMETER_EFFECT_VERSIONS = Object.freeze({
   "volume-pan": 1,
   "stereo-filter": 1,
   "step-tremolo": 1,
+  "deluxe-looper": 1,
   "drive-blocks": 1,
   "post-chain-output-dsp": 1,
 });
@@ -485,6 +486,49 @@ function copyParameters(
         );
       }
       for (const key of booleans) result[effectId][key] = values[key];
+    } else if (effectId === "step-tremolo") {
+      if (sceneSchemaVersion < 42) {
+        throw new Error("Step Tremolo scene parameters require schema v42.");
+      }
+      const ranges = {
+        rate_hz: [0.05, 20, 0.05],
+        depth: [0, 1, 0.01],
+        step_count: [1, 16, 1],
+        ...Object.fromEntries(Array.from({ length: 16 }, (_, index) => [
+          `step_${index + 1}`, [0, 1, 0.01],
+        ])),
+        transition_ms: [0, 100, 1],
+      };
+      requireExactKeys(values, Object.keys(ranges), "Step Tremolo parameters");
+      result[effectId] = {};
+      for (const [key, [minimum, maximum, step]] of Object.entries(ranges)) {
+        result[effectId][key] = requireNumber(
+          values[key], minimum, maximum, `Step Tremolo ${key}`, step,
+        );
+      }
+    } else if (effectId === "deluxe-looper") {
+      if (sceneSchemaVersion < 43) {
+        throw new Error("Deluxe Looper scene parameters require schema v43.");
+      }
+      const ranges = {
+        reverse: [0, 1, 1],
+        half_speed: [0, 1, 1],
+        playback_level: [0, 1, 0.01],
+        overdub_decay_db: [-50, 0, 1],
+        low_cut_hz: [0, 20000, 1],
+        high_cut_hz: [0, 20000, 1],
+      };
+      requireExactKeys(values, Object.keys(ranges), "Deluxe Looper parameters");
+      result[effectId] = {};
+      for (const [key, [minimum, maximum, step]] of Object.entries(ranges)) {
+        result[effectId][key] = requireNumber(
+          values[key], minimum, maximum, `Deluxe Looper ${key}`, step,
+        );
+      }
+      if ([values.low_cut_hz, values.high_cut_hz]
+        .some((hz) => hz > 0 && hz < 20)) {
+        throw new Error("Deluxe Looper cutoffs must be off or at least 20 Hz.");
+      }
     }
   }
   return result;

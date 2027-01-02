@@ -1184,6 +1184,33 @@ test("preserves all Step Tremolo controls in saved presets", () => {
   }
 });
 
+test("preserves Deluxe Looper settings without serializing its volatile take or transport", () => {
+  const id = "deluxe-looper";
+  assert.equal(BROWSER_PRESET_EFFECT_INDEX[id], 98);
+  assert.equal(NUMERIC_KEYS[id], "deluxeLooper");
+  const schema = NUMERIC_SCHEMAS[id];
+  assert.deepEqual(Object.keys(schema), [
+    "reverse", "half_speed", "playback_level", "overdub_decay_db",
+    "low_cut_hz", "high_cut_hz",
+  ]);
+  const defaults = Object.fromEntries(Object.entries(schema)
+    .map(([key, spec]) => [key, spec.defaultValue]));
+  assert.deepEqual(Object.values(defaults), [0, 0, 1, 0, 0, 0]);
+  assert.equal(validNumericStage(id, defaults), true);
+  const values = { ...defaults, reverse: 1, half_speed: 1,
+    playback_level: 0.73, overdub_decay_db: -12, low_cut_hz: 80, high_cut_hz: 12000 };
+  assert.equal(validNumericStage(id, values), true);
+  assert.deepEqual(numericStageControls({ [id]: values }).deluxeLooper,
+    [1, 1, 0.73, -12, 80, 12000]);
+  for (const edit of [
+    { reverse: 0.5 }, { half_speed: 2 }, { playback_level: 0.735 },
+    { overdub_decay_db: -50.5 }, { low_cut_hz: 19 }, { high_cut_hz: 20001 },
+  ]) {
+    assert.equal(validNumericStage(id, { ...defaults, ...edit }), false,
+      JSON.stringify(edit));
+  }
+});
+
 test("preserves versioned drive scenes including Through-Zero Flanger", () => {
   const version26 = {
     overdrive: [0.15, -3, 0.35],
@@ -1223,6 +1250,8 @@ test("preserves versioned drive scenes including Through-Zero Flanger", () => {
   assert.equal(validDriveScene(version29, 38), true);
   assert.equal(validDriveScene(version29, 41), true);
   assert.equal(validDriveScene(version29, 42), true);
+  assert.equal(validDriveScene(version29, 43), true);
+  assert.equal(validDriveScene(version29, 44), false);
   assert.equal(validDriveScene(version29, 28), false);
   assert.equal(validDriveScene({ ...version29, octobot: [0.65, 0.2] }, 29), false);
   assert.equal(validDriveScene({ ...version29, octobot: [0.65, 0.205, 0.25] }, 29), false);

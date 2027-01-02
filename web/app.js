@@ -716,10 +716,12 @@ const STEP_FILTER_DELAY_DEFAULT_VALUES = Object.freeze([
 const VOLUME_PAN_DEFAULT_VALUES = Object.freeze([
   1, -96, 0, 0, 0, 0, -100, 100, 0, 0, 0,
 ]);
+const DELUXE_LOOPER_DEFAULT_VALUES = Object.freeze([0, 0, 1, 0, 0, 0]);
 const DEFAULT_PARAMETERS = {
   volumePan: [...VOLUME_PAN_DEFAULT_VALUES],
   stereoFilter: [1, 1000, 2, 0.707, 0, 0, 0, -100, 100, 0, 5, 0.5, 0.5, 0, 0, 0, 0, 0.5, 50, 4000, 0, 0, 1, 0, 120, 1, -36, 5, 80, 0, 0.25, 0, 0, 4, 50, 0, 1, 0, 0],
   stepTremolo: [4, 0.75, 8, 1, 0.75, 0.5, 0.75, 1, 0.75, 0.5, 0.75, 1, 0.75, 0.5, 0.75, 1, 0.75, 0.5, 0.75, 4],
+  deluxeLooper: [...DELUXE_LOOPER_DEFAULT_VALUES],
   octaveDivider: [1, 0.45, -0.25, 0.2, 0.25, 0.65, 1],
   doubleTake: [2, 0.25, 0.55, 0.85, 0.15, 0],
   cabinetIrFilters: [0, 80, 0, 12000],
@@ -7690,7 +7692,7 @@ async function runBassAttackSoftenerBrowserSmokeTest(reference, captureView, cap
     const persistedBassParameters = persistenceRoundTrip?.parameters?.[
       "bass-attack-softener"
     ];
-    if (EFFECT_SCENE_SCHEMA_VERSION !== 42 ||
+    if (EFFECT_SCENE_SCHEMA_VERSION !== 43 ||
         persistenceRoundTrip?.source_schema_version !== 22 ||
         persistedBassParameters?.sensitivity !== 4 ||
         persistedBassParameters?.softening !== 1 ||
@@ -11692,7 +11694,7 @@ const LEGACY_EFFECT_SCENE_STORAGE_KEYS = [
   OLDEST_EFFECT_SCENE_STORAGE_KEY,
 ];
 const EFFECT_SCENE_SLOT_COUNT = 8;
-const EFFECT_SCENE_SCHEMA_VERSION = 42;
+const EFFECT_SCENE_SCHEMA_VERSION = 43;
 const MAX_EFFECT_SCENE_IMPORT_BYTES = 131072;
 const GRUNT_BOOST_SCENE_EFFECT_ID = "grunt-boost-project-authored";
 const GRUNT_BOOST_SCENE_PARAMETER_ID = "gain_db";
@@ -11763,6 +11765,10 @@ const STEREO_FILTER_PARAMETER_IDS = Object.keys(
 const STEP_TREMOLO_SCENE_EFFECT_ID = "step-tremolo";
 const STEP_TREMOLO_PARAMETER_IDS = Object.keys(
   NUMERIC_SCHEMAS[STEP_TREMOLO_SCENE_EFFECT_ID],
+);
+const DELUXE_LOOPER_SCENE_EFFECT_ID = "deluxe-looper";
+const DELUXE_LOOPER_PARAMETER_IDS = Object.keys(
+  NUMERIC_SCHEMAS[DELUXE_LOOPER_SCENE_EFFECT_ID],
 );
 const MONO_GUITAR_SYNTH_WAVEFORM_NAMES = [
   "sine", "triangle", "sawtooth", "square", "pwm", "organ", "fm-keys", "fm-bass", "fm-bell", "fm-four-operator",
@@ -12969,6 +12975,30 @@ function stepTremoloValuesFromSceneParameters(parameters) {
   return STEP_TREMOLO_PARAMETER_IDS.map((id) => checked[id]);
 }
 
+function validateSavedDeluxeLooperSceneParameters(parameters) {
+  if (!isPlainRecord(parameters) ||
+      Object.keys(parameters).length !== DELUXE_LOOPER_PARAMETER_IDS.length ||
+      !validNumericStage(DELUXE_LOOPER_SCENE_EFFECT_ID, parameters)) {
+    throw new Error("Saved Deluxe Looper parameters must contain six valid settings.");
+  }
+  return Object.fromEntries(DELUXE_LOOPER_PARAMETER_IDS.map((id) =>
+    [id, parameters[id]]));
+}
+
+function deluxeLooperSceneParameterObject(values = DEFAULT_PARAMETERS.deluxeLooper) {
+  const normalized = Array.isArray(values) &&
+      values.length === DELUXE_LOOPER_PARAMETER_IDS.length
+    ? values : DEFAULT_PARAMETERS.deluxeLooper;
+  return Object.fromEntries(DELUXE_LOOPER_PARAMETER_IDS.map(
+    (id, index) => [id, Number(normalized[index])],
+  ));
+}
+
+function deluxeLooperValuesFromSceneParameters(parameters) {
+  const checked = validateSavedDeluxeLooperSceneParameters(parameters);
+  return DELUXE_LOOPER_PARAMETER_IDS.map((id) => checked[id]);
+}
+
 function octaveFuzzSceneParameterObject(values = DEFAULT_PARAMETERS.octaveFuzz) {
   const normalized = Array.isArray(values) &&
       values.length === OCTAVE_FUZZ_PARAMETER_IDS.length
@@ -13032,6 +13062,9 @@ function validateSavedEffectSceneParameters(
   const hasStepTremolo = Object.prototype.hasOwnProperty.call(
     parameters, STEP_TREMOLO_SCENE_EFFECT_ID,
   );
+  const hasDeluxeLooper = Object.prototype.hasOwnProperty.call(
+    parameters, DELUXE_LOOPER_SCENE_EFFECT_ID,
+  );
   if ((schemaVersion >= 30) !== hasAmRingMod) {
     throw new Error("AM Ring Mod scene parameters require schema v30.");
   }
@@ -13071,6 +13104,9 @@ function validateSavedEffectSceneParameters(
   if ((schemaVersion >= 42) !== hasStepTremolo) {
     throw new Error("Step Tremolo scene parameters require schema v42.");
   }
+  if ((schemaVersion >= 43) !== hasDeluxeLooper) {
+    throw new Error("Deluxe Looper scene parameters require schema v43.");
+  }
   const supportedEffectIds = schemaVersion >= 39
     ? [GRUNT_BOOST_SCENE_EFFECT_ID, DATTORRO_SCENE_EFFECT_ID,
       ENVELOPE_WAH_SCENE_EFFECT_ID, STUDIO_COMPRESSOR_SCENE_EFFECT_ID,
@@ -13085,7 +13121,8 @@ function validateSavedEffectSceneParameters(
       POLY_SUSTAIN_SCENE_EFFECT_ID, STEP_FILTER_DELAY_SCENE_EFFECT_ID,
       ...(schemaVersion >= 40 ? [VOLUME_PAN_SCENE_EFFECT_ID] : []),
       ...(schemaVersion >= 41 ? [STEREO_FILTER_SCENE_EFFECT_ID] : []),
-      ...(schemaVersion >= 42 ? [STEP_TREMOLO_SCENE_EFFECT_ID] : [])]
+      ...(schemaVersion >= 42 ? [STEP_TREMOLO_SCENE_EFFECT_ID] : []),
+      ...(schemaVersion >= 43 ? [DELUXE_LOOPER_SCENE_EFFECT_ID] : [])]
     : schemaVersion >= 37
     ? [GRUNT_BOOST_SCENE_EFFECT_ID, DATTORRO_SCENE_EFFECT_ID,
       ENVELOPE_WAH_SCENE_EFFECT_ID, STUDIO_COMPRESSOR_SCENE_EFFECT_ID,
@@ -13393,6 +13430,12 @@ function validateSavedEffectSceneParameters(
         parameters[STEP_TREMOLO_SCENE_EFFECT_ID],
       );
   }
+  if (schemaVersion >= 43 && hasDeluxeLooper) {
+    result[DELUXE_LOOPER_SCENE_EFFECT_ID] =
+      validateSavedDeluxeLooperSceneParameters(
+        parameters[DELUXE_LOOPER_SCENE_EFFECT_ID],
+      );
+  }
   return result;
 }
 
@@ -13476,7 +13519,7 @@ function emptyEffectSceneSlots() {
 
 function parseEffectSceneDocument(parsed) {
   if (!isPlainRecord(parsed) ||
-      ![1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, EFFECT_SCENE_SCHEMA_VERSION].includes(parsed.schemaVersion) ||
+      ![1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, EFFECT_SCENE_SCHEMA_VERSION].includes(parsed.schemaVersion) ||
       !Array.isArray(parsed.slots) ||
       parsed.slots.length !== EFFECT_SCENE_SLOT_COUNT) {
     throw new Error("Saved scenes use an unsupported format; existing data was left untouched.");
@@ -15945,6 +15988,7 @@ function commitBrowserPresetState(state) {
   if (numeric.volumePan) setVolumePanUi(numeric.volumePan, false);
   if (numeric.stereoFilter) setStereoFilterUi(numeric.stereoFilter, false);
   if (numeric.stepTremolo) setStepTremoloUi(numeric.stepTremolo, false);
+  if (numeric.deluxeLooper) setDeluxeLooperUi(numeric.deluxeLooper, false);
   restoreDriveSceneUi(numeric);
   if (numeric.polyPitch) restorePolyPitchPreset(numeric.polyPitch);
   for (const [values, controls, update] of [
@@ -16700,7 +16744,8 @@ function initializePresetRecovery() {
       mode !== "rig-rbb-recovery" && mode !== "rig-pan-recovery" &&
       mode !== "rig-hold-recovery" && mode !== "rig-sfd-recovery" &&
       mode !== "rig-vp-recovery" && mode !== "rig-sfilter-recovery" &&
-      mode !== "rig-strem-persist-recovery") return;
+      mode !== "rig-strem-persist-recovery" &&
+      mode !== "rig-dlp-persist-recovery") return;
   const key = mode ? "multifx.test.draft" : "multifx.preset.draft.v1";
   const panel = document.getElementById("preset-recovery");
   const recover = document.getElementById("preset-recover");
@@ -17181,6 +17226,8 @@ function captureCurrentEffectScene(name) {
         stereoFilterSceneParameterObject(DEFAULT_PARAMETERS.stereoFilter),
       [STEP_TREMOLO_SCENE_EFFECT_ID]:
         stepTremoloSceneParameterObject(DEFAULT_PARAMETERS.stepTremolo),
+      [DELUXE_LOOPER_SCENE_EFFECT_ID]:
+        deluxeLooperSceneParameterObject(DEFAULT_PARAMETERS.deluxeLooper),
     },
   };
 }
@@ -17437,6 +17484,7 @@ async function loadSelectedEffectScene(sceneOverride = null) {
   const previousStepFilterDelayParameters = [...DEFAULT_PARAMETERS.stepFilterDelay];
   const previousStereoFilterParameters = [...DEFAULT_PARAMETERS.stereoFilter];
   const previousStepTremoloParameters = [...DEFAULT_PARAMETERS.stepTremolo];
+  const previousDeluxeLooperParameters = [...DEFAULT_PARAMETERS.deluxeLooper];
   const savedGruntBoostDb = scene.parameters?.[
     GRUNT_BOOST_SCENE_EFFECT_ID
   ]?.[GRUNT_BOOST_SCENE_PARAMETER_ID];
@@ -17514,6 +17562,9 @@ async function loadSelectedEffectScene(sceneOverride = null) {
   const savedStepTremoloParameters = scene.parameters?.[
     STEP_TREMOLO_SCENE_EFFECT_ID
   ] ?? stepTremoloSceneParameterObject();
+  const savedDeluxeLooperParameters = scene.parameters?.[
+    DELUXE_LOOPER_SCENE_EFFECT_ID
+  ] ?? deluxeLooperSceneParameterObject(DELUXE_LOOPER_DEFAULT_VALUES);
   if (!workletNode) {
     setOutputDspUi(scene.outputDsp || defaultOutputDspSettings(), false);
     if (scene.cleanBoostDb !== undefined) setCleanBoostUi(scene.cleanBoostDb);
@@ -17636,6 +17687,9 @@ async function loadSelectedEffectScene(sceneOverride = null) {
     setStepTremoloUi(
       stepTremoloValuesFromSceneParameters(savedStepTremoloParameters), false,
     );
+    setDeluxeLooperUi(
+      deluxeLooperValuesFromSceneParameters(savedDeluxeLooperParameters), false,
+    );
     clearRigBypasses();
     restoreDriveSceneUi(scene.drives);
     if (scene.rigOrder) rigSignalOrder = scene.rigOrder.slice();
@@ -17675,6 +17729,9 @@ async function loadSelectedEffectScene(sceneOverride = null) {
     ...(scene.source_schema_version >= 42
       ? { [STEP_TREMOLO_SCENE_EFFECT_ID]: savedStepTremoloParameters }
       : {}),
+    ...(scene.source_schema_version >= 43
+      ? { [DELUXE_LOOPER_SCENE_EFFECT_ID]: savedDeluxeLooperParameters }
+      : {}),
   };
   node.port.postMessage(applyMessage);
   const result = await resultPromise;
@@ -17705,6 +17762,7 @@ async function loadSelectedEffectScene(sceneOverride = null) {
     setStepFilterDelayUi(previousStepFilterDelayParameters, false);
     setStereoFilterUi(previousStereoFilterParameters, false);
     setStepTremoloUi(previousStepTremoloParameters, false);
+    setDeluxeLooperUi(previousDeluxeLooperParameters, false);
     setOutputDspUi(previousOutputDsp, false);
     if (result.failedField === "rigOrder") {
       setLocalizedStatus(effectSceneStatus, appLocaleCatalog, "scene.status.stopForOrder");
@@ -17865,6 +17923,12 @@ async function loadSelectedEffectScene(sceneOverride = null) {
       result.parameters?.[STEP_TREMOLO_SCENE_EFFECT_ID] ??
         savedStepTremoloParameters,
     ), false,
+  );
+  setDeluxeLooperUi(
+    deluxeLooperValuesFromSceneParameters(
+      result.parameters?.[DELUXE_LOOPER_SCENE_EFFECT_ID] ??
+        savedDeluxeLooperParameters,
+    ), scene.source_schema_version < 43,
   );
   setLocalizedStatus(effectSceneStatus, appLocaleCatalog,
     "scene.status.loaded", { name: scene.name });
@@ -20321,7 +20385,20 @@ function sendLooperCutAtPlayhead() {
   });
 }
 
-function updateDeluxeLooperOptions() {
+function setDeluxeLooperUi(values, notify = true) {
+  const normalized = Array.isArray(values) &&
+      values.length === DELUXE_LOOPER_PARAMETER_IDS.length
+    ? values : DEFAULT_PARAMETERS.deluxeLooper;
+  deluxeLooperReverse.checked = Number(normalized[0]) !== 0;
+  deluxeLooperHalfSpeed.checked = Number(normalized[1]) !== 0;
+  deluxeLooperPlayback.value = String(Math.round(Number(normalized[2]) * 100));
+  deluxeLooperOverdubDecay.value = String(normalized[3]);
+  deluxeLooperLowCut.value = String(normalized[4]);
+  deluxeLooperHighCut.value = String(normalized[5]);
+  updateDeluxeLooperOptions(notify);
+}
+
+function updateDeluxeLooperOptions(notify = true) {
   const cutFrequency = (control) => {
     let hz = Number(control.value);
     if (hz > 0 && hz < 20) hz = 20;
@@ -20342,7 +20419,11 @@ function updateDeluxeLooperOptions() {
     lowCutHz: cutFrequency(deluxeLooperLowCut),
     highCutHz: cutFrequency(deluxeLooperHighCut),
   };
-  if (workletNode) {
+  DEFAULT_PARAMETERS.deluxeLooper = [
+    Number(values.reverse), Number(values.halfSpeed), values.playbackLevel,
+    values.overdubDecayDb, values.lowCutHz, values.highCutHz,
+  ];
+  if (notify && workletNode) {
     workletNode.port.postMessage({ type: "deluxe-looper-options", ...values });
   }
 }
@@ -88063,6 +88144,7 @@ function effectSceneDocumentAtSchema(document, schemaVersion) {
     [40, VOLUME_PAN_SCENE_EFFECT_ID],
     [41, STEREO_FILTER_SCENE_EFFECT_ID],
     [42, STEP_TREMOLO_SCENE_EFFECT_ID],
+    [43, DELUXE_LOOPER_SCENE_EFFECT_ID],
   ];
   for (const slot of legacyDocument.slots) {
     if (!slot) continue;
@@ -91546,14 +91628,14 @@ async function verifyStereoFilterPresetAndScenePersistence(captureView) {
   effectSceneSaveButton.click();
   const sceneDocument = JSON.parse(localStorage.getItem(EFFECT_SCENE_STORAGE_KEY));
   const scene = parseEffectSceneDocument(sceneDocument)[0];
-  if (sceneDocument.schemaVersion !== 42 ||
-      scene?.source_schema_version !== 42 || scene.enabled?.[96] !== true ||
+  if (sceneDocument.schemaVersion !== 43 ||
+      scene?.source_schema_version !== 43 || scene.enabled?.[96] !== true ||
       JSON.stringify(scene.parameters?.[STEREO_FILTER_SCENE_EFFECT_ID]) !==
         JSON.stringify(expectedObject)) {
     throw new Error("Schema-42 scene did not save all Stereo Filter controls.");
   }
   const portable = buildPortableSceneShare(JSON.stringify(sceneDocument));
-  if (portable.document.schemaVersion !== 42 ||
+  if (portable.document.schemaVersion !== 43 ||
       JSON.stringify(portable.document.slots[0]?.parameters?.[
         STEREO_FILTER_SCENE_EFFECT_ID
       ]) !== JSON.stringify(expectedObject) ||
@@ -91818,14 +91900,14 @@ async function verifyStepTremoloPresetAndScenePersistence(captureView) {
     effectSceneSaveButton.click();
     const sceneDocument = JSON.parse(localStorage.getItem(EFFECT_SCENE_STORAGE_KEY));
     const scene = parseEffectSceneDocument(sceneDocument)[0];
-    if (sceneDocument.schemaVersion !== 42 ||
-        scene?.source_schema_version !== 42 || scene.enabled?.[97] !== true ||
+    if (sceneDocument.schemaVersion !== 43 ||
+        scene?.source_schema_version !== 43 || scene.enabled?.[97] !== true ||
         JSON.stringify(scene.parameters?.[STEP_TREMOLO_SCENE_EFFECT_ID]) !==
           JSON.stringify(expectedObject)) {
       throw new Error("Schema-42 scene did not save all Step Tremolo controls.");
     }
     const portable = buildPortableSceneShare(JSON.stringify(sceneDocument));
-    if (portable.document.schemaVersion !== 42 ||
+    if (portable.document.schemaVersion !== 43 ||
         JSON.stringify(portable.document.slots[0]?.parameters?.[
           STEP_TREMOLO_SCENE_EFFECT_ID
         ]) !== JSON.stringify(expectedObject) ||
@@ -91893,6 +91975,371 @@ async function verifyStepTremoloPresetAndScenePersistence(captureView) {
       effect: "Step Tremolo", effectId: 97, parameterCount: expected.length,
       presetSaveAndApply: true, sceneSchema: 42, portableShareImport: true,
       schema41Defaults: true, invalidScenesRejected: true,
+      sourcePreserved, workletPreserved,
+    });
+    testResult.dataset.status = "passed";
+  } catch (error) {
+    testResult.dataset.status = "failed";
+    testResult.textContent = error?.stack || error?.message || String(error);
+  }
+}
+
+async function verifyDeluxeLooperPresetAndScenePersistence(captureView) {
+  testResult.hidden = false;
+  testResult.dataset.status = "running";
+  const expected = [1, 1, 0.73, -12, 80, 12000];
+  const defaults = [0, 0, 1, 0, 0, 0];
+  const changed = [0, 1, 0.42, -3, 20, 18000];
+  let loopFrames = 0;
+  let loopOwned = false;
+  let testPhase = "setup";
+  const sceneMessages = [];
+  let processorError = false;
+  let diagnosticNode = null;
+  const onSceneMessage = event => {
+    if (event.data?.type === "effect-scene-applied" ||
+        event.data?.type === "deluxe-looper-status") {
+      sceneMessages.push({ type: event.data.type, requestId: event.data.requestId,
+        accepted: event.data.accepted, failedField: event.data.failedField,
+        state: event.data.state, frames: event.data.frames });
+    }
+  };
+  const onProcessorError = () => { processorError = true; };
+  const command = async (id, prefix, description) => {
+    const button = document.querySelector(`[data-deluxe-looper-command="${id}"]`);
+    if (!button) throw new Error(`Deluxe Looper ${description} button is missing.`);
+    deluxeLooperStatus.value = `Waiting for ${description}`;
+    button.click();
+    return waitForDeluxeLooperStatus((value) => value.startsWith(prefix), description);
+  };
+  const assertTakeStillPlaying = async (description) => {
+    const node = workletNode;
+    if (!node) throw new Error(`${description} lost the audio processor.`);
+    const status = new Promise((resolve, reject) => {
+      const timeout = setTimeout(() => {
+        node.port.removeEventListener("message", onMessage);
+        reject(new Error(`Timed out reading Deluxe Looper status after ${description}.`));
+      }, 3000);
+      const onMessage = (event) => {
+        if (event.data?.type !== "deluxe-looper-status") return;
+        clearTimeout(timeout);
+        node.port.removeEventListener("message", onMessage);
+        resolve(event.data);
+      };
+      node.port.addEventListener("message", onMessage);
+      node.port.start();
+      node.port.postMessage({ type: "deluxe-looper-status-request" });
+    });
+    const response = await status;
+    if (!loopFrames || response.state !== 2 || response.frames !== loopFrames) {
+      throw new Error(`${description} changed Deluxe Looper transport or its recorded take.`);
+    }
+  };
+  try {
+    await processorReady;
+    await (await import("./preset_library.js")).presetLibraryReady;
+    const checkbox = effectsList.querySelector('[data-effect="98"]');
+    if (!checkbox) throw new Error("Deluxe Looper ID 98 is missing from the active rig picker.");
+    if (!checkbox.checked) checkbox.click();
+    const review = await startIsolatedRigReview(checkbox);
+    if (!review.live || !review.source || !review.node ||
+        activeSource !== review.source || workletNode !== review.node) {
+      throw new Error("Deluxe Looper persistence review did not start on local guitar audio.");
+    }
+    if (!validNumericStage(DELUXE_LOOPER_SCENE_EFFECT_ID,
+      deluxeLooperSceneParameterObject(defaults))) {
+      throw new Error("Deluxe Looper defaults do not match its six-setting schema.");
+    }
+    setDeluxeLooperUi(expected, true);
+    if (JSON.stringify(DEFAULT_PARAMETERS.deluxeLooper) !== JSON.stringify(expected) ||
+        deluxeLooperReverse.checked !== true || deluxeLooperHalfSpeed.checked !== true ||
+        deluxeLooperPlayback.value !== "73" ||
+        deluxeLooperOverdubDecay.value !== "-12" || deluxeLooperLowCut.value !== "80" ||
+        deluxeLooperHighCut.value !== "12000") {
+      throw new Error("The complete Deluxe Looper state did not reach its browser controls.");
+    }
+    await command(6, "Stopped · no loop", "clear the previous take");
+    await command(0, "Recording", "record a local guitar take");
+    await new Promise(resolve => setTimeout(resolve, 150));
+    const recordedStatus = await command(3, "Playing ·", "finish recording into playback");
+    loopOwned = true;
+    loopFrames = deluxeLooperOneSwitchFrames;
+    if (!loopFrames || recordedStatus.includes("no loop")) {
+      throw new Error("The local guitar take did not reach Deluxe Looper playback.");
+    }
+
+    rigSave.open = true;
+    rigSaveName.value = "Deluxe Looper persistence";
+    rigSaveName.dispatchEvent(new Event("input", { bubbles: true }));
+    if (updateRigSave().join() !== "98" || rigSaveButton.disabled) {
+      throw new Error("Deluxe Looper is missing from Save current rig.");
+    }
+    rigSaveButton.click();
+    const saveDeadline = performance.now() + 5000;
+    while (savingRig && performance.now() < saveDeadline) {
+      await new Promise(resolve => setTimeout(resolve, 10));
+    }
+    const savedId = document.getElementById("preset-library-select").value;
+    if (savingRig || !savedId ||
+        rigSaveStatus.dataset.localeMessageKey !== "rig.capture.saved") {
+      throw new Error("Deluxe Looper settings did not save as a local preset copy.");
+    }
+    const read = request => new Promise((resolve, reject) => {
+      request.onsuccess = () => resolve(request.result);
+      request.onerror = () => reject(request.error);
+    });
+    const db = await read(indexedDB.open("multifx-browser-preset-library"));
+    let preset;
+    try {
+      preset = (await read(db.transaction("presets").objectStore("presets")
+        .get(savedId)))?.preset;
+    } finally {
+      db.close();
+    }
+    const stage = preset?.stages.find(item =>
+      item.effect_id === DELUXE_LOOPER_SCENE_EFFECT_ID);
+    const savedValues = Object.fromEntries((stage?.parameters || []).map(
+      parameter => [parameter.id, parameter.value],
+    ));
+    if (!stage || stage.enabled !== true || preset.stages.length !== 1 ||
+        stage.parameters.length !== DELUXE_LOOPER_PARAMETER_IDS.length ||
+        Object.keys(savedValues).join() !== DELUXE_LOOPER_PARAMETER_IDS.join() ||
+        JSON.stringify(Object.values(savedValues)) !== JSON.stringify(expected)) {
+      throw new Error("The local preset did not retain exactly six Deluxe Looper settings.");
+    }
+
+    const sourceBeforeOpen = activeSource;
+    const nodeBeforeOpen = workletNode;
+    diagnosticNode = nodeBeforeOpen;
+    diagnosticNode.port.addEventListener("message", onSceneMessage);
+    diagnosticNode.addEventListener("processorerror", onProcessorError);
+    setDeluxeLooperUi(changed, true);
+    document.querySelector('.workspace-nav a[href="#browser-preset-title"]')?.click();
+    const openDeadline = performance.now() + 5000;
+    while ((!document.getElementById("rig-advanced-settings")?.open ||
+            !document.getElementById("preset-library-title")?.getClientRects().length) &&
+           performance.now() < openDeadline) {
+      await new Promise(resolve => setTimeout(resolve, 10));
+    }
+    const records = document.getElementById("preset-library-select");
+    const openButton = document.getElementById("preset-library-open");
+    if (!records || !openButton) throw new Error("The local preset library is unavailable.");
+    records.value = savedId;
+    records.dispatchEvent(new Event("change", { bubbles: true }));
+    openButton.click();
+    const reviewDeadline = performance.now() + 5000;
+    while (browserPresetDocument?.id !== savedId && performance.now() < reviewDeadline) {
+      await new Promise(resolve => setTimeout(resolve, 10));
+    }
+    if (browserPresetDocument?.id !== savedId ||
+        JSON.stringify(DEFAULT_PARAMETERS.deluxeLooper) !== JSON.stringify(changed) ||
+        activeSource !== sourceBeforeOpen || workletNode !== nodeBeforeOpen ||
+        browserPresetApplyButton.disabled) {
+      throw new Error("Opening the Deluxe Looper copy changed live settings before explicit Apply.");
+    }
+    const appliedPreset = await applyBrowserPresetSelection();
+    if (!appliedPreset?.accepted ||
+        JSON.stringify(appliedPreset.deluxeLooperSettings) !== JSON.stringify(expected) ||
+        JSON.stringify(DEFAULT_PARAMETERS.deluxeLooper) !== JSON.stringify(expected) ||
+        activeSource !== sourceBeforeOpen || workletNode !== nodeBeforeOpen) {
+      throw new Error("Applying the Deluxe Looper copy did not restore its controls in place.");
+    }
+    await assertTakeStillPlaying("Preset Apply");
+
+    effectSceneSlot.value = "0";
+    effectSceneName.value = "Deluxe Looper practice";
+    effectSceneSaveButton.click();
+    const sceneDocument = JSON.parse(localStorage.getItem(EFFECT_SCENE_STORAGE_KEY));
+    const scene = parseEffectSceneDocument(sceneDocument)[0];
+    const expectedObject = deluxeLooperSceneParameterObject(expected);
+    if (sceneDocument.schemaVersion !== 43 || scene?.source_schema_version !== 43 ||
+        scene.enabled?.[98] !== true ||
+        JSON.stringify(scene.parameters?.[DELUXE_LOOPER_SCENE_EFFECT_ID]) !==
+          JSON.stringify(expectedObject)) {
+      throw new Error("Schema-43 scene did not save all Deluxe Looper settings.");
+    }
+    const portable = buildPortableSceneShare(JSON.stringify(sceneDocument));
+    if (portable.document.schemaVersion !== 43 ||
+        JSON.stringify(portable.document.slots[0]?.parameters?.[
+          DELUXE_LOOPER_SCENE_EFFECT_ID
+        ]) !== JSON.stringify(expectedObject) ||
+        !portable.document.dependencies.parameter_effects.some(({ id, version }) =>
+          id === DELUXE_LOOPER_SCENE_EFFECT_ID && version === 1)) {
+      throw new Error("Portable scene share lost Deluxe Looper settings or dependency metadata.");
+    }
+    await importPortableSceneShare(portable.document);
+    const importedScene = effectSceneStorage.slots[0];
+    if (JSON.stringify(importedScene?.parameters?.[DELUXE_LOOPER_SCENE_EFFECT_ID]) !==
+        JSON.stringify(expectedObject)) {
+      throw new Error("Portable scene import lost Deluxe Looper settings.");
+    }
+    setDeluxeLooperUi(changed, true);
+    testPhase = "apply imported v43 scene";
+    const sceneResult = await loadSelectedEffectScene(importedScene);
+    if (!sceneResult?.applied || !sceneResult.result?.accepted ||
+        JSON.stringify(DEFAULT_PARAMETERS.deluxeLooper) !== JSON.stringify(expected) ||
+        JSON.stringify(sceneResult.result.parameters?.[DELUXE_LOOPER_SCENE_EFFECT_ID]) !==
+          JSON.stringify(expectedObject) || activeSource !== sourceBeforeOpen ||
+        workletNode !== nodeBeforeOpen) {
+      throw new Error(`Deluxe Looper scene recall changed the source or lost its settings: ${JSON.stringify({
+        applied: sceneResult?.applied, accepted: sceneResult?.result?.accepted,
+        settings: DEFAULT_PARAMETERS.deluxeLooper,
+        returned: sceneResult?.result?.parameters?.[DELUXE_LOOPER_SCENE_EFFECT_ID],
+        sourcePreserved: activeSource === sourceBeforeOpen,
+        workletPreserved: workletNode === nodeBeforeOpen,
+      })}`);
+    }
+    await assertTakeStillPlaying("Scene recall");
+
+    const legacyDocument = effectSceneDocumentAtSchema(sceneDocument, 42);
+    const legacyScene = parseEffectSceneDocument(legacyDocument)[0];
+    const missingCurrent = structuredClone(sceneDocument);
+    delete missingCurrent.slots[0].parameters[DELUXE_LOOPER_SCENE_EFFECT_ID];
+    const invalidCutoff = structuredClone(sceneDocument);
+    invalidCutoff.slots[0].parameters[DELUXE_LOOPER_SCENE_EFFECT_ID].low_cut_hz = 19;
+    let missingRejected = false;
+    let cutoffRejected = false;
+    for (const invalid of [missingCurrent, invalidCutoff]) {
+      try {
+        parseEffectSceneDocument(invalid);
+      } catch {
+        if (invalid === missingCurrent) missingRejected = true;
+        else cutoffRejected = true;
+      }
+    }
+    if (!legacyScene || legacyScene.parameters?.[DELUXE_LOOPER_SCENE_EFFECT_ID] ||
+        !missingRejected || !cutoffRejected) {
+      throw new Error("Deluxe Looper accepted invalid schema-43 data or lost schema-42 compatibility.");
+    }
+    await command(3, "Stopped ·", "stop before legacy schema check");
+    await command(6, "Stopped · no loop", "clear before legacy schema check");
+    loopOwned = false;
+    setDeluxeLooperUi(changed, true);
+    testPhase = "apply legacy v42 scene";
+    const legacyResult = await loadSelectedEffectScene(legacyScene);
+    if (!legacyResult?.applied || !legacyResult.result?.accepted ||
+        JSON.stringify(DEFAULT_PARAMETERS.deluxeLooper) !== JSON.stringify(defaults) ||
+        JSON.stringify(legacyResult.result.parameters?.[
+          DELUXE_LOOPER_SCENE_EFFECT_ID
+        ]) !== JSON.stringify(deluxeLooperSceneParameterObject(defaults)) ||
+        activeSource !== sourceBeforeOpen || workletNode !== nodeBeforeOpen) {
+      throw new Error(`Schema-42 scene did not apply Deluxe Looper defaults in place: ${JSON.stringify({
+        applied: legacyResult?.applied, accepted: legacyResult?.result?.accepted,
+        settings: DEFAULT_PARAMETERS.deluxeLooper,
+        returned: legacyResult?.result?.parameters?.[DELUXE_LOOPER_SCENE_EFFECT_ID],
+        sourcePreserved: activeSource === sourceBeforeOpen,
+        workletPreserved: workletNode === nodeBeforeOpen,
+      })}`);
+    }
+    setDeluxeLooperUi(expected, true);
+    if (captureView === "save") {
+      document.querySelector('.workspace-nav a[href="#chain-title"]')?.click();
+    } else {
+      document.getElementById("scene-editor").open = true;
+      document.querySelector('.workspace-nav a[href="#effect-scene-title"]')?.click();
+    }
+    const sourcePreserved = activeSource === sourceBeforeOpen;
+    const workletPreserved = workletNode === nodeBeforeOpen;
+    await command(3, "Stopped ·", "stop test playback");
+    await command(6, "Stopped · no loop", "clear test take");
+    stopButton.click();
+    loopOwned = false;
+    testResult.textContent = JSON.stringify({
+      effect: "Deluxe Looper", effectId: 98, parameterCount: expected.length,
+      presetSaveAndExplicitApply: true, sceneSchema: 43,
+      portableShareImport: true, schema42Defaults: true,
+      invalidScenesRejected: true, liveTakeAndTransportPreserved: true,
+      sourcePreserved, workletPreserved,
+    });
+    testResult.dataset.status = "passed";
+  } catch (error) {
+    testResult.dataset.status = "failed";
+    testResult.textContent = `${testPhase}: ${error?.stack || error?.message || String(error)}\n` +
+      JSON.stringify({ processorError, sceneMessages });
+  } finally {
+    diagnosticNode?.port.removeEventListener("message", onSceneMessage);
+    diagnosticNode?.removeEventListener("processorerror", onProcessorError);
+    if (workletNode && loopOwned) {
+      try {
+        await command(3, "Stopped ·", "stop test take");
+        await command(6, "Stopped · no loop", "clear test take");
+      } catch {
+        // Test teardown ends with the browser context; keep the original failure visible.
+      }
+    }
+  }
+}
+
+async function runDeluxeLooperPersistenceRecoveryReview() {
+  testResult.hidden = false;
+  testResult.dataset.status = "running";
+  const originalValues = [0, 0, 1, 0, 0, 0];
+  const draftValues = [1, 1, 0.63, -7, 120, 10000];
+  try {
+    await processorReady;
+    const checkbox = effectsList.querySelector('[data-effect="98"]');
+    if (!checkbox) throw new Error("Deluxe Looper ID 98 is missing from the active rig picker.");
+    if (!checkbox.checked) checkbox.click();
+    const review = await startIsolatedRigReview(checkbox);
+    if (!review.live || !review.source || !review.node ||
+        activeSource !== review.source || workletNode !== review.node) {
+      throw new Error("Deluxe Looper recovery review did not start on local guitar audio.");
+    }
+    setDeluxeLooperUi(originalValues, true);
+    const start = document.querySelector('[data-deluxe-looper-command="0"]');
+    const finish = document.querySelector('[data-deluxe-looper-command="3"]');
+    if (!start || !finish) throw new Error("Deluxe Looper recording controls are missing.");
+    start.click();
+    await waitForDeluxeLooperStatus(value => value.startsWith("Recording"), "recovery test recording");
+    await new Promise(resolve => setTimeout(resolve, 120));
+    finish.click();
+    await waitForDeluxeLooperStatus(value => value.startsWith("Playing ·"), "recovery test playback");
+    const loopFrames = deluxeLooperOneSwitchFrames;
+    if (!loopFrames) throw new Error("The recovery test did not record a local guitar take.");
+    const original = captureRigPreset("Deluxe Looper recovery", [98]);
+    setDeluxeLooperUi(draftValues, false);
+    const draft = captureRigPreset("Deluxe Looper recovery", [98]);
+    setDeluxeLooperUi(originalValues, false);
+    sessionStorage.setItem("multifx.test.draft", JSON.stringify({
+      draft: JSON.stringify(draft), original: JSON.stringify(original), scene: "",
+    }));
+    const sourceBeforeRecovery = activeSource;
+    const nodeBeforeRecovery = workletNode;
+    initializePresetRecovery();
+    const panel = document.getElementById("preset-recovery");
+    const restore = document.getElementById("preset-recover");
+    if (!panel || panel.hidden || !restore || restore.disabled ||
+        document.getElementById("preset-draft-name").textContent !==
+          "Deluxe Looper recovery") {
+      throw new Error("The Deluxe Looper draft did not show the recovery prompt.");
+    }
+    restore.click();
+    const recoveredStage = browserPresetDocument?.stages.find(stage =>
+      stage.effect_id === DELUXE_LOOPER_SCENE_EFFECT_ID);
+    const recoveredValues = Object.fromEntries((recoveredStage?.parameters || [])
+      .map(({ id, value }) => [id, value]));
+    const recoveredArray = DELUXE_LOOPER_PARAMETER_IDS.map(id => recoveredValues[id]);
+    const sourcePreserved = activeSource === sourceBeforeRecovery;
+    const workletPreserved = workletNode === nodeBeforeRecovery;
+    const transportPreserved = deluxeLooperOneSwitchFrames === loopFrames &&
+      deluxeLooperStatus.value.startsWith("Playing ·");
+    if (!panel.hidden || !browserPresetCopyHasChanges() || !recoveredStage ||
+        JSON.stringify(recoveredArray) !== JSON.stringify(draftValues) ||
+        !sourcePreserved || !workletPreserved || !transportPreserved) {
+      throw new Error("Deluxe Looper recovery lost settings or altered the live take.");
+    }
+    sessionStorage.setItem("multifx.test.draft", JSON.stringify({
+      draft: JSON.stringify(draft), original: JSON.stringify(original), scene: "",
+    }));
+    stopButton.click();
+    document.querySelector('[data-deluxe-looper-command="3"]')?.click();
+    await waitForDeluxeLooperStatus(value => value.startsWith("Stopped ·"), "recovery test cleanup");
+    document.querySelector('[data-deluxe-looper-command="6"]')?.click();
+    await waitForDeluxeLooperStatus(value => value.startsWith("Stopped · no loop"), "recovery take cleanup");
+    initializePresetRecovery();
+    testResult.textContent = JSON.stringify({
+      recoveredControls: recoveredArray.length,
+      volatileTakeExcluded: true, transportPreserved,
       sourcePreserved, workletPreserved,
     });
     testResult.dataset.status = "passed";
@@ -110793,6 +111240,12 @@ if (selftestMode === "practice-position") {
   void verifyStepTremoloPresetAndScenePersistence("save");
 } else if (selftestMode === "rig-strem-persist-recovery") {
   void runStepTremoloPersistenceRecoveryReview();
+} else if (selftestMode === "rig-dlp-persist") {
+  void verifyDeluxeLooperPresetAndScenePersistence("scene");
+} else if (selftestMode === "rig-dlp-persist-save") {
+  void verifyDeluxeLooperPresetAndScenePersistence("save");
+} else if (selftestMode === "rig-dlp-persist-recovery") {
+  void runDeluxeLooperPersistenceRecoveryReview();
 } else if (selftestMode === "rig-sfd") {
   void runSfdRigReview();
 } else if (selftestMode === "rig-sfd-save") {

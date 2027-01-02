@@ -1123,6 +1123,24 @@ web-test-ui14d105-step-tremolo-persistence-review: web-js-check web-test-preset-
 	$(PYTHON) scripts/web.py --capture-test-review --review-output "$(UI14D105_STEP_TREMOLO_REVIEW_OUTPUT_DIR)/step-tremolo-recovery-390x844.png" --review-width 390 --review-height 844 --review-mobile true --review-selector "#preset-draft-name" test-rig-strem-persist-recovery
 	$(PYTHON) scripts/web.py --capture-test-review --review-output "$(UI14D105_STEP_TREMOLO_REVIEW_OUTPUT_DIR)/step-tremolo-recovery-1280x900.png" --review-width 1280 --review-height 900 --review-mobile false --review-selector "#preset-draft-name" test-rig-strem-persist-recovery
 
+UI14D106_DELUXE_LOOPER_REVIEW_OUTPUT_DIR ?= /tmp/multifx-ui14d106-deluxe-looper-persistence
+.PHONY: web-test-deluxe-looper-persistence web-test-deluxe-looper-persistence-recovery
+web-test-deluxe-looper-persistence: web-js-check web-test-preset-process-order
+	$(PYTHON) scripts/web.py test-rig-dlp-persist
+
+web-test-deluxe-looper-persistence-recovery: web-js-check web-test-preset-process-order
+	$(PYTHON) scripts/web.py test-rig-dlp-persist-recovery
+
+.PHONY: web-test-ui14d106-deluxe-looper-persistence-review
+web-test-ui14d106-deluxe-looper-persistence-review: web-js-check web-test-preset-process-order web-test-scene-share
+	mkdir -p "$(UI14D106_DELUXE_LOOPER_REVIEW_OUTPUT_DIR)"
+	$(PYTHON) scripts/web.py --capture-test-review --review-output "$(UI14D106_DELUXE_LOOPER_REVIEW_OUTPUT_DIR)/deluxe-looper-scene-390x844.png" --review-width 390 --review-height 844 --review-mobile true --review-selector "#effect-scene-name" test-rig-dlp-persist
+	$(PYTHON) scripts/web.py --capture-test-review --review-output "$(UI14D106_DELUXE_LOOPER_REVIEW_OUTPUT_DIR)/deluxe-looper-scene-1280x900.png" --review-width 1280 --review-height 900 --review-mobile false --review-selector "#effect-scene-name" test-rig-dlp-persist
+	$(PYTHON) scripts/web.py --capture-test-review --review-output "$(UI14D106_DELUXE_LOOPER_REVIEW_OUTPUT_DIR)/deluxe-looper-save-390x844.png" --review-width 390 --review-height 844 --review-mobile true --review-selector "#rig-save-name" test-rig-dlp-persist-save
+	$(PYTHON) scripts/web.py --capture-test-review --review-output "$(UI14D106_DELUXE_LOOPER_REVIEW_OUTPUT_DIR)/deluxe-looper-save-1280x900.png" --review-width 1280 --review-height 900 --review-mobile false --review-selector "#rig-save-name" test-rig-dlp-persist-save
+	$(PYTHON) scripts/web.py --capture-test-review --review-output "$(UI14D106_DELUXE_LOOPER_REVIEW_OUTPUT_DIR)/deluxe-looper-recovery-390x844.png" --review-width 390 --review-height 844 --review-mobile true --review-selector "#preset-draft-name" test-rig-dlp-persist-recovery
+	$(PYTHON) scripts/web.py --capture-test-review --review-output "$(UI14D106_DELUXE_LOOPER_REVIEW_OUTPUT_DIR)/deluxe-looper-recovery-1280x900.png" --review-width 1280 --review-height 900 --review-mobile false --review-selector "#preset-draft-name" test-rig-dlp-persist-recovery
+
 .PHONY: web-test-rig-cloud
 web-test-rig-cloud: web-js-check
 	$(PYTHON) scripts/web.py test-rig-cloud

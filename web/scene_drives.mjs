@@ -1,4 +1,4 @@
-// Scene v25 through v41. Parameter order matches the WASM setters. Validate on
+// Scene v25 through v43. Parameter order matches the WASM setters. Validate on
 // both sides of the message port before changing controls or audio state.
 const mix = [0, 1, 0.01];
 const level = [-24, 12, 0.5];
@@ -28,7 +28,7 @@ export function validDriveScene(settings, sourceSchemaVersion = null) {
   if (!settings || typeof settings !== "object" || Array.isArray(settings) ||
       (sourceSchemaVersion !== null &&
        (!Number.isInteger(sourceSchemaVersion) || sourceSchemaVersion < 25 ||
-        sourceSchemaVersion > 42))) return false;
+        sourceSchemaVersion > 43))) return false;
   const hasMercator = Object.hasOwn(settings, "mercatorDistortion");
   const hasManualThruZeroFlanger = Object.hasOwn(settings, "manualThruZeroFlanger");
   const hasOctobot = Object.hasOwn(settings, "octobot");
