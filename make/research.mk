@@ -1274,6 +1274,19 @@ apply-ui14d95-octave-fuzz-persistence-checkpoint:
 verify-ui14d95-octave-fuzz-persistence-checkpoint:
 	$(PYTHON) scripts/record_ui14d95_octave_fuzz_persistence_checkpoint.py verify
 
+.PHONY: plan-ui14d96-stereo-crossover-persistence-checkpoint test-ui14d96-stereo-crossover-persistence-checkpoint apply-ui14d96-stereo-crossover-persistence-checkpoint verify-ui14d96-stereo-crossover-persistence-checkpoint
+plan-ui14d96-stereo-crossover-persistence-checkpoint:
+	$(PYTHON) scripts/record_ui14d96_stereo_crossover_persistence_checkpoint.py plan
+
+test-ui14d96-stereo-crossover-persistence-checkpoint:
+	$(PYTHON) scripts/record_ui14d96_stereo_crossover_persistence_checkpoint.py test
+
+apply-ui14d96-stereo-crossover-persistence-checkpoint:
+	$(PYTHON) scripts/record_ui14d96_stereo_crossover_persistence_checkpoint.py apply
+
+verify-ui14d96-stereo-crossover-persistence-checkpoint:
+	$(PYTHON) scripts/record_ui14d96_stereo_crossover_persistence_checkpoint.py verify
+
 .PHONY: plan-prime-drum-mute-checkpoint apply-prime-drum-mute-checkpoint verify-prime-drum-mute-checkpoint test-prime-drum-mute-checkpoint
 plan-prime-drum-mute-checkpoint:
 	$(PYTHON) scripts/record_prime_drum_mute_checkpoint.py plan
