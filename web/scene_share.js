@@ -65,6 +65,7 @@ const PARAMETER_EFFECT_VERSIONS = Object.freeze({
   "poly-sustain": 1,
   "step-filter-delay": 1,
   "volume-pan": 1,
+  "stereo-filter": 1,
   "drive-blocks": 1,
   "post-chain-output-dsp": 1,
 });

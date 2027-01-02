@@ -4920,13 +4920,16 @@ class TabletFxProcessor extends AudioWorkletProcessor {
       let hasVolumePanParameters = false;
       let volumePanParameters = null;
       let volumePanValues = null;
+      let hasStereoFilterParameters = false;
+      let stereoFilterParameters = null;
+      let stereoFilterValues = null;
       const sourceSchemaVersion = message.source_schema_version;
       const hasSourceSchemaVersion = Object.prototype.hasOwnProperty.call(
         message, "source_schema_version",
       );
       const sourceSchemaVersionValid = !hasSourceSchemaVersion ||
         (Number.isInteger(sourceSchemaVersion) &&
-         sourceSchemaVersion >= 1 && sourceSchemaVersion <= 40);
+         sourceSchemaVersion >= 1 && sourceSchemaVersion <= 41);
       let parametersValid = sourceSchemaVersionValid && !hasParameters &&
         !(message.type === "apply-effect-scene" &&
           sourceSchemaVersion >= 30);
@@ -4936,7 +4939,7 @@ class TabletFxProcessor extends AudioWorkletProcessor {
           typeof requestedParameters === "object" &&
           !Array.isArray(requestedParameters)) {
         const effectIds = Object.keys(requestedParameters);
-        parametersValid = effectIds.length <= 23 &&
+        parametersValid = effectIds.length <= 24 &&
           (sourceSchemaVersion === undefined || sourceSchemaVersion < 30 ||
             effectIds.includes("am-ring-mod")) &&
           (sourceSchemaVersion === undefined || sourceSchemaVersion < 31 ||
@@ -4959,6 +4962,8 @@ class TabletFxProcessor extends AudioWorkletProcessor {
             effectIds.includes("step-filter-delay")) &&
           (sourceSchemaVersion === undefined || sourceSchemaVersion < 40 ||
             effectIds.includes("volume-pan")) &&
+          (sourceSchemaVersion === undefined || sourceSchemaVersion < 41 ||
+            effectIds.includes("stereo-filter")) &&
           effectIds.every((effectId) =>
             effectId === "grunt-boost-project-authored" ||
             effectId === "dattorro-reverb" || effectId === "envelope-wah" ||
@@ -4981,7 +4986,8 @@ class TabletFxProcessor extends AudioWorkletProcessor {
             (effectId === "stereo-panner" && sourceSchemaVersion >= 37) ||
             (effectId === "poly-sustain" && sourceSchemaVersion >= 38) ||
             (effectId === "step-filter-delay" && sourceSchemaVersion >= 39) ||
-            (effectId === "volume-pan" && sourceSchemaVersion >= 40));
+            (effectId === "volume-pan" && sourceSchemaVersion >= 40) ||
+            (effectId === "stereo-filter" && sourceSchemaVersion >= 41));
         if (parametersValid && effectIds.includes("grunt-boost-project-authored")) {
           const gruntBoostParameters = requestedParameters[
             "grunt-boost-project-authored"
@@ -5524,6 +5530,18 @@ class TabletFxProcessor extends AudioWorkletProcessor {
           }
           parametersValid = hasVolumePanParameters;
         }
+        if (parametersValid && effectIds.includes("stereo-filter")) {
+          stereoFilterParameters = requestedParameters["stereo-filter"];
+          hasStereoFilterParameters = validNumericStage(
+            "stereo-filter", stereoFilterParameters,
+          );
+          if (hasStereoFilterParameters) {
+            stereoFilterValues = numericStageControls({
+              "stereo-filter": stereoFilterParameters,
+            }).stereoFilter;
+          }
+          parametersValid = hasStereoFilterParameters;
+        }
       }
       if (parametersValid && message.type === "apply-effect-scene" &&
           Number.isInteger(sourceSchemaVersion) && sourceSchemaVersion < 30 &&
@@ -5659,6 +5677,27 @@ class TabletFxProcessor extends AudioWorkletProcessor {
         volumePanValues = [1, -96, 0, 0, 0, 0, -100, 100, 0, 0, 0];
         hasVolumePanParameters = true;
       }
+      if (parametersValid && message.type === "apply-effect-scene" &&
+          Number.isInteger(sourceSchemaVersion) && sourceSchemaVersion < 41 &&
+          !hasStereoFilterParameters) {
+        stereoFilterParameters = {
+          type: 1, frequency_hz: 1000, order: 2, q: 0.707, gain_db: 0,
+          low_cut_hz: 0, high_cut_hz: 0, pan_left: -100, pan_right: 100,
+          phase: 0, delay_time_ms: 5, depth: 0.5, feedback: 0.5, level_db: 0,
+          balance: 0, lfo_enabled: 0, lfo_shape: 0, lfo_rate_hz: 0.5,
+          lfo_duty_percent: 50, mod_frequency_hz: 4000, lfo_quantize_steps: 0,
+          mode: 0, sweep_shape: 1, tempo_sync: 0, tempo_bpm: 120,
+          tempo_division: 1, sensitivity_db: -36, attack_ms: 5, release_ms: 80,
+          emphasis: 0, ladder_resonance: 0.25, ladder_drive: 0,
+          ladder_bass_comp: 0, ladder_order: 4, mix_percent: 50,
+          detector_source: 0, allpass_stages: 1, allpass_feedback: 0,
+          lfo_astable_beta: 0,
+        };
+        stereoFilterValues = numericStageControls({
+          "stereo-filter": stereoFilterParameters,
+        }).stereoFilter;
+        hasStereoFilterParameters = true;
+      }
       let accepted = Array.isArray(requested) &&
         requested.length === EFFECTS.length &&
         this.enabled.length === EFFECTS.length;
@@ -5668,13 +5707,13 @@ class TabletFxProcessor extends AudioWorkletProcessor {
       let rollbackSucceeded = true;
       const sceneOrder = message.rigOrder === undefined ? null : rigProcessOrder(message.rigOrder);
       if (accepted && message.drives !== undefined &&
-          (message.type !== "apply-effect-scene" || ![25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40].includes(sourceSchemaVersion) ||
+          (message.type !== "apply-effect-scene" || ![25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41].includes(sourceSchemaVersion) ||
            !validDriveScene(message.drives, sourceSchemaVersion))) {
         accepted = false;
         failedField = "parameters";
       }
       if (accepted && message.rigOrder !== undefined &&
-          (message.type !== "apply-effect-scene" || ![24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40].includes(sourceSchemaVersion) ||
+          (message.type !== "apply-effect-scene" || ![24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41].includes(sourceSchemaVersion) ||
            this.rigMove || !canApplyPresetProcessOrder({
              pipelineOrder: this.pipelineProcessOrder, extraOrder: this.extraProcessOrder,
            }, sceneOrder, this.active))) {
@@ -5881,6 +5920,9 @@ class TabletFxProcessor extends AudioWorkletProcessor {
       if (accepted && hasVolumePanParameters) {
         this.configureVolumePan(volumePanValues);
       }
+      if (accepted && hasStereoFilterParameters) {
+        this.configureStereoFilter(stereoFilterValues);
+      }
       if (accepted && message.drives) {
         const drives = message.drives;
         this.module._tf_chain_set_overdrive(this.chain, ...drives.overdrive);
@@ -5973,6 +6015,12 @@ class TabletFxProcessor extends AudioWorkletProcessor {
         response.parameters = {
           ...response.parameters,
           "volume-pan": { ...volumePanParameters },
+        };
+      }
+      if (accepted && hasStereoFilterParameters) {
+        response.parameters = {
+          ...response.parameters,
+          "stereo-filter": { ...stereoFilterParameters },
         };
       }
       if (accepted && hasDattorroParameters) {

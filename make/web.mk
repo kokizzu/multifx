@@ -860,6 +860,16 @@ web-test-rig-vp: web-js-check
 web-test-rig-vp-recovery: web-js-check
 	$(PYTHON) scripts/web.py test-rig-vp-recovery
 
+.PHONY: web-test-rig-sfilter
+web-test-rig-sfilter: web-js-check
+	$(PYTHON) scripts/web.py test-rig-sfilter
+	$(PYTHON) scripts/web.py test-rig-sfilter-save
+	$(PYTHON) scripts/web.py test-rig-sfilter-recovery
+
+.PHONY: web-test-rig-sfilter-recovery
+web-test-rig-sfilter-recovery: web-js-check
+	$(PYTHON) scripts/web.py test-rig-sfilter-recovery
+
 .PHONY: web-test-rig-sfd
 web-test-rig-sfd: web-js-check
 	$(PYTHON) scripts/web.py test-rig-sfd
@@ -1090,6 +1100,17 @@ web-test-ui14d103-volume-pan-persistence-review: web-js-check web-test-preset-pr
 	$(PYTHON) scripts/web.py --capture-test-review --review-output "$(UI14D103_VOLUME_PAN_REVIEW_OUTPUT_DIR)/volume-pan-save-1280x900.png" --review-width 1280 --review-height 900 --review-mobile false --review-selector "#rig-save-name" test-rig-vp-save
 	$(PYTHON) scripts/web.py --capture-test-review --review-output "$(UI14D103_VOLUME_PAN_REVIEW_OUTPUT_DIR)/volume-pan-recovery-390x844.png" --review-width 390 --review-height 844 --review-mobile true --review-selector "#preset-draft-name" test-rig-vp-recovery
 	$(PYTHON) scripts/web.py --capture-test-review --review-output "$(UI14D103_VOLUME_PAN_REVIEW_OUTPUT_DIR)/volume-pan-recovery-1280x900.png" --review-width 1280 --review-height 900 --review-mobile false --review-selector "#preset-draft-name" test-rig-vp-recovery
+
+UI14D104_STEREO_FILTER_REVIEW_OUTPUT_DIR ?= /tmp/multifx-ui14d104-stereo-filter-persistence
+.PHONY: web-test-ui14d104-stereo-filter-persistence-review
+web-test-ui14d104-stereo-filter-persistence-review: web-js-check web-test-preset-process-order
+	mkdir -p "$(UI14D104_STEREO_FILTER_REVIEW_OUTPUT_DIR)"
+	$(PYTHON) scripts/web.py --capture-test-review --review-output "$(UI14D104_STEREO_FILTER_REVIEW_OUTPUT_DIR)/stereo-filter-scene-390x844.png" --review-width 390 --review-height 844 --review-mobile true --review-selector "#effect-scene-name" test-rig-sfilter
+	$(PYTHON) scripts/web.py --capture-test-review --review-output "$(UI14D104_STEREO_FILTER_REVIEW_OUTPUT_DIR)/stereo-filter-scene-1280x900.png" --review-width 1280 --review-height 900 --review-mobile false --review-selector "#effect-scene-name" test-rig-sfilter
+	$(PYTHON) scripts/web.py --capture-test-review --review-output "$(UI14D104_STEREO_FILTER_REVIEW_OUTPUT_DIR)/stereo-filter-save-390x844.png" --review-width 390 --review-height 844 --review-mobile true --review-selector "#rig-save-name" test-rig-sfilter-save
+	$(PYTHON) scripts/web.py --capture-test-review --review-output "$(UI14D104_STEREO_FILTER_REVIEW_OUTPUT_DIR)/stereo-filter-save-1280x900.png" --review-width 1280 --review-height 900 --review-mobile false --review-selector "#rig-save-name" test-rig-sfilter-save
+	$(PYTHON) scripts/web.py --capture-test-review --review-output "$(UI14D104_STEREO_FILTER_REVIEW_OUTPUT_DIR)/stereo-filter-recovery-390x844.png" --review-width 390 --review-height 844 --review-mobile true --review-selector "#preset-draft-name" test-rig-sfilter-recovery
+	$(PYTHON) scripts/web.py --capture-test-review --review-output "$(UI14D104_STEREO_FILTER_REVIEW_OUTPUT_DIR)/stereo-filter-recovery-1280x900.png" --review-width 1280 --review-height 900 --review-mobile false --review-selector "#preset-draft-name" test-rig-sfilter-recovery
 
 .PHONY: web-test-rig-cloud
 web-test-rig-cloud: web-js-check

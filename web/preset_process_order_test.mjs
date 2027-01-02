@@ -1106,6 +1106,55 @@ test("preserves all Volume/Pan controls in saved presets", () => {
     "the existing Volume/Pan block allows reversed limits and reports them in its UI");
 });
 
+test("preserves all Stereo Filter controls in saved presets", () => {
+  const id = "stereo-filter";
+  assert.equal(BROWSER_PRESET_EFFECT_INDEX[id], 96);
+  assert.equal(NUMERIC_KEYS[id], "stereoFilter");
+  const schema = NUMERIC_SCHEMAS[id];
+  assert.deepEqual(Object.keys(schema), [
+    "type", "frequency_hz", "order", "q", "gain_db", "low_cut_hz",
+    "high_cut_hz", "pan_left", "pan_right", "phase", "delay_time_ms",
+    "depth", "feedback", "level_db", "balance", "lfo_enabled", "lfo_shape",
+    "lfo_rate_hz", "lfo_duty_percent", "mod_frequency_hz",
+    "lfo_quantize_steps", "mode", "sweep_shape", "tempo_sync", "tempo_bpm",
+    "tempo_division", "sensitivity_db", "attack_ms", "release_ms", "emphasis",
+    "ladder_resonance", "ladder_drive", "ladder_bass_comp", "ladder_order",
+    "mix_percent", "detector_source", "allpass_stages", "allpass_feedback",
+    "lfo_astable_beta",
+  ]);
+  const defaults = Object.fromEntries(Object.entries(schema)
+    .map(([key, spec]) => [key, spec.defaultValue]));
+  assert.deepEqual(Object.values(defaults), [
+    1, 1000, 2, 0.707, 0, 0, 0, -100, 100, 0, 5, 0.5, 0.5, 0, 0,
+    0, 0, 0.5, 50, 4000, 0, 0, 1, 0, 120, 1, -36, 5, 80, 0,
+    0.25, 0, 0, 4, 50, 0, 1, 0, 0,
+  ]);
+  assert.equal(validNumericStage(id, defaults), true);
+  assert.deepEqual(numericStageControls({ [id]: defaults }).stereoFilter,
+    Object.values(defaults));
+  for (const edit of [
+    { type: 21 }, { frequency_hz: 1000.5 }, { order: 3 }, { q: 0.7005 },
+    { delay_time_ms: 5.05 }, { depth: 0.555 }, { feedback: 0.555 },
+    { lfo_quantize_steps: 1 }, { mode: 3 }, { tempo_division: 0.75 },
+    { emphasis: 0.555 }, { ladder_order: 3 }, { allpass_stages: 0 },
+    { lfo_astable_beta: 0.555 },
+  ]) {
+    assert.equal(validNumericStage(id, { ...defaults, ...edit }), false,
+      JSON.stringify(edit));
+  }
+  assert.equal(validNumericStage(id, {
+    ...defaults, type: 16, frequency_hz: 100, mod_frequency_hz: 10000,
+  }), true);
+  for (const edit of [
+    { type: 16, frequency_hz: 99 }, { type: 19, mod_frequency_hz: 10001 },
+    { type: 9, delay_time_ms: 40.1 }, { type: 17, mode: 2 },
+    { type: 1, mode: 3 }, { type: 18, lfo_quantize_steps: 1 },
+  ]) {
+    assert.equal(validNumericStage(id, { ...defaults, ...edit }), false,
+      JSON.stringify(edit));
+  }
+});
+
 test("preserves versioned drive scenes including Through-Zero Flanger", () => {
   const version26 = {
     overdrive: [0.15, -3, 0.35],
@@ -1143,6 +1192,7 @@ test("preserves versioned drive scenes including Through-Zero Flanger", () => {
   assert.equal(validDriveScene(version29, 36), true);
   assert.equal(validDriveScene(version29, 37), true);
   assert.equal(validDriveScene(version29, 38), true);
+  assert.equal(validDriveScene(version29, 41), true);
   assert.equal(validDriveScene(version29, 28), false);
   assert.equal(validDriveScene({ ...version29, octobot: [0.65, 0.2] }, 29), false);
   assert.equal(validDriveScene({ ...version29, octobot: [0.65, 0.205, 0.25] }, 29), false);

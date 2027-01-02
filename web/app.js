@@ -7690,7 +7690,7 @@ async function runBassAttackSoftenerBrowserSmokeTest(reference, captureView, cap
     const persistedBassParameters = persistenceRoundTrip?.parameters?.[
       "bass-attack-softener"
     ];
-    if (EFFECT_SCENE_SCHEMA_VERSION !== 39 ||
+    if (EFFECT_SCENE_SCHEMA_VERSION !== 41 ||
         persistenceRoundTrip?.source_schema_version !== 22 ||
         persistedBassParameters?.sensitivity !== 4 ||
         persistedBassParameters?.softening !== 1 ||
@@ -11692,7 +11692,7 @@ const LEGACY_EFFECT_SCENE_STORAGE_KEYS = [
   OLDEST_EFFECT_SCENE_STORAGE_KEY,
 ];
 const EFFECT_SCENE_SLOT_COUNT = 8;
-const EFFECT_SCENE_SCHEMA_VERSION = 40;
+const EFFECT_SCENE_SCHEMA_VERSION = 41;
 const MAX_EFFECT_SCENE_IMPORT_BYTES = 131072;
 const GRUNT_BOOST_SCENE_EFFECT_ID = "grunt-boost-project-authored";
 const GRUNT_BOOST_SCENE_PARAMETER_ID = "gain_db";
@@ -11755,6 +11755,10 @@ const STEP_FILTER_DELAY_PARAMETER_IDS = Object.keys(
 const VOLUME_PAN_SCENE_EFFECT_ID = "volume-pan";
 const VOLUME_PAN_PARAMETER_IDS = Object.keys(
   NUMERIC_SCHEMAS[VOLUME_PAN_SCENE_EFFECT_ID],
+);
+const STEREO_FILTER_SCENE_EFFECT_ID = "stereo-filter";
+const STEREO_FILTER_PARAMETER_IDS = Object.keys(
+  NUMERIC_SCHEMAS[STEREO_FILTER_SCENE_EFFECT_ID],
 );
 const MONO_GUITAR_SYNTH_WAVEFORM_NAMES = [
   "sine", "triangle", "sawtooth", "square", "pwm", "organ", "fm-keys", "fm-bass", "fm-bell", "fm-four-operator",
@@ -12913,6 +12917,30 @@ function volumePanValuesFromSceneParameters(parameters) {
   return VOLUME_PAN_PARAMETER_IDS.map((id) => checked[id]);
 }
 
+function validateSavedStereoFilterSceneParameters(parameters) {
+  if (!isPlainRecord(parameters) ||
+      Object.keys(parameters).length !== STEREO_FILTER_PARAMETER_IDS.length ||
+      !validNumericStage(STEREO_FILTER_SCENE_EFFECT_ID, parameters)) {
+    throw new Error("Saved Stereo Filter parameters must contain thirty-nine valid controls.");
+  }
+  return Object.fromEntries(STEREO_FILTER_PARAMETER_IDS.map((id) =>
+    [id, parameters[id]]));
+}
+
+function stereoFilterSceneParameterObject(values = DEFAULT_PARAMETERS.stereoFilter) {
+  const normalized = Array.isArray(values) &&
+      values.length === STEREO_FILTER_PARAMETER_IDS.length
+    ? values : DEFAULT_PARAMETERS.stereoFilter;
+  return Object.fromEntries(STEREO_FILTER_PARAMETER_IDS.map(
+    (id, index) => [id, Number(normalized[index])],
+  ));
+}
+
+function stereoFilterValuesFromSceneParameters(parameters) {
+  const checked = validateSavedStereoFilterSceneParameters(parameters);
+  return STEREO_FILTER_PARAMETER_IDS.map((id) => checked[id]);
+}
+
 function octaveFuzzSceneParameterObject(values = DEFAULT_PARAMETERS.octaveFuzz) {
   const normalized = Array.isArray(values) &&
       values.length === OCTAVE_FUZZ_PARAMETER_IDS.length
@@ -12970,6 +12998,9 @@ function validateSavedEffectSceneParameters(
   const hasVolumePan = Object.prototype.hasOwnProperty.call(
     parameters, VOLUME_PAN_SCENE_EFFECT_ID,
   );
+  const hasStereoFilter = Object.prototype.hasOwnProperty.call(
+    parameters, STEREO_FILTER_SCENE_EFFECT_ID,
+  );
   if ((schemaVersion >= 30) !== hasAmRingMod) {
     throw new Error("AM Ring Mod scene parameters require schema v30.");
   }
@@ -13003,6 +13034,9 @@ function validateSavedEffectSceneParameters(
   if ((schemaVersion >= 40) !== hasVolumePan) {
     throw new Error("Volume/Pan scene parameters require schema v40.");
   }
+  if ((schemaVersion >= 41) !== hasStereoFilter) {
+    throw new Error("Stereo Filter scene parameters require schema v41.");
+  }
   const supportedEffectIds = schemaVersion >= 39
     ? [GRUNT_BOOST_SCENE_EFFECT_ID, DATTORRO_SCENE_EFFECT_ID,
       ENVELOPE_WAH_SCENE_EFFECT_ID, STUDIO_COMPRESSOR_SCENE_EFFECT_ID,
@@ -13015,7 +13049,8 @@ function validateSavedEffectSceneParameters(
       ASHEVILLE_PATTRN_SCENE_EFFECT_ID, ROCK_BOX_DIST_SCENE_EFFECT_ID,
       ROCK_BOX_BOOST_SCENE_EFFECT_ID, STEREO_PANNER_SCENE_EFFECT_ID,
       POLY_SUSTAIN_SCENE_EFFECT_ID, STEP_FILTER_DELAY_SCENE_EFFECT_ID,
-      ...(schemaVersion >= 40 ? [VOLUME_PAN_SCENE_EFFECT_ID] : [])]
+      ...(schemaVersion >= 40 ? [VOLUME_PAN_SCENE_EFFECT_ID] : []),
+      ...(schemaVersion >= 41 ? [STEREO_FILTER_SCENE_EFFECT_ID] : [])]
     : schemaVersion >= 37
     ? [GRUNT_BOOST_SCENE_EFFECT_ID, DATTORRO_SCENE_EFFECT_ID,
       ENVELOPE_WAH_SCENE_EFFECT_ID, STUDIO_COMPRESSOR_SCENE_EFFECT_ID,
@@ -13311,6 +13346,12 @@ function validateSavedEffectSceneParameters(
         parameters[VOLUME_PAN_SCENE_EFFECT_ID],
       );
   }
+  if (schemaVersion >= 41 && hasStereoFilter) {
+    result[STEREO_FILTER_SCENE_EFFECT_ID] =
+      validateSavedStereoFilterSceneParameters(
+        parameters[STEREO_FILTER_SCENE_EFFECT_ID],
+      );
+  }
   return result;
 }
 
@@ -13394,7 +13435,7 @@ function emptyEffectSceneSlots() {
 
 function parseEffectSceneDocument(parsed) {
   if (!isPlainRecord(parsed) ||
-      ![1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, EFFECT_SCENE_SCHEMA_VERSION].includes(parsed.schemaVersion) ||
+      ![1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, EFFECT_SCENE_SCHEMA_VERSION].includes(parsed.schemaVersion) ||
       !Array.isArray(parsed.slots) ||
       parsed.slots.length !== EFFECT_SCENE_SLOT_COUNT) {
     throw new Error("Saved scenes use an unsupported format; existing data was left untouched.");
@@ -15861,6 +15902,7 @@ function commitBrowserPresetState(state) {
   setCleanBoostUi(state.stageParameters["clean-boost"].gain_db);
   const numeric = numericStageControls(state.stageParameters);
   if (numeric.volumePan) setVolumePanUi(numeric.volumePan, false);
+  if (numeric.stereoFilter) setStereoFilterUi(numeric.stereoFilter, false);
   restoreDriveSceneUi(numeric);
   if (numeric.polyPitch) restorePolyPitchPreset(numeric.polyPitch);
   for (const [values, controls, update] of [
@@ -16615,7 +16657,7 @@ function initializePresetRecovery() {
       mode !== "rig-ash-recovery" && mode !== "rig-rbd-recovery" &&
       mode !== "rig-rbb-recovery" && mode !== "rig-pan-recovery" &&
       mode !== "rig-hold-recovery" && mode !== "rig-sfd-recovery" &&
-      mode !== "rig-vp-recovery") return;
+      mode !== "rig-vp-recovery" && mode !== "rig-sfilter-recovery") return;
   const key = mode ? "multifx.test.draft" : "multifx.preset.draft.v1";
   const panel = document.getElementById("preset-recovery");
   const recover = document.getElementById("preset-recover");
@@ -17092,6 +17134,8 @@ function captureCurrentEffectScene(name) {
         stepFilterDelaySceneParameterObject(DEFAULT_PARAMETERS.stepFilterDelay),
       [VOLUME_PAN_SCENE_EFFECT_ID]:
         volumePanSceneParameterObject(DEFAULT_PARAMETERS.volumePan),
+      [STEREO_FILTER_SCENE_EFFECT_ID]:
+        stereoFilterSceneParameterObject(DEFAULT_PARAMETERS.stereoFilter),
     },
   };
 }
@@ -17346,6 +17390,7 @@ async function loadSelectedEffectScene(sceneOverride = null) {
   const previousStereoPannerParameters = [...DEFAULT_PARAMETERS.stereoPanner];
   const previousPolySustainParameters = [...DEFAULT_PARAMETERS.polySustain];
   const previousStepFilterDelayParameters = [...DEFAULT_PARAMETERS.stepFilterDelay];
+  const previousStereoFilterParameters = [...DEFAULT_PARAMETERS.stereoFilter];
   const savedGruntBoostDb = scene.parameters?.[
     GRUNT_BOOST_SCENE_EFFECT_ID
   ]?.[GRUNT_BOOST_SCENE_PARAMETER_ID];
@@ -17417,6 +17462,9 @@ async function loadSelectedEffectScene(sceneOverride = null) {
   const savedVolumePanParameters = scene.parameters?.[
     VOLUME_PAN_SCENE_EFFECT_ID
   ];
+  const savedStereoFilterParameters = scene.parameters?.[
+    STEREO_FILTER_SCENE_EFFECT_ID
+  ] ?? stereoFilterSceneParameterObject();
   if (!workletNode) {
     setOutputDspUi(scene.outputDsp || defaultOutputDspSettings(), false);
     if (scene.cleanBoostDb !== undefined) setCleanBoostUi(scene.cleanBoostDb);
@@ -17533,6 +17581,9 @@ async function loadSelectedEffectScene(sceneOverride = null) {
         : VOLUME_PAN_DEFAULT_VALUES,
       false,
     );
+    setStereoFilterUi(
+      stereoFilterValuesFromSceneParameters(savedStereoFilterParameters), false,
+    );
     clearRigBypasses();
     restoreDriveSceneUi(scene.drives);
     if (scene.rigOrder) rigSignalOrder = scene.rigOrder.slice();
@@ -17566,6 +17617,9 @@ async function loadSelectedEffectScene(sceneOverride = null) {
     ...(savedThreeBandDriveParameters !== undefined
       ? { [THREE_BAND_DRIVE_SCENE_EFFECT_ID]: savedThreeBandDriveParameters }
       : {}),
+    ...(scene.source_schema_version >= 41
+      ? { [STEREO_FILTER_SCENE_EFFECT_ID]: savedStereoFilterParameters }
+      : {}),
   };
   node.port.postMessage(applyMessage);
   const result = await resultPromise;
@@ -17594,6 +17648,7 @@ async function loadSelectedEffectScene(sceneOverride = null) {
     setStereoPannerUi(previousStereoPannerParameters, false);
     setPolySustainUi(previousPolySustainParameters, false);
     setStepFilterDelayUi(previousStepFilterDelayParameters, false);
+    setStereoFilterUi(previousStereoFilterParameters, false);
     setOutputDspUi(previousOutputDsp, false);
     if (result.failedField === "rigOrder") {
       setLocalizedStatus(effectSceneStatus, appLocaleCatalog, "scene.status.stopForOrder");
@@ -17741,6 +17796,12 @@ async function loadSelectedEffectScene(sceneOverride = null) {
     volumePanValuesFromSceneParameters(
       result.parameters?.[VOLUME_PAN_SCENE_EFFECT_ID] ??
         savedVolumePanParameters ?? volumePanSceneParameterObject(),
+    ), false,
+  );
+  setStereoFilterUi(
+    stereoFilterValuesFromSceneParameters(
+      result.parameters?.[STEREO_FILTER_SCENE_EFFECT_ID] ??
+        savedStereoFilterParameters,
     ), false,
   );
   setLocalizedStatus(effectSceneStatus, appLocaleCatalog,
@@ -21637,7 +21698,7 @@ function updateStepFilterDelayOptions(event) {
   }
 }
 
-function updateStereoFilterOptions(event) {
+function updateStereoFilterOptions(event, postMessage = true) {
   const filterType = Number(stereoFilterControls[0].value);
   const isFeedForwardComb = filterType === 9;
   const isFeedbackComb = filterType === 10;
@@ -21841,9 +21902,26 @@ function updateStereoFilterOptions(event) {
       field.setAttribute("aria-label", field.title);
     }
   }
-  if (workletNode && (changed || !event)) {
+  if (postMessage && workletNode && (changed || !event)) {
     workletNode.port.postMessage({ type: "stereo-filter", value: values });
   }
+}
+
+function setStereoFilterUi(values = DEFAULT_PARAMETERS.stereoFilter, postMessage = false) {
+  const normalized = Array.isArray(values) &&
+      values.length === stereoFilterControls.length
+    ? values : DEFAULT_PARAMETERS.stereoFilter;
+  stereoFilterControls[0].value = String(normalized[0]);
+  updateStereoFilterOptions(null, false);
+  stereoFilterControls.forEach((control, index) => {
+    if (index === 0) return;
+    if (control.type === "checkbox") control.checked = Boolean(normalized[index]);
+    else control.value = String(index === 29
+      ? Math.round(normalized[index] * 100) : normalized[index]);
+    const exact = activeRigExactValueControls.get(control);
+    if (exact) syncActiveRigExactValueEditor(control, exact);
+  });
+  updateStereoFilterOptions(null, postMessage);
 }
 
 function updateStepTremoloOptions(event) {
@@ -87908,6 +87986,7 @@ function effectSceneDocumentAtSchema(document, schemaVersion) {
     [38, POLY_SUSTAIN_SCENE_EFFECT_ID],
     [39, STEP_FILTER_DELAY_SCENE_EFFECT_ID],
     [40, VOLUME_PAN_SCENE_EFFECT_ID],
+    [41, STEREO_FILTER_SCENE_EFFECT_ID],
   ];
   for (const slot of legacyDocument.slots) {
     if (!slot) continue;
@@ -91271,6 +91350,275 @@ async function runVolumePanRecoveryReview() {
       recovered: recoveredArray, baseline: originalValues,
       sourcePreserved: activeSource === sourceBeforeRecovery,
       workletPreserved: workletNode === nodeBeforeRecovery,
+    });
+    testResult.dataset.status = "passed";
+  } catch (error) {
+    testResult.dataset.status = "failed";
+    testResult.textContent = error.message;
+  }
+}
+
+async function verifyStereoFilterPresetAndScenePersistence(captureView) {
+  testResult.hidden = false;
+  testResult.dataset.status = "running";
+  try {
+  await processorReady;
+  await (await import("./preset_library.js")).presetLibraryReady;
+  const checkbox = effectsList.querySelector('[data-effect="96"]');
+  const expected = [
+    19, 700, 2, 0.8, 5, 70, 13000, -60, 60, 1, 5.5, 0.75, -0.25, 2, -25,
+    0, 3, 1.5, 40, 9000, 12, 3, 2.5, 1, 96, 0.5, -30, 12, 120, 0.45,
+    0.55, 0.2, 0.3, 2, 37, 1, 7, -0.2, 0.75,
+  ];
+  const expectedObject = stereoFilterSceneParameterObject(expected);
+  if (!checkbox) throw new Error("Stereo Filter ID 96 is missing from the active rig picker.");
+  if (!checkbox.checked) checkbox.click();
+  const review = await startIsolatedRigReview(checkbox);
+  if (!review.live || !review.source || !review.node ||
+      activeSource !== review.source || workletNode !== review.node) {
+    throw new Error("Stereo Filter persistence review did not start on the local guitar route.");
+  }
+  const expectedAck = waitForWorkletState("sf-edit", expected[11]);
+  setStereoFilterUi(expected, true);
+  await expectedAck;
+  if (JSON.stringify(DEFAULT_PARAMETERS.stereoFilter) !== JSON.stringify(expected) ||
+      !validNumericStage(STEREO_FILTER_SCENE_EFFECT_ID, expectedObject)) {
+    throw new Error("The full 39-control Stereo Filter state did not reach the Worklet.");
+  }
+
+  rigSave.open = true;
+  rigSaveName.value = "Stereo Filter persistence";
+  rigSaveName.dispatchEvent(new Event("input", { bubbles: true }));
+  if (updateRigSave().join() !== "96" || rigSaveButton.disabled) {
+    throw new Error("Stereo Filter is missing from Save current rig.");
+  }
+  rigSaveButton.click();
+  const saveDeadline = performance.now() + 5000;
+  while (savingRig && performance.now() < saveDeadline) {
+    await new Promise(resolve => setTimeout(resolve, 10));
+  }
+  const savedId = document.getElementById("preset-library-select").value;
+  if (savingRig || !savedId ||
+      rigSaveStatus.dataset.localeMessageKey !== "rig.capture.saved") {
+    throw new Error("Stereo Filter did not save as a local preset copy.");
+  }
+  const read = request => new Promise((resolve, reject) => {
+    request.onsuccess = () => resolve(request.result);
+    request.onerror = () => reject(request.error);
+  });
+  const db = await read(indexedDB.open("multifx-browser-preset-library"));
+  let preset;
+  try {
+    preset = (await read(db.transaction("presets").objectStore("presets")
+      .get(savedId)))?.preset;
+  } finally {
+    db.close();
+  }
+  const stage = preset?.stages.find(item =>
+    item.effect_id === STEREO_FILTER_SCENE_EFFECT_ID);
+  const savedValues = Object.fromEntries((stage?.parameters || []).map(
+    parameter => [parameter.id, parameter.value],
+  ));
+  if (!stage || stage.enabled !== true || preset.stages.length !== 1 ||
+      stage.parameters.length !== STEREO_FILTER_PARAMETER_IDS.length ||
+      Object.keys(savedValues).join() !== STEREO_FILTER_PARAMETER_IDS.join() ||
+      JSON.stringify(Object.values(savedValues)) !== JSON.stringify(expected)) {
+    throw new Error("IndexedDB did not retain all thirty-nine exact Stereo Filter controls.");
+  }
+
+  const sourceBeforeOpen = activeSource;
+  const nodeBeforeOpen = workletNode;
+  const changed = [...expected];
+  changed[3] = 1.25;
+  changed[5] = 120;
+  changed[38] = 0.3;
+  const changedAck = waitForWorkletState("sf-edit", changed[11]);
+  setStereoFilterUi(changed, true);
+  await changedAck;
+  document.querySelector('.workspace-nav a[href="#browser-preset-title"]')?.click();
+  const openDeadline = performance.now() + 5000;
+  while ((!document.getElementById("rig-advanced-settings")?.open ||
+          !document.getElementById("preset-library-title")?.getClientRects().length) &&
+         performance.now() < openDeadline) {
+    await new Promise(resolve => setTimeout(resolve, 10));
+  }
+  const records = document.getElementById("preset-library-select");
+  const openButton = document.getElementById("preset-library-open");
+  if (!records || !openButton) throw new Error("The local preset library is unavailable.");
+  records.value = savedId;
+  records.dispatchEvent(new Event("change", { bubbles: true }));
+  openButton.click();
+  const reviewDeadline = performance.now() + 5000;
+  while (browserPresetDocument?.id !== savedId && performance.now() < reviewDeadline) {
+    await new Promise(resolve => setTimeout(resolve, 10));
+  }
+  if (browserPresetDocument?.id !== savedId ||
+      JSON.stringify(DEFAULT_PARAMETERS.stereoFilter) !== JSON.stringify(changed) ||
+      activeSource !== sourceBeforeOpen || workletNode !== nodeBeforeOpen ||
+      browserPresetApplyButton.disabled) {
+    throw new Error("Opening the Stereo Filter copy changed live state before explicit Apply.");
+  }
+  const appliedPreset = await applyBrowserPresetSelection();
+  if (!appliedPreset?.accepted ||
+      JSON.stringify(DEFAULT_PARAMETERS.stereoFilter) !== JSON.stringify(expected) ||
+      activeSource !== sourceBeforeOpen || workletNode !== nodeBeforeOpen) {
+    throw new Error("Applying the Stereo Filter copy did not restore its controls in place.");
+  }
+
+  effectSceneSlot.value = "0";
+  effectSceneName.value = "Stereo Filter practice";
+  effectSceneSaveButton.click();
+  const sceneDocument = JSON.parse(localStorage.getItem(EFFECT_SCENE_STORAGE_KEY));
+  const scene = parseEffectSceneDocument(sceneDocument)[0];
+  if (sceneDocument.schemaVersion !== 41 ||
+      scene?.source_schema_version !== 41 || scene.enabled?.[96] !== true ||
+      JSON.stringify(scene.parameters?.[STEREO_FILTER_SCENE_EFFECT_ID]) !==
+        JSON.stringify(expectedObject)) {
+    throw new Error("Schema-41 scene did not save all Stereo Filter controls.");
+  }
+  const portable = buildPortableSceneShare(JSON.stringify(sceneDocument));
+  if (portable.document.schemaVersion !== 41 ||
+      JSON.stringify(portable.document.slots[0]?.parameters?.[
+        STEREO_FILTER_SCENE_EFFECT_ID
+      ]) !== JSON.stringify(expectedObject) ||
+      !portable.document.dependencies.parameter_effects.some(({ id, version }) =>
+        id === STEREO_FILTER_SCENE_EFFECT_ID && version === 1)) {
+    throw new Error("Portable scene share lost Stereo Filter settings or dependency metadata.");
+  }
+  await importPortableSceneShare(portable.document);
+  const importedScene = effectSceneStorage.slots[0];
+  if (JSON.stringify(importedScene?.parameters?.[STEREO_FILTER_SCENE_EFFECT_ID]) !==
+      JSON.stringify(expectedObject)) {
+    throw new Error("Portable scene import lost Stereo Filter settings.");
+  }
+  const sceneChangedAck = waitForWorkletState("sf-edit", changed[11]);
+  setStereoFilterUi(changed, true);
+  await sceneChangedAck;
+  const sceneResult = await loadSelectedEffectScene(importedScene);
+  if (!sceneResult?.applied || !sceneResult.result?.accepted ||
+      JSON.stringify(DEFAULT_PARAMETERS.stereoFilter) !== JSON.stringify(expected) ||
+      activeSource !== sourceBeforeOpen || workletNode !== nodeBeforeOpen ||
+      JSON.stringify(sceneResult.result.parameters?.[STEREO_FILTER_SCENE_EFFECT_ID]) !==
+        JSON.stringify(expectedObject)) {
+    throw new Error("Stereo Filter scene recall changed the source or lost settings.");
+  }
+
+  const legacyDocument = effectSceneDocumentAtSchema(sceneDocument, 40);
+  const legacyScene = parseEffectSceneDocument(legacyDocument)[0];
+  const incompleteCurrent = structuredClone(sceneDocument);
+  delete incompleteCurrent.slots[0].parameters[STEREO_FILTER_SCENE_EFFECT_ID];
+  const invalidStepDocument = structuredClone(sceneDocument);
+  invalidStepDocument.slots[0].parameters[STEREO_FILTER_SCENE_EFFECT_ID]
+    .tempo_division = 0.75;
+  let incompleteRejected = false;
+  let invalidStepRejected = false;
+  for (const invalid of [incompleteCurrent, invalidStepDocument]) {
+    try {
+      parseEffectSceneDocument(invalid);
+    } catch {
+      if (invalid === incompleteCurrent) incompleteRejected = true;
+      else invalidStepRejected = true;
+    }
+  }
+  if (!legacyScene || !incompleteRejected || !invalidStepRejected) {
+    throw new Error("Stereo Filter scene validation accepted invalid schema-41 state or lost schema-40 defaults.");
+  }
+  const legacyChangedAck = waitForWorkletState("sf-edit", changed[11]);
+  setStereoFilterUi(changed, true);
+  await legacyChangedAck;
+  const legacyResult = await loadSelectedEffectScene(legacyScene);
+  const defaultParameters = stereoFilterSceneParameterObject();
+  if (!legacyResult?.applied || !legacyResult.result?.accepted ||
+      JSON.stringify(DEFAULT_PARAMETERS.stereoFilter) !==
+        JSON.stringify(Object.values(defaultParameters)) ||
+      JSON.stringify(legacyResult.result.parameters?.[STEREO_FILTER_SCENE_EFFECT_ID]) !==
+        JSON.stringify(defaultParameters) ||
+      activeSource !== sourceBeforeOpen || workletNode !== nodeBeforeOpen) {
+    throw new Error("Schema-40 scene did not apply Stereo Filter defaults in place.");
+  }
+  const restoreAck = waitForWorkletState("sf-edit", expected[11]);
+  setStereoFilterUi(expected, true);
+  await restoreAck;
+  if (captureView === "save") {
+    document.querySelector('.workspace-nav a[href="#chain-title"]')?.click();
+  } else {
+    document.getElementById("scene-editor").open = true;
+    document.querySelector('.workspace-nav a[href="#effect-scene-title"]')?.click();
+  }
+    const sourcePreserved = activeSource === sourceBeforeOpen;
+    const workletPreserved = workletNode === nodeBeforeOpen;
+    stopButton.click();
+    testResult.textContent = JSON.stringify({
+      effect: "Stereo Filter", effectId: 96, parameterCount: expected.length,
+      presetSaveAndApply: true, sceneSchema: 41, portableShareImport: true,
+      schema40Defaults: true, invalidScenesRejected: true,
+      sourcePreserved, workletPreserved,
+    });
+    testResult.dataset.status = "passed";
+  } catch (error) {
+    testResult.dataset.status = "failed";
+    testResult.textContent = error?.stack || error?.message || String(error);
+  }
+}
+
+async function runStereoFilterRecoveryReview() {
+  testResult.hidden = false;
+  testResult.dataset.status = "running";
+  const originalValues = [
+    1, 1000, 2, 0.707, 0, 0, 0, -100, 100, 0, 5, 0.5, 0.5, 0, 0,
+    0, 0, 0.5, 50, 4000, 0, 0, 1, 0, 120, 1, -36, 5, 80, 0,
+    0.25, 0, 0, 4, 50, 0, 1, 0, 0,
+  ];
+  const draftValues = [
+    19, 900, 4, 1.2, -3, 80, 9500, -45, 45, 2, 8.5, 0.65, -0.35, 1, 15,
+    0, 5, 2, 35, 8000, 8, 1, 1.75, 1, 132, 0.25, -24, 20, 140, 0.35,
+    0.65, 0.15, 0.25, 2, 42, 1, 8, -0.3, 0.6,
+  ];
+  try {
+    await processorReady;
+    const review = await startRigAudioReview();
+    if (!review.live || !review.source || !review.node ||
+        activeSource !== review.source || workletNode !== review.node) {
+      throw new Error("Stereo Filter recovery review did not start on the local guitar route.");
+    }
+    const original = captureRigPreset("Stereo Filter recovery", [96]);
+    setStereoFilterUi(draftValues, false);
+    const draft = captureRigPreset("Stereo Filter recovery", [96]);
+    setStereoFilterUi(originalValues, false);
+    sessionStorage.setItem("multifx.test.draft", JSON.stringify({
+      draft: JSON.stringify(draft), original: JSON.stringify(original), scene: "",
+    }));
+    const sourceBeforeRecovery = activeSource;
+    const nodeBeforeRecovery = workletNode;
+    initializePresetRecovery();
+    const panel = document.getElementById("preset-recovery");
+    const restore = document.getElementById("preset-recover");
+    if (!panel || panel.hidden || !restore || restore.disabled ||
+        document.getElementById("preset-draft-name").textContent !==
+          "Stereo Filter recovery") {
+      throw new Error("Stereo Filter draft did not show the recovery prompt.");
+    }
+    restore.click();
+    const recoveredStage = browserPresetDocument?.stages.find(stage =>
+      stage.effect_id === STEREO_FILTER_SCENE_EFFECT_ID);
+    const recoveredValues = Object.fromEntries((recoveredStage?.parameters || [])
+      .map(({ id, value }) => [id, value]));
+    const recoveredArray = STEREO_FILTER_PARAMETER_IDS.map(id => recoveredValues[id]);
+    if (!panel.hidden || !browserPresetCopyHasChanges() || !recoveredStage ||
+        JSON.stringify(recoveredArray) !== JSON.stringify(draftValues) ||
+        activeSource !== sourceBeforeRecovery || workletNode !== nodeBeforeRecovery) {
+      throw new Error("Stereo Filter recovery lost its draft or changed the live route.");
+    }
+    sessionStorage.setItem("multifx.test.draft", JSON.stringify({
+      draft: JSON.stringify(draft), original: JSON.stringify(original), scene: "",
+    }));
+    const sourcePreserved = activeSource === sourceBeforeRecovery;
+    const workletPreserved = workletNode === nodeBeforeRecovery;
+    stopButton.click();
+    initializePresetRecovery();
+    testResult.textContent = JSON.stringify({
+      recoveredControls: recoveredArray.length,
+      sourcePreserved, workletPreserved,
     });
     testResult.dataset.status = "passed";
   } catch (error) {
@@ -110094,6 +110442,12 @@ if (selftestMode === "practice-position") {
   void runVpRigReview("save");
 } else if (selftestMode === "rig-vp-recovery") {
   void runVolumePanRecoveryReview();
+} else if (selftestMode === "rig-sfilter") {
+  void verifyStereoFilterPresetAndScenePersistence("scene");
+} else if (selftestMode === "rig-sfilter-save") {
+  void verifyStereoFilterPresetAndScenePersistence("save");
+} else if (selftestMode === "rig-sfilter-recovery") {
+  void runStereoFilterRecoveryReview();
 } else if (selftestMode === "rig-sfd") {
   void runSfdRigReview();
 } else if (selftestMode === "rig-sfd-save") {
