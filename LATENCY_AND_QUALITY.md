@@ -9622,3 +9622,21 @@ scene, Save Rig, and recovery screenshots were reviewed and removed through
 exact reviewed-scratch plans. Linux HeadlessChrome is not a Windows endpoint or
 physical-device playback test. Human listening and sustained target-device
 timing remain open.
+
+## Poly Sustain preset persistence (UI-14d101)
+
+The existing project-authored Poly Sustain at picker ID 91 now persists all
+six controls through saved-rig presets, schema-38 scenes, portable scene
+shares, and tab-local recovery. Schema-37 scenes default the new stage;
+incomplete or off-step schema-38 values are rejected. Opening a saved copy
+stays staged until explicit Apply. This persistence checkpoint adds no audio
+algorithm, processor, or effect buffer.
+
+The browser harness reports 548,260 B for active Poly Sustain effect state in
+this run. The previous published browser record was 548,140 B; the 120 B
+difference is unisolated and is not attributed to the persistence changes.
+The browser timer does not provide a reliable isolated CPU percentage. No new
+native benchmark was run. Six 390x844 and 1280x900 scene, Save Rig, and
+recovery screenshots were reviewed and removed through exact reviewed-scratch
+plans. Linux HeadlessChrome is not a Windows endpoint or physical-device
+playback test. Human listening and sustained target-device timing remain open.
