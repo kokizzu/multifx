@@ -9659,3 +9659,22 @@ exact reviewed-scratch plans. The recovery source card shows no selected file
 because the harness injects local Guitar-TECHS audio. No Windows-specific
 preset path changed and no new Wine run was performed. Human listening and
 sustained target-device timing remain open.
+
+## Volume/Pan preset persistence (UI-14d103)
+
+The existing project-authored Volume/Pan at picker ID 93 now persists all
+eleven controls through saved-rig presets, schema-40 scenes, portable scene
+shares, and tab-local recovery. Schema-39 scenes apply project defaults;
+missing or off-step schema-40 values are rejected. Opening a saved copy stays
+staged until explicit Apply. Persistence adds no DSP stage, audio buffer, or
+fixed latency.
+
+The browser harness reports 76 B of effect state in this run. This is not
+isolated to Volume/Pan or attributed to the persistence change. Its timer
+cannot resolve effect-specific CPU percentage, so CPU remains unmeasured. No
+new native benchmark was run. Six 390x844 and 1280x900 scene, Save Rig, and
+recovery captures were visually reviewed and removed through exact
+reviewed-scratch plans. The recovery source card shows no selected file because
+the harness injects local Guitar-TECHS audio. No Windows-specific preset path
+changed and no new Wine run was performed. Human listening and sustained
+target-device timing remain open.

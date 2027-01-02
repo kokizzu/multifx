@@ -1365,6 +1365,19 @@ apply-ui14d102-step-filter-delay-persistence-checkpoint:
 verify-ui14d102-step-filter-delay-persistence-checkpoint:
 	$(PYTHON) scripts/record_ui14d102_step_filter_delay_persistence_checkpoint.py verify
 
+.PHONY: plan-ui14d103-volume-pan-persistence-checkpoint test-ui14d103-volume-pan-persistence-checkpoint apply-ui14d103-volume-pan-persistence-checkpoint verify-ui14d103-volume-pan-persistence-checkpoint
+plan-ui14d103-volume-pan-persistence-checkpoint:
+	$(PYTHON) scripts/record_ui14d103_volume_pan_persistence_checkpoint.py plan
+
+test-ui14d103-volume-pan-persistence-checkpoint:
+	$(PYTHON) scripts/record_ui14d103_volume_pan_persistence_checkpoint.py test
+
+apply-ui14d103-volume-pan-persistence-checkpoint:
+	$(PYTHON) scripts/record_ui14d103_volume_pan_persistence_checkpoint.py apply
+
+verify-ui14d103-volume-pan-persistence-checkpoint:
+	$(PYTHON) scripts/record_ui14d103_volume_pan_persistence_checkpoint.py verify
+
 .PHONY: plan-prime-drum-mute-checkpoint apply-prime-drum-mute-checkpoint verify-prime-drum-mute-checkpoint test-prime-drum-mute-checkpoint
 plan-prime-drum-mute-checkpoint:
 	$(PYTHON) scripts/record_prime_drum_mute_checkpoint.py plan
