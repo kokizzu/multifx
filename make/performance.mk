@@ -24,6 +24,11 @@ bench-rock-box-dist:
 	$(PYTHON) scripts/run_cmake.py build --build-target tabletfx_rock_box_dist_bench
 	build/native/tabletfx_rock_box_dist_bench
 
+.PHONY: bench-rock-box-boost
+bench-rock-box-boost:
+	$(PYTHON) scripts/run_cmake.py build --build-target tabletfx_rock_box_boost_bench
+	build/native/tabletfx_rock_box_boost_bench
+
 test-goose-host-bridge:
 	$(PYTHON) scripts/test_goose_host_bridge.py
 

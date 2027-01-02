@@ -1297,6 +1297,10 @@ bench-mice-distortion:
 test-rock-box-dist:
 	$(PYTHON) scripts/run_cmake.py test-target --build-target tabletfx_rock_box_dist_tests --test-filter '^tabletfx_rock_box_dist_tests$$' --verbose
 
+.PHONY: test-rock-box-boost
+test-rock-box-boost:
+	$(PYTHON) scripts/run_cmake.py test-target --build-target tabletfx_rock_box_boost_tests --test-filter '^tabletfx_rock_box_boost_tests$$' --verbose
+
 .PHONY: test-treble-booster web-test-treble-booster bench-treble-booster bench-treble-booster-language
 test-treble-booster:
 	$(PYTHON) scripts/run_cmake.py test-target --build-target tabletfx_treble_booster_tests --test-filter '^tabletfx_treble_booster_tests$$' --verbose

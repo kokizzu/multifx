@@ -789,6 +789,9 @@ target_link_libraries(tabletfx_muff_fuzz_bench PRIVATE tabletfx_core)
 add_executable(tabletfx_rock_box_dist_bench apps/rock_box_dist_bench.cpp)
 target_link_libraries(tabletfx_rock_box_dist_bench PRIVATE tabletfx_core)
 
+add_executable(tabletfx_rock_box_boost_bench apps/rock_box_boost_bench.cpp)
+target_link_libraries(tabletfx_rock_box_boost_bench PRIVATE tabletfx_core)
+
 add_executable(tabletfx_mice_distortion_bench apps/mice_distortion_bench.cpp)
 target_link_libraries(tabletfx_mice_distortion_bench PRIVATE tabletfx_core)
 

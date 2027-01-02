@@ -11685,7 +11685,7 @@ const LEGACY_EFFECT_SCENE_STORAGE_KEYS = [
   OLDEST_EFFECT_SCENE_STORAGE_KEY,
 ];
 const EFFECT_SCENE_SLOT_COUNT = 8;
-const EFFECT_SCENE_SCHEMA_VERSION = 35;
+const EFFECT_SCENE_SCHEMA_VERSION = 36;
 const MAX_EFFECT_SCENE_IMPORT_BYTES = 131072;
 const GRUNT_BOOST_SCENE_EFFECT_ID = "grunt-boost-project-authored";
 const GRUNT_BOOST_SCENE_PARAMETER_ID = "gain_db";
@@ -11728,6 +11728,10 @@ const ASHEVILLE_PATTRN_PARAMETER_IDS = Object.keys(
 const ROCK_BOX_DIST_SCENE_EFFECT_ID = "rock-box-distortion";
 const ROCK_BOX_DIST_PARAMETER_IDS = Object.keys(
   NUMERIC_SCHEMAS[ROCK_BOX_DIST_SCENE_EFFECT_ID],
+);
+const ROCK_BOX_BOOST_SCENE_EFFECT_ID = "rock-box-boost";
+const ROCK_BOX_BOOST_PARAMETER_IDS = Object.keys(
+  NUMERIC_SCHEMAS[ROCK_BOX_BOOST_SCENE_EFFECT_ID],
 );
 const MONO_GUITAR_SYNTH_WAVEFORM_NAMES = [
   "sine", "triangle", "sawtooth", "square", "pwm", "organ", "fm-keys", "fm-bass", "fm-bell", "fm-four-operator",
@@ -12766,6 +12770,30 @@ function rockBoxDistValuesFromSceneParameters(parameters) {
   return ROCK_BOX_DIST_PARAMETER_IDS.map((id) => checked[id]);
 }
 
+function validateSavedRockBoxBoostSceneParameters(parameters) {
+  if (!isPlainRecord(parameters) ||
+      Object.keys(parameters).length !== ROCK_BOX_BOOST_PARAMETER_IDS.length ||
+      !validNumericStage(ROCK_BOX_BOOST_SCENE_EFFECT_ID, parameters)) {
+    throw new Error("Saved Rock Box Boost parameters must contain three valid controls.");
+  }
+  return Object.fromEntries(ROCK_BOX_BOOST_PARAMETER_IDS.map((id) =>
+    [id, parameters[id]]));
+}
+
+function rockBoxBoostSceneParameterObject(values = DEFAULT_PARAMETERS.rockBoxBoost) {
+  const normalized = Array.isArray(values) &&
+      values.length === ROCK_BOX_BOOST_PARAMETER_IDS.length
+    ? values : DEFAULT_PARAMETERS.rockBoxBoost;
+  return Object.fromEntries(ROCK_BOX_BOOST_PARAMETER_IDS.map(
+    (id, index) => [id, Number(normalized[index])],
+  ));
+}
+
+function rockBoxBoostValuesFromSceneParameters(parameters) {
+  const checked = validateSavedRockBoxBoostSceneParameters(parameters);
+  return ROCK_BOX_BOOST_PARAMETER_IDS.map((id) => checked[id]);
+}
+
 function octaveFuzzSceneParameterObject(values = DEFAULT_PARAMETERS.octaveFuzz) {
   const normalized = Array.isArray(values) &&
       values.length === OCTAVE_FUZZ_PARAMETER_IDS.length
@@ -12808,6 +12836,9 @@ function validateSavedEffectSceneParameters(
   const hasRockBoxDist = Object.prototype.hasOwnProperty.call(
     parameters, ROCK_BOX_DIST_SCENE_EFFECT_ID,
   );
+  const hasRockBoxBoost = Object.prototype.hasOwnProperty.call(
+    parameters, ROCK_BOX_BOOST_SCENE_EFFECT_ID,
+  );
   if ((schemaVersion >= 30) !== hasAmRingMod) {
     throw new Error("AM Ring Mod scene parameters require schema v30.");
   }
@@ -12826,7 +12857,21 @@ function validateSavedEffectSceneParameters(
   if ((schemaVersion >= 35) !== hasRockBoxDist) {
     throw new Error("Rock Box Dist scene parameters require schema v35.");
   }
-  const supportedEffectIds = schemaVersion >= 35
+  if ((schemaVersion >= 36) !== hasRockBoxBoost) {
+    throw new Error("Rock Box Boost scene parameters require schema v36.");
+  }
+  const supportedEffectIds = schemaVersion >= 36
+    ? [GRUNT_BOOST_SCENE_EFFECT_ID, DATTORRO_SCENE_EFFECT_ID,
+      ENVELOPE_WAH_SCENE_EFFECT_ID, STUDIO_COMPRESSOR_SCENE_EFFECT_ID,
+      GUITAR_GRAPHIC_EQ_SCENE_EFFECT_ID, STANDARD_DELAY_SCENE_EFFECT_ID,
+      TONE_TILT_SCENE_EFFECT_ID, MULTIBAND_COMPRESSOR_SCENE_EFFECT_ID,
+      THREE_BAND_DRIVE_SCENE_EFFECT_ID, MONO_GUITAR_SYNTH_SCENE_EFFECT_ID,
+      BASS_ATTACK_SOFTENER_SCENE_EFFECT_ID, PICK_BURST_SCENE_EFFECT_ID,
+      AM_RING_MOD_SCENE_EFFECT_ID, TAPE_ECHO_SCENE_EFFECT_ID,
+      OCTAVE_FUZZ_SCENE_EFFECT_ID, STEREO_CROSSOVER_SCENE_EFFECT_ID,
+      ASHEVILLE_PATTRN_SCENE_EFFECT_ID, ROCK_BOX_DIST_SCENE_EFFECT_ID,
+      ROCK_BOX_BOOST_SCENE_EFFECT_ID]
+    : schemaVersion >= 35
     ? [GRUNT_BOOST_SCENE_EFFECT_ID, DATTORRO_SCENE_EFFECT_ID,
       ENVELOPE_WAH_SCENE_EFFECT_ID, STUDIO_COMPRESSOR_SCENE_EFFECT_ID,
       GUITAR_GRAPHIC_EQ_SCENE_EFFECT_ID, STANDARD_DELAY_SCENE_EFFECT_ID,
@@ -13068,6 +13113,12 @@ function validateSavedEffectSceneParameters(
         parameters[ROCK_BOX_DIST_SCENE_EFFECT_ID],
       );
   }
+  if (schemaVersion >= 36 && hasRockBoxBoost) {
+    result[ROCK_BOX_BOOST_SCENE_EFFECT_ID] =
+      validateSavedRockBoxBoostSceneParameters(
+        parameters[ROCK_BOX_BOOST_SCENE_EFFECT_ID],
+      );
+  }
   return result;
 }
 
@@ -13151,7 +13202,7 @@ function emptyEffectSceneSlots() {
 
 function parseEffectSceneDocument(parsed) {
   if (!isPlainRecord(parsed) ||
-      ![1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 26, 27, 28, 29, 30, 31, 32, 33, 34, EFFECT_SCENE_SCHEMA_VERSION].includes(parsed.schemaVersion) ||
+      ![1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, EFFECT_SCENE_SCHEMA_VERSION].includes(parsed.schemaVersion) ||
       !Array.isArray(parsed.slots) ||
       parsed.slots.length !== EFFECT_SCENE_SLOT_COUNT) {
     throw new Error("Saved scenes use an unsupported format; existing data was left untouched.");
@@ -16051,6 +16102,7 @@ function commitBrowserPresetState(state) {
   if (numeric.stereoCrossover) setStereoCrossoverUi(numeric.stereoCrossover, false);
   if (numeric.ashevillePattrn) setAshevillePattrnUi(numeric.ashevillePattrn, false);
   if (numeric.rockBoxDistortion) setRockBoxDistUi(numeric.rockBoxDistortion, false);
+  if (numeric.rockBoxBoost) setRockBoxBoostUi(numeric.rockBoxBoost, false);
   if (numeric.eq) {
     peqControls.forEach((control, i) => {
       control.value = String(numeric.eq[i]);
@@ -16363,7 +16415,8 @@ function initializePresetRecovery() {
   const mode = new URLSearchParams(location.search).get("selftest");
   if (mode && mode !== "rig-recovery" && mode !== "rig-saved" &&
       mode !== "rig-ofuzz-recovery" && mode !== "rig-xvr-recovery" &&
-      mode !== "rig-ash-recovery" && mode !== "rig-rbd-recovery") return;
+      mode !== "rig-ash-recovery" && mode !== "rig-rbd-recovery" &&
+      mode !== "rig-rbb-recovery") return;
   const key = mode ? "multifx.test.draft" : "multifx.preset.draft.v1";
   const panel = document.getElementById("preset-recovery");
   const recover = document.getElementById("preset-recover");
@@ -16832,6 +16885,7 @@ function captureCurrentEffectScene(name) {
       [STEREO_CROSSOVER_SCENE_EFFECT_ID]: stereoCrossoverSceneParameterObject(),
       [ASHEVILLE_PATTRN_SCENE_EFFECT_ID]: ashevillePattrnSceneParameterObject(),
       [ROCK_BOX_DIST_SCENE_EFFECT_ID]: rockBoxDistSceneParameterObject(),
+      [ROCK_BOX_BOOST_SCENE_EFFECT_ID]: rockBoxBoostSceneParameterObject(),
     },
   };
 }
@@ -17082,6 +17136,7 @@ async function loadSelectedEffectScene(sceneOverride = null) {
   const previousOctaveFuzzParameters = [...DEFAULT_PARAMETERS.octaveFuzz];
   const previousAshevillePattrnParameters = [...DEFAULT_PARAMETERS.ashevillePattrn];
   const previousRockBoxDistParameters = [...DEFAULT_PARAMETERS.rockBoxDistortion];
+  const previousRockBoxBoostParameters = [...DEFAULT_PARAMETERS.rockBoxBoost];
   const savedGruntBoostDb = scene.parameters?.[
     GRUNT_BOOST_SCENE_EFFECT_ID
   ]?.[GRUNT_BOOST_SCENE_PARAMETER_ID];
@@ -17137,6 +17192,9 @@ async function loadSelectedEffectScene(sceneOverride = null) {
   ];
   const savedRockBoxDistParameters = scene.parameters?.[
     ROCK_BOX_DIST_SCENE_EFFECT_ID
+  ];
+  const savedRockBoxBoostParameters = scene.parameters?.[
+    ROCK_BOX_BOOST_SCENE_EFFECT_ID
   ];
   if (!workletNode) {
     setOutputDspUi(scene.outputDsp || defaultOutputDspSettings(), false);
@@ -17228,6 +17286,11 @@ async function loadSelectedEffectScene(sceneOverride = null) {
         savedRockBoxDistParameters ?? rockBoxDistSceneParameterObject(),
       ), false,
     );
+    setRockBoxBoostUi(
+      rockBoxBoostValuesFromSceneParameters(
+        savedRockBoxBoostParameters ?? rockBoxBoostSceneParameterObject(),
+      ), false,
+    );
     clearRigBypasses();
     restoreDriveSceneUi(scene.drives);
     if (scene.rigOrder) rigSignalOrder = scene.rigOrder.slice();
@@ -17285,6 +17348,7 @@ async function loadSelectedEffectScene(sceneOverride = null) {
     setOctaveFuzzUi(previousOctaveFuzzParameters, false);
     setAshevillePattrnUi(previousAshevillePattrnParameters, false);
     setRockBoxDistUi(previousRockBoxDistParameters, false);
+    setRockBoxBoostUi(previousRockBoxBoostParameters, false);
     setOutputDspUi(previousOutputDsp, false);
     if (result.failedField === "rigOrder") {
       setLocalizedStatus(effectSceneStatus, appLocaleCatalog, "scene.status.stopForOrder");
@@ -17402,6 +17466,12 @@ async function loadSelectedEffectScene(sceneOverride = null) {
     rockBoxDistValuesFromSceneParameters(
       result.parameters?.[ROCK_BOX_DIST_SCENE_EFFECT_ID] ??
         savedRockBoxDistParameters ?? rockBoxDistSceneParameterObject(),
+    ), false,
+  );
+  setRockBoxBoostUi(
+    rockBoxBoostValuesFromSceneParameters(
+      result.parameters?.[ROCK_BOX_BOOST_SCENE_EFFECT_ID] ??
+        savedRockBoxBoostParameters ?? rockBoxBoostSceneParameterObject(),
     ), false,
   );
   setLocalizedStatus(effectSceneStatus, appLocaleCatalog,
@@ -28202,8 +28272,10 @@ for (const control of rockBoxDistControls) {
 }
 updateRockBoxDist();
 
-function updateRockBoxBoost() {
+function updateRockBoxBoost(event) {
   const values = rockBoxBoostControls.map((control) => Number(control.value));
+  const changed = values.some((value, index) =>
+    value !== DEFAULT_PARAMETERS.rockBoxBoost[index]);
   DEFAULT_PARAMETERS.rockBoxBoost = values;
   rockBoxBoostControls[0].parentElement.querySelector("output").value =
     `${values[0].toFixed(1)} dB`;
@@ -28211,9 +28283,20 @@ function updateRockBoxBoost() {
     `${values[1].toFixed(1)} dB`;
   rockBoxBoostControls[2].parentElement.querySelector("output").value =
     `${values[2].toFixed(0)} ms`;
-  if (workletNode) {
+  if (workletNode && event !== false && (changed || !event)) {
     workletNode.port.postMessage({ type: "rock-box-boost", value: values });
   }
+}
+
+function setRockBoxBoostUi(values, post = true) {
+  if (!Array.isArray(values) || values.length !== rockBoxBoostControls.length ||
+      values.some((value) => typeof value !== "number" || !Number.isFinite(value))) {
+    throw new Error("Rock Box Boost UI requires all three finite controls.");
+  }
+  rockBoxBoostControls.forEach((control, index) => {
+    control.value = String(values[index]);
+  });
+  updateRockBoxBoost(post ? undefined : false);
 }
 
 for (const control of rockBoxBoostControls) {
@@ -87512,7 +87595,7 @@ async function runAmRigReview() {
     effectSceneSaveButton.click();
     const amSceneDocument = JSON.parse(localStorage.getItem(EFFECT_SCENE_STORAGE_KEY));
     const amScene = parseEffectSceneDocument(amSceneDocument)[0];
-    if (amSceneDocument.schemaVersion !== 35 || amScene?.source_schema_version !== 35 ||
+    if (amSceneDocument.schemaVersion !== 36 || amScene?.source_schema_version !== 36 ||
         JSON.stringify(amScene?.parameters?.["am-ring-mod"]) !==
           JSON.stringify({ rate_hz: 1000, depth: 0.8, mix: 0.75, level_db: -6 })) {
       throw new Error("Scene did not preserve AM Ring Mod settings under schema 33.");
@@ -87532,6 +87615,7 @@ async function runAmRigReview() {
       delete document.slots[0].parameters[STEREO_CROSSOVER_SCENE_EFFECT_ID];
       delete document.slots[0].parameters[ASHEVILLE_PATTRN_SCENE_EFFECT_ID];
       delete document.slots[0].parameters[ROCK_BOX_DIST_SCENE_EFFECT_ID];
+      delete document.slots[0].parameters[ROCK_BOX_BOOST_SCENE_EFFECT_ID];
       for (const key of removedDrives) delete document.slots[0].drives[key];
       return document;
     });
@@ -87564,6 +87648,7 @@ async function runAmRigReview() {
     delete schema30WithoutTapeDocument.slots[0].parameters[STEREO_CROSSOVER_SCENE_EFFECT_ID];
     delete schema30WithoutTapeDocument.slots[0].parameters[ASHEVILLE_PATTRN_SCENE_EFFECT_ID];
     delete schema30WithoutTapeDocument.slots[0].parameters[ROCK_BOX_DIST_SCENE_EFFECT_ID];
+    delete schema30WithoutTapeDocument.slots[0].parameters[ROCK_BOX_BOOST_SCENE_EFFECT_ID];
     const schema30WithoutTapeScene = parseEffectSceneDocument(
       schema30WithoutTapeDocument,
     )[0];
@@ -87595,7 +87680,7 @@ async function runAmRigReview() {
       throw new Error("AM Ring Mod schema-26–29 or Tape Echo/Octave Fuzz legacy compatibility is incorrect.");
     }
     const portableAmScene = buildPortableSceneShare(JSON.stringify(amSceneDocument));
-    if (portableAmScene.document.schemaVersion !== 35 ||
+    if (portableAmScene.document.schemaVersion !== 36 ||
         portableAmScene.document.slots[0]?.parameters?.[AM_RING_MOD_SCENE_EFFECT_ID]?.rate_hz !== 1000 ||
         !portableAmScene.document.dependencies.parameter_effects.some(({ id, version }) =>
           id === AM_RING_MOD_SCENE_EFFECT_ID && version === 1)) {
@@ -87604,7 +87689,7 @@ async function runAmRigReview() {
     const portableLegacyAmScene = buildPortableSceneShare(
       JSON.stringify(oldAmSceneDocument),
     );
-    if (portableLegacyAmScene.document.schemaVersion !== 35 ||
+    if (portableLegacyAmScene.document.schemaVersion !== 36 ||
         portableLegacyAmScene.document.slots[0]?.source_schema_version !== 29 ||
         Object.hasOwn(
           portableLegacyAmScene.document.slots[0].parameters || {},
@@ -87964,13 +88049,13 @@ async function verifyTapeEchoPresetAndScenePersistence(review, captureView) {
     effectSceneSaveButton.click();
     const sceneDocument = JSON.parse(localStorage.getItem(EFFECT_SCENE_STORAGE_KEY));
     const scene = parseEffectSceneDocument(sceneDocument)[0];
-    if (sceneDocument.schemaVersion !== 35 || scene?.source_schema_version !== 35 ||
+    if (sceneDocument.schemaVersion !== 36 || scene?.source_schema_version !== 36 ||
         JSON.stringify(scene?.parameters?.[TAPE_ECHO_SCENE_EFFECT_ID]) !==
           JSON.stringify(expectedObject)) {
       throw new Error("Schema-34 scene did not save all Tape Echo controls.");
     }
     const portable = buildPortableSceneShare(JSON.stringify(sceneDocument));
-    if (portable.document.schemaVersion !== 35 ||
+    if (portable.document.schemaVersion !== 36 ||
         JSON.stringify(portable.document.slots[0]?.parameters?.[
           TAPE_ECHO_SCENE_EFFECT_ID
         ]) !== JSON.stringify(expectedObject) ||
@@ -88002,6 +88087,7 @@ async function verifyTapeEchoPresetAndScenePersistence(review, captureView) {
     delete schema30Document.slots[0].parameters[STEREO_CROSSOVER_SCENE_EFFECT_ID];
     delete schema30Document.slots[0].parameters[ASHEVILLE_PATTRN_SCENE_EFFECT_ID];
     delete schema30Document.slots[0].parameters[ROCK_BOX_DIST_SCENE_EFFECT_ID];
+    delete schema30Document.slots[0].parameters[ROCK_BOX_BOOST_SCENE_EFFECT_ID];
     const schema30Scene = parseEffectSceneDocument(schema30Document)[0];
     setTapeEchoUi(changed);
     const legacyResult = await loadSelectedEffectScene(schema30Scene);
@@ -88140,13 +88226,13 @@ async function verifyOctaveFuzzPresetAndScenePersistence(review, captureView) {
     effectSceneSaveButton.click();
     const sceneDocument = JSON.parse(localStorage.getItem(EFFECT_SCENE_STORAGE_KEY));
     const scene = parseEffectSceneDocument(sceneDocument)[0];
-    if (sceneDocument.schemaVersion !== 35 || scene?.source_schema_version !== 35 ||
+    if (sceneDocument.schemaVersion !== 36 || scene?.source_schema_version !== 36 ||
         JSON.stringify(scene?.parameters?.[OCTAVE_FUZZ_SCENE_EFFECT_ID]) !==
           JSON.stringify(expectedObject)) {
       throw new Error("Schema-34 scene did not save all Octave Fuzz controls.");
     }
     const portable = buildPortableSceneShare(JSON.stringify(sceneDocument));
-    if (portable.document.schemaVersion !== 35 ||
+    if (portable.document.schemaVersion !== 36 ||
         JSON.stringify(portable.document.slots[0]?.parameters?.[
           OCTAVE_FUZZ_SCENE_EFFECT_ID
         ]) !== JSON.stringify(expectedObject) ||
@@ -88177,6 +88263,7 @@ async function verifyOctaveFuzzPresetAndScenePersistence(review, captureView) {
     delete legacyDocument.slots[0].parameters[STEREO_CROSSOVER_SCENE_EFFECT_ID];
     delete legacyDocument.slots[0].parameters[ASHEVILLE_PATTRN_SCENE_EFFECT_ID];
     delete legacyDocument.slots[0].parameters[ROCK_BOX_DIST_SCENE_EFFECT_ID];
+    delete legacyDocument.slots[0].parameters[ROCK_BOX_BOOST_SCENE_EFFECT_ID];
     const legacyScene = parseEffectSceneDocument(legacyDocument)[0];
     const incompleteCurrent = structuredClone(sceneDocument);
     delete incompleteCurrent.slots[0].parameters[OCTAVE_FUZZ_SCENE_EFFECT_ID];
@@ -88449,13 +88536,13 @@ async function verifyStereoCrossoverPresetAndScenePersistence(review, captureVie
     effectSceneSaveButton.click();
     const sceneDocument = JSON.parse(localStorage.getItem(EFFECT_SCENE_STORAGE_KEY));
     const scene = parseEffectSceneDocument(sceneDocument)[0];
-    if (sceneDocument.schemaVersion !== 35 || scene?.source_schema_version !== 35 ||
+    if (sceneDocument.schemaVersion !== 36 || scene?.source_schema_version !== 36 ||
         JSON.stringify(scene?.parameters?.[STEREO_CROSSOVER_SCENE_EFFECT_ID]) !==
           JSON.stringify(expectedObject)) {
       throw new Error("Schema-34 scene did not save all Stereo Crossover controls.");
     }
     const portable = buildPortableSceneShare(JSON.stringify(sceneDocument));
-    if (portable.document.schemaVersion !== 35 ||
+    if (portable.document.schemaVersion !== 36 ||
         JSON.stringify(portable.document.slots[0]?.parameters?.[
           STEREO_CROSSOVER_SCENE_EFFECT_ID
         ]) !== JSON.stringify(expectedObject) ||
@@ -88486,6 +88573,7 @@ async function verifyStereoCrossoverPresetAndScenePersistence(review, captureVie
     delete legacyDocument.slots[0].parameters[STEREO_CROSSOVER_SCENE_EFFECT_ID];
     delete legacyDocument.slots[0].parameters[ASHEVILLE_PATTRN_SCENE_EFFECT_ID];
     delete legacyDocument.slots[0].parameters[ROCK_BOX_DIST_SCENE_EFFECT_ID];
+    delete legacyDocument.slots[0].parameters[ROCK_BOX_BOOST_SCENE_EFFECT_ID];
     const legacyScene = parseEffectSceneDocument(legacyDocument)[0];
     const incompleteCurrent = structuredClone(sceneDocument);
     delete incompleteCurrent.slots[0].parameters[STEREO_CROSSOVER_SCENE_EFFECT_ID];
@@ -88787,13 +88875,13 @@ async function verifyAshevillePattrnPresetAndScenePersistence(review, captureVie
     effectSceneSaveButton.click();
     const sceneDocument = JSON.parse(localStorage.getItem(EFFECT_SCENE_STORAGE_KEY));
     const scene = parseEffectSceneDocument(sceneDocument)[0];
-    if (sceneDocument.schemaVersion !== 35 || scene?.source_schema_version !== 35 ||
+    if (sceneDocument.schemaVersion !== 36 || scene?.source_schema_version !== 36 ||
         JSON.stringify(scene?.parameters?.[ASHEVILLE_PATTRN_SCENE_EFFECT_ID]) !==
           JSON.stringify(expectedObject)) {
       throw new Error("Schema-34 scene did not save all Asheville Pattrn controls.");
     }
     const portable = buildPortableSceneShare(JSON.stringify(sceneDocument));
-    if (portable.document.schemaVersion !== 35 ||
+    if (portable.document.schemaVersion !== 36 ||
         JSON.stringify(portable.document.slots[0]?.parameters?.[
           ASHEVILLE_PATTRN_SCENE_EFFECT_ID
         ]) !== JSON.stringify(expectedObject) ||
@@ -88822,6 +88910,7 @@ async function verifyAshevillePattrnPresetAndScenePersistence(review, captureVie
     legacyDocument.slots[0].source_schema_version = 33;
     delete legacyDocument.slots[0].parameters[ASHEVILLE_PATTRN_SCENE_EFFECT_ID];
     delete legacyDocument.slots[0].parameters[ROCK_BOX_DIST_SCENE_EFFECT_ID];
+    delete legacyDocument.slots[0].parameters[ROCK_BOX_BOOST_SCENE_EFFECT_ID];
     const legacyScene = parseEffectSceneDocument(legacyDocument)[0];
     const incompleteCurrent = structuredClone(sceneDocument);
     delete incompleteCurrent.slots[0].parameters[ASHEVILLE_PATTRN_SCENE_EFFECT_ID];
@@ -89021,13 +89110,13 @@ async function verifyRockBoxDistPresetAndScenePersistence(review, captureView) {
   effectSceneSaveButton.click();
   const sceneDocument = JSON.parse(localStorage.getItem(EFFECT_SCENE_STORAGE_KEY));
   const scene = parseEffectSceneDocument(sceneDocument)[0];
-  if (sceneDocument.schemaVersion !== 35 || scene?.source_schema_version !== 35 ||
+  if (sceneDocument.schemaVersion !== 36 || scene?.source_schema_version !== 36 ||
       JSON.stringify(scene?.parameters?.[ROCK_BOX_DIST_SCENE_EFFECT_ID]) !==
         JSON.stringify(expectedObject)) {
     throw new Error("Schema-35 scene did not save all Rock Box Dist controls.");
   }
   const portable = buildPortableSceneShare(JSON.stringify(sceneDocument));
-  if (portable.document.schemaVersion !== 35 ||
+  if (portable.document.schemaVersion !== 36 ||
       JSON.stringify(portable.document.slots[0]?.parameters?.[
         ROCK_BOX_DIST_SCENE_EFFECT_ID
       ]) !== JSON.stringify(expectedObject) ||
@@ -89055,6 +89144,7 @@ async function verifyRockBoxDistPresetAndScenePersistence(review, captureView) {
   legacyDocument.schemaVersion = 34;
   legacyDocument.slots[0].source_schema_version = 34;
   delete legacyDocument.slots[0].parameters[ROCK_BOX_DIST_SCENE_EFFECT_ID];
+  delete legacyDocument.slots[0].parameters[ROCK_BOX_BOOST_SCENE_EFFECT_ID];
   const legacyScene = parseEffectSceneDocument(legacyDocument)[0];
   const incompleteCurrent = structuredClone(sceneDocument);
   delete incompleteCurrent.slots[0].parameters[ROCK_BOX_DIST_SCENE_EFFECT_ID];
@@ -89252,6 +89342,333 @@ async function runRockBoxDistRigReview(captureView = "scene") {
       const checkbox = effectsList.querySelector('[data-effect="88"]');
       if (checkbox && !checkbox.checked) checkbox.click();
       setRockBoxDistUi(expected);
+      renderActiveRigOverview();
+      if (rigSave.open) updateRigSave();
+    }
+  }
+}
+
+async function verifyRockBoxBoostPresetAndScenePersistence(review, captureView) {
+  if (!review.live || !workletNode || !activeSource) {
+    throw new Error("Rock Box Boost persistence review requires the local Guitar-TECHS source and Worklet.");
+  }
+  await (await import("./preset_library.js")).presetLibraryReady;
+  const checkbox = effectsList.querySelector('[data-effect="89"]');
+  if (!checkbox) throw new Error("Rock Box Boost is missing from the effect picker.");
+  const expected = [8.4, -4.5, 73];
+  const expectedObject = rockBoxBoostSceneParameterObject(expected);
+  const changed = [2.1, 4.7, 121];
+  const defaults = [0, 0, 10];
+  if (DEFAULT_PARAMETERS.rockBoxBoost.join() !== expected.join()) {
+    throw new Error("Rock Box Boost live settings changed before persistence review.");
+  }
+
+  rigSave.open = true;
+  rigSaveName.value = "Rock Box Boost persistence";
+  rigSaveName.dispatchEvent(new Event("input", { bubbles: true }));
+  if (updateRigSave().join() !== "89" || rigSaveButton.disabled) {
+    throw new Error("Rock Box Boost is missing from Save current rig.");
+  }
+  rigSaveButton.click();
+  const saveDeadline = performance.now() + 5000;
+  while (savingRig && performance.now() < saveDeadline) {
+    await new Promise(resolve => setTimeout(resolve, 10));
+  }
+  const savedId = document.getElementById("preset-library-select").value;
+  if (savingRig || !savedId ||
+      rigSaveStatus.dataset.localeMessageKey !== "rig.capture.saved") {
+    throw new Error("Rock Box Boost did not save as a local preset copy.");
+  }
+  const read = request => new Promise((resolve, reject) => {
+    request.onsuccess = () => resolve(request.result);
+    request.onerror = () => reject(request.error);
+  });
+  const db = await read(indexedDB.open("multifx-browser-preset-library"));
+  let preset;
+  try {
+    preset = (await read(db.transaction("presets").objectStore("presets")
+      .get(savedId)))?.preset;
+  } finally {
+    db.close();
+  }
+  const stage = preset?.stages.find(item =>
+    item.effect_id === ROCK_BOX_BOOST_SCENE_EFFECT_ID);
+  const savedValues = Object.fromEntries((stage?.parameters || []).map(
+    parameter => [parameter.id, parameter.value],
+  ));
+  if (!stage || preset.stages.length !== 1 || stage.parameters.length !== 3 ||
+      Object.keys(savedValues).join() !== ROCK_BOX_BOOST_PARAMETER_IDS.join() ||
+      JSON.stringify(Object.values(savedValues)) !== JSON.stringify(expected)) {
+    throw new Error("IndexedDB did not retain Rock Box Boost’s three exact controls.");
+  }
+
+  const sourceBeforeOpen = activeSource;
+  const nodeBeforeOpen = workletNode;
+  setRockBoxBoostUi(changed);
+  document.querySelector('.workspace-nav a[href="#browser-preset-title"]')?.click();
+  const openDeadline = performance.now() + 5000;
+  while ((!document.getElementById("rig-advanced-settings")?.open ||
+          !document.getElementById("preset-library-title")?.getClientRects().length) &&
+         performance.now() < openDeadline) {
+    await new Promise(resolve => setTimeout(resolve, 10));
+  }
+  const records = document.getElementById("preset-library-select");
+  const openButton = document.getElementById("preset-library-open");
+  if (!records || !openButton) throw new Error("The local preset library is unavailable.");
+  records.value = savedId;
+  records.dispatchEvent(new Event("change", { bubbles: true }));
+  openButton.click();
+  const reviewDeadline = performance.now() + 5000;
+  while (browserPresetDocument?.id !== savedId && performance.now() < reviewDeadline) {
+    await new Promise(resolve => setTimeout(resolve, 10));
+  }
+  if (browserPresetDocument?.id !== savedId ||
+      JSON.stringify(DEFAULT_PARAMETERS.rockBoxBoost) !== JSON.stringify(changed) ||
+      activeSource !== sourceBeforeOpen || workletNode !== nodeBeforeOpen ||
+      browserPresetApplyButton.disabled) {
+    throw new Error("Opening the Rock Box Boost copy changed live audio before explicit Apply.");
+  }
+  const appliedPreset = await applyBrowserPresetSelection();
+  if (!appliedPreset?.accepted ||
+      JSON.stringify(DEFAULT_PARAMETERS.rockBoxBoost) !== JSON.stringify(expected) ||
+      activeSource !== sourceBeforeOpen || workletNode !== nodeBeforeOpen) {
+    throw new Error("Applying the reviewed Rock Box Boost copy did not restore controls in place.");
+  }
+
+  effectSceneSlot.value = "0";
+  effectSceneName.value = "Rock Box Boost practice";
+  effectSceneSaveButton.click();
+  const sceneDocument = JSON.parse(localStorage.getItem(EFFECT_SCENE_STORAGE_KEY));
+  const scene = parseEffectSceneDocument(sceneDocument)[0];
+  if (sceneDocument.schemaVersion !== 36 || scene?.source_schema_version !== 36 ||
+      JSON.stringify(scene?.parameters?.[ROCK_BOX_BOOST_SCENE_EFFECT_ID]) !==
+        JSON.stringify(expectedObject)) {
+    throw new Error("Schema-36 scene did not save all Rock Box Boost controls.");
+  }
+  const portable = buildPortableSceneShare(JSON.stringify(sceneDocument));
+  if (portable.document.schemaVersion !== 36 ||
+      JSON.stringify(portable.document.slots[0]?.parameters?.[
+        ROCK_BOX_BOOST_SCENE_EFFECT_ID
+      ]) !== JSON.stringify(expectedObject) ||
+      !portable.document.dependencies.parameter_effects.some(({ id, version }) =>
+        id === ROCK_BOX_BOOST_SCENE_EFFECT_ID && version === 1)) {
+    throw new Error("Portable scene share lost Rock Box Boost controls or dependency metadata.");
+  }
+  await importPortableSceneShare(portable.document);
+  const importedScene = effectSceneStorage.slots[0];
+  if (JSON.stringify(importedScene?.parameters?.[ROCK_BOX_BOOST_SCENE_EFFECT_ID]) !==
+      JSON.stringify(expectedObject)) {
+    throw new Error("Portable scene import lost Rock Box Boost controls.");
+  }
+  setRockBoxBoostUi(changed);
+  const sceneResult = await loadSelectedEffectScene(importedScene);
+  if (!sceneResult?.applied || !sceneResult.result?.accepted ||
+      JSON.stringify(DEFAULT_PARAMETERS.rockBoxBoost) !== JSON.stringify(expected) ||
+      activeSource !== sourceBeforeOpen || workletNode !== nodeBeforeOpen ||
+      JSON.stringify(sceneResult.result.parameters?.[ROCK_BOX_BOOST_SCENE_EFFECT_ID]) !==
+        JSON.stringify(expectedObject)) {
+    throw new Error("Rock Box Boost scene recall changed the live source or lost settings.");
+  }
+
+  const legacyDocument = structuredClone(sceneDocument);
+  legacyDocument.schemaVersion = 35;
+  legacyDocument.slots[0].source_schema_version = 35;
+  delete legacyDocument.slots[0].parameters[ROCK_BOX_BOOST_SCENE_EFFECT_ID];
+  const legacyScene = parseEffectSceneDocument(legacyDocument)[0];
+  const incompleteCurrent = structuredClone(sceneDocument);
+  delete incompleteCurrent.slots[0].parameters[ROCK_BOX_BOOST_SCENE_EFFECT_ID];
+  let incompleteRejected = false;
+  try {
+    parseEffectSceneDocument(incompleteCurrent);
+  } catch {
+    incompleteRejected = true;
+  }
+  const invalidRangeDocument = structuredClone(sceneDocument);
+  invalidRangeDocument.slots[0].parameters[ROCK_BOX_BOOST_SCENE_EFFECT_ID].boost_db = 8.45;
+  let invalidRangeRejected = false;
+  try {
+    parseEffectSceneDocument(invalidRangeDocument);
+  } catch {
+    invalidRangeRejected = true;
+  }
+  if (!incompleteRejected || !invalidRangeRejected) {
+    throw new Error("Schema-36 scene accepted incomplete or off-step Rock Box Boost settings.");
+  }
+  setRockBoxBoostUi(changed);
+  const legacyResult = await loadSelectedEffectScene(legacyScene);
+  if (!legacyResult?.applied || !legacyResult.result?.accepted ||
+      JSON.stringify(DEFAULT_PARAMETERS.rockBoxBoost) !== JSON.stringify(defaults) ||
+      JSON.stringify(legacyResult.result.parameters?.[ROCK_BOX_BOOST_SCENE_EFFECT_ID]) !==
+        JSON.stringify(rockBoxBoostSceneParameterObject(defaults)) ||
+      activeSource !== sourceBeforeOpen || workletNode !== nodeBeforeOpen) {
+    throw new Error("Schema-35 scene did not apply Rock Box Boost defaults in place.");
+  }
+  if (captureView === "save") {
+    document.querySelector('.workspace-nav a[href="#chain-title"]')?.click();
+  } else {
+    document.getElementById("scene-editor").open = true;
+    document.querySelector('.workspace-nav a[href="#effect-scene-title"]')?.click();
+  }
+}
+
+async function runRockBoxBoostRecoveryReview() {
+  testResult.hidden = false;
+  const originalValues = [0, 0, 10];
+  const draftValues = [13.2, -8.4, 64];
+  try {
+    const original = captureRigPreset("Rock Box Boost recovery", [89]);
+    setRockBoxBoostUi(draftValues, false);
+    const draft = captureRigPreset("Rock Box Boost recovery", [89]);
+    setRockBoxBoostUi(originalValues, false);
+    sessionStorage.setItem("multifx.test.draft", JSON.stringify({
+      draft: JSON.stringify(draft), original: JSON.stringify(original), scene: "",
+    }));
+    const sourceBeforeRecovery = activeSource;
+    const nodeBeforeRecovery = workletNode;
+    initializePresetRecovery();
+    const panel = document.getElementById("preset-recovery");
+    const restore = document.getElementById("preset-recover");
+    if (!panel || panel.hidden || !restore || restore.disabled ||
+        document.getElementById("preset-draft-name").textContent !==
+          "Rock Box Boost recovery") {
+      throw new Error("Rock Box Boost draft did not show the bounded recovery prompt.");
+    }
+    restore.click();
+    const recoveredStage = browserPresetDocument?.stages.find(stage =>
+      stage.effect_id === ROCK_BOX_BOOST_SCENE_EFFECT_ID);
+    const recoveredValues = Object.fromEntries((recoveredStage?.parameters || [])
+      .map(({ id, value }) => [id, value]));
+    if (!panel.hidden || !browserPresetCopyHasChanges() || !recoveredStage ||
+        JSON.stringify(Object.values(recoveredValues)) !== JSON.stringify(draftValues) ||
+        JSON.stringify(browserPresetResetBaseline?.stages?.[0]?.parameters?.map(
+          ({ value }) => value,
+        )) !== JSON.stringify(originalValues) ||
+        activeSource !== sourceBeforeRecovery || workletNode !== nodeBeforeRecovery) {
+      throw new Error("Rock Box Boost draft recovery lost values, baseline, or live route.");
+    }
+    sessionStorage.setItem("multifx.test.draft", JSON.stringify({
+      draft: JSON.stringify(draft), original: JSON.stringify(original), scene: "",
+    }));
+    initializePresetRecovery();
+    testResult.textContent = JSON.stringify({
+      recovered: recoveredValues, baseline: originalValues,
+      sourcePreserved: activeSource === sourceBeforeRecovery,
+      workletPreserved: workletNode === nodeBeforeRecovery,
+    });
+    testResult.dataset.status = "passed";
+  } catch (error) {
+    testResult.dataset.status = "failed";
+    testResult.textContent = error.message;
+  }
+}
+
+async function runRockBoxBoostRigReview(captureView = "scene") {
+  testResult.hidden = false;
+  let review;
+  let dspMetrics = null;
+  let transitionOffset = null;
+  const previousParameters = [...DEFAULT_PARAMETERS.rockBoxBoost];
+  const previousEffects = enabledEffects();
+  const previousBypassed = new Set(bypassedRigBlocks);
+  const previousRemoved = new Set(removedRigBlocks);
+  const previousRigOrder = rigSignalOrder.slice();
+  const expected = [8.4, -4.5, 73];
+  try {
+    await processorReady;
+    const checkbox = effectsList.querySelector('[data-category="drive"] input[data-effect="89"]');
+    if (!checkbox || checkbox.checked || previousParameters.join() !== "0,0,10") {
+      throw new Error("Rock Box Boost picker or project-authored defaults changed.");
+    }
+    checkbox.click();
+    activeRigEffects.querySelector('[data-focus-effect="89"]').click();
+    review = await startIsolatedRigReview(checkbox);
+    const fields = rockBoxBoostControls.map(review.field);
+    if (fields.some(control => !control || !control.getAttribute("aria-label")) ||
+        rockBoxBoostControls.some(control => control.offsetHeight && control.offsetHeight < 44) ||
+        rigEditor.scrollWidth > rigEditor.clientWidth + 1) {
+      throw new Error("Rock Box Boost editor controls are missing, too small, or clipped.");
+    }
+    const applied = review.live
+      ? waitForWorkletState("rock-box-boost-edit", expected[0]) : null;
+    setRockBoxBoostUi(expected);
+    if (review.live) {
+      const ack = await applied;
+      transitionOffset = ack.offset;
+      if (ack.settings?.join() !== expected.join() ||
+          !Number.isInteger(ack.offset) || ack.offset < 2048 || ack.offset % 256) {
+        throw new Error("Rock Box Boost edit was not acknowledged at a 256-frame boundary.");
+      }
+      const loadStartSequence = stats ? Atomics.load(stats, 0) : null;
+      await waitForCapture(review.counts,
+        ack.offset + Math.ceil(audioContext.sampleRate * 2));
+      const load = readLoadWindow(loadStartSequence);
+      const averagePercent = load?.count ? load.sums[89] / load.count : NaN;
+      const peakPercent = load?.count ? load.peaks[89] : NaN;
+      if (!load || load.count < 64 || !(effectMemory[89] > 0) ||
+          !Number.isFinite(averagePercent) || !Number.isFinite(peakPercent) ||
+          averagePercent < 0 || peakPercent < 0) {
+        throw new Error(`Rock Box Boost telemetry is unavailable: ${JSON.stringify({
+          callbacks: load?.count ?? 0,
+          effectStateBytes: effectMemory[89] ?? null,
+          averagePercent,
+          peakPercent,
+          statsSequence: stats ? Atomics.load(stats, 0) : null,
+          startSequence: loadStartSequence,
+        })}.`);
+      }
+      const callbackDeadlineMs = load.blockFrames * 1000 / load.sampleRate;
+      const timerResolutionEstimate = timerResolutionEstimateMs;
+      const timingObserved = averagePercent > 0 || peakPercent > 0;
+      dspMetrics = {
+        effectStateBytes: effectMemory[89],
+        callbacks: load.count,
+        blockFrames: load.blockFrames,
+        sampleRate: load.sampleRate,
+        callbackDeadlineMs,
+        averagePercentOfCallbackDeadline: timingObserved ? averagePercent : null,
+        peakPercentOfCallbackDeadline: timingObserved ? peakPercent : null,
+        timingObserved,
+        timerResolutionEstimateMs: Number.isFinite(timerResolutionEstimate)
+          ? timerResolutionEstimate : null,
+        belowTimerResolutionUpperBoundPercent: !timingObserved &&
+          Number.isFinite(timerResolutionEstimate) && callbackDeadlineMs > 0
+          ? timerResolutionEstimate / callbackDeadlineMs * 100 : null,
+      };
+      if (activeSource !== review.source || workletNode !== review.node) {
+        throw new Error("Rock Box Boost edit restarted the local source or Worklet.");
+      }
+    }
+    await verifyRockBoxBoostPresetAndScenePersistence(review, captureView);
+    await finishRigAudioReview(review, applied, expected.join(), 89, fields);
+    if (dspMetrics) {
+      testResult.textContent = JSON.stringify({
+        expected: expected.join(), offset: transitionOffset, dsp: dspMetrics,
+      });
+    }
+  } catch (error) {
+    testResult.dataset.status = "failed";
+    testResult.textContent = error.message;
+    if (review?.live) stopButton.click();
+  } finally {
+    setRockBoxBoostUi(previousParameters, false);
+    if (workletNode) updateRockBoxBoost();
+    if (workletNode) {
+      [...document.querySelectorAll("[data-effect]")].forEach((control, index) => {
+        control.checked = previousEffects[index];
+        workletNode.port.postMessage({ type: "enable", index, value: previousEffects[index] });
+      });
+    }
+    bypassedRigBlocks.clear();
+    for (const index of previousBypassed) bypassedRigBlocks.add(index);
+    removedRigBlocks.clear();
+    for (const index of previousRemoved) removedRigBlocks.add(index);
+    rigSignalOrder = previousRigOrder;
+    renderActiveRigOverview();
+    if (testResult.dataset.status === "passed" &&
+        (captureView === "scene" || captureView === "save")) {
+      const checkbox = effectsList.querySelector('[data-effect="89"]');
+      if (checkbox && !checkbox.checked) checkbox.click();
+      setRockBoxBoostUi(expected);
       renderActiveRigOverview();
       if (rigSave.open) updateRigSave();
     }
@@ -108389,6 +108806,12 @@ if (selftestMode === "practice-position") {
   void runRockBoxDistRigReview("save");
 } else if (selftestMode === "rig-rbd-recovery") {
   void runRockBoxDistRecoveryReview();
+} else if (selftestMode === "rig-rbb") {
+  void runRockBoxBoostRigReview();
+} else if (selftestMode === "rig-rbb-save") {
+  void runRockBoxBoostRigReview("save");
+} else if (selftestMode === "rig-rbb-recovery") {
+  void runRockBoxBoostRecoveryReview();
 } else if (selftestMode === "rig-xvr") {
   void runXvrRigReview();
 } else if (selftestMode === "rig-xvr-save") {

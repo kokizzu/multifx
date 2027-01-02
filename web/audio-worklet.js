@@ -118,7 +118,7 @@ const EFFECTS_REQUIRING_MEMORY_REPORT_ON_ENABLE = new Set([
   "acoustic-simulator", "porta-box424", "prime-eleven-reverb",
   "reverse-reverb", "barber-pole-phaser", "plex-verb",
   "project-shimmer-verb", "gate-expander", "adaptive-noise-reducer",
-  "rock-box-dist",
+  "rock-box-dist", "rock-box-boost",
 ]);
 const EFFECTS_REQUIRING_LAZY_PREPARATION = [
   112, 115, 123, 125, 126, 127, 129, 130, 131, 132, 133, 134,
@@ -4787,6 +4787,7 @@ class TabletFxProcessor extends AudioWorkletProcessor {
         if (numeric.amRingMod) this.configureAmRingMod(numeric.amRingMod);
         if (numeric.stereoCrossover) this.configureStereoCrossover(numeric.stereoCrossover);
         if (numeric.rockBoxDistortion) this.configureRockBoxDist(numeric.rockBoxDistortion);
+        if (numeric.rockBoxBoost) this.configureRockBoxBoost(numeric.rockBoxBoost);
         if (numeric.miceDistortion) this.configureMiceDistortion(numeric.miceDistortion);
         if (numeric.trebleBooster) this.configureTrebleBooster(numeric.trebleBooster);
         if (numeric.overdrive) this.module._tf_chain_set_overdrive(this.chain, ...numeric.overdrive);
@@ -4900,13 +4901,16 @@ class TabletFxProcessor extends AudioWorkletProcessor {
       let hasRockBoxDistParameters = false;
       let rockBoxDistParameters = null;
       let rockBoxDistValues = null;
+      let hasRockBoxBoostParameters = false;
+      let rockBoxBoostParameters = null;
+      let rockBoxBoostValues = null;
       const sourceSchemaVersion = message.source_schema_version;
       const hasSourceSchemaVersion = Object.prototype.hasOwnProperty.call(
         message, "source_schema_version",
       );
       const sourceSchemaVersionValid = !hasSourceSchemaVersion ||
         (Number.isInteger(sourceSchemaVersion) &&
-         sourceSchemaVersion >= 1 && sourceSchemaVersion <= 35);
+         sourceSchemaVersion >= 1 && sourceSchemaVersion <= 36);
       let parametersValid = sourceSchemaVersionValid && !hasParameters &&
         !(message.type === "apply-effect-scene" &&
           sourceSchemaVersion >= 30);
@@ -4916,7 +4920,7 @@ class TabletFxProcessor extends AudioWorkletProcessor {
           typeof requestedParameters === "object" &&
           !Array.isArray(requestedParameters)) {
         const effectIds = Object.keys(requestedParameters);
-        parametersValid = effectIds.length <= 18 &&
+        parametersValid = effectIds.length <= 19 &&
           (sourceSchemaVersion === undefined || sourceSchemaVersion < 30 ||
             effectIds.includes("am-ring-mod")) &&
           (sourceSchemaVersion === undefined || sourceSchemaVersion < 31 ||
@@ -4929,6 +4933,8 @@ class TabletFxProcessor extends AudioWorkletProcessor {
             effectIds.includes("asheville-pattrn")) &&
           (sourceSchemaVersion === undefined || sourceSchemaVersion < 35 ||
             effectIds.includes("rock-box-distortion")) &&
+          (sourceSchemaVersion === undefined || sourceSchemaVersion < 36 ||
+            effectIds.includes("rock-box-boost")) &&
           effectIds.every((effectId) =>
             effectId === "grunt-boost-project-authored" ||
             effectId === "dattorro-reverb" || effectId === "envelope-wah" ||
@@ -4946,7 +4952,8 @@ class TabletFxProcessor extends AudioWorkletProcessor {
             (effectId === "octave-fuzz" && sourceSchemaVersion >= 32) ||
             (effectId === "stereo-crossover" && sourceSchemaVersion >= 33) ||
             (effectId === "asheville-pattrn" && sourceSchemaVersion >= 34) ||
-            (effectId === "rock-box-distortion" && sourceSchemaVersion >= 35));
+            (effectId === "rock-box-distortion" && sourceSchemaVersion >= 35) ||
+            (effectId === "rock-box-boost" && sourceSchemaVersion >= 36));
         if (parametersValid && effectIds.includes("grunt-boost-project-authored")) {
           const gruntBoostParameters = requestedParameters[
             "grunt-boost-project-authored"
@@ -5429,6 +5436,18 @@ class TabletFxProcessor extends AudioWorkletProcessor {
           }
           parametersValid = hasRockBoxDistParameters;
         }
+        if (parametersValid && effectIds.includes("rock-box-boost")) {
+          rockBoxBoostParameters = requestedParameters["rock-box-boost"];
+          hasRockBoxBoostParameters = validNumericStage(
+            "rock-box-boost", rockBoxBoostParameters,
+          );
+          if (hasRockBoxBoostParameters) {
+            rockBoxBoostValues = numericStageControls({
+              "rock-box-boost": rockBoxBoostParameters,
+            }).rockBoxBoost;
+          }
+          parametersValid = hasRockBoxBoostParameters;
+        }
       }
       if (parametersValid && message.type === "apply-effect-scene" &&
           Number.isInteger(sourceSchemaVersion) && sourceSchemaVersion < 30 &&
@@ -5502,6 +5521,15 @@ class TabletFxProcessor extends AudioWorkletProcessor {
         rockBoxDistValues = [0.5, 0.5, 0, 10];
         hasRockBoxDistParameters = true;
       }
+      if (parametersValid && message.type === "apply-effect-scene" &&
+          Number.isInteger(sourceSchemaVersion) && sourceSchemaVersion < 36 &&
+          !hasRockBoxBoostParameters) {
+        rockBoxBoostParameters = {
+          boost_db: 0, level_db: 0, smoothing_ms: 10,
+        };
+        rockBoxBoostValues = [0, 0, 10];
+        hasRockBoxBoostParameters = true;
+      }
       let accepted = Array.isArray(requested) &&
         requested.length === EFFECTS.length &&
         this.enabled.length === EFFECTS.length;
@@ -5511,13 +5539,13 @@ class TabletFxProcessor extends AudioWorkletProcessor {
       let rollbackSucceeded = true;
       const sceneOrder = message.rigOrder === undefined ? null : rigProcessOrder(message.rigOrder);
       if (accepted && message.drives !== undefined &&
-          (message.type !== "apply-effect-scene" || ![25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35].includes(sourceSchemaVersion) ||
+          (message.type !== "apply-effect-scene" || ![25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36].includes(sourceSchemaVersion) ||
            !validDriveScene(message.drives, sourceSchemaVersion))) {
         accepted = false;
         failedField = "parameters";
       }
       if (accepted && message.rigOrder !== undefined &&
-          (message.type !== "apply-effect-scene" || ![24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35].includes(sourceSchemaVersion) ||
+          (message.type !== "apply-effect-scene" || ![24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36].includes(sourceSchemaVersion) ||
            this.rigMove || !canApplyPresetProcessOrder({
              pipelineOrder: this.pipelineProcessOrder, extraOrder: this.extraProcessOrder,
            }, sceneOrder, this.active))) {
@@ -5709,6 +5737,9 @@ class TabletFxProcessor extends AudioWorkletProcessor {
       if (accepted && hasRockBoxDistParameters) {
         this.configureRockBoxDist(rockBoxDistValues);
       }
+      if (accepted && hasRockBoxBoostParameters) {
+        this.configureRockBoxBoost(rockBoxBoostValues);
+      }
       if (accepted && message.drives) {
         const drives = message.drives;
         this.module._tf_chain_set_overdrive(this.chain, ...drives.overdrive);
@@ -5771,6 +5802,12 @@ class TabletFxProcessor extends AudioWorkletProcessor {
         response.parameters = {
           ...response.parameters,
           "rock-box-distortion": { ...rockBoxDistParameters },
+        };
+      }
+      if (accepted && hasRockBoxBoostParameters) {
+        response.parameters = {
+          ...response.parameters,
+          "rock-box-boost": { ...rockBoxBoostParameters },
         };
       }
       if (accepted && hasDattorroParameters) {
@@ -7455,6 +7492,14 @@ class TabletFxProcessor extends AudioWorkletProcessor {
       }
     } else if (message.type === "rock-box-boost" && this.ready) {
       this.configureRockBoxBoost(message.value);
+      if (this.captureControl) {
+        this.port.postMessage({
+          type: "rock-box-boost-edit",
+          value: message.value?.[0],
+          settings: message.value,
+          offset: this.captureOffset,
+        });
+      }
     } else if (message.type === "mice-distortion" && this.ready) {
       this.configureMiceDistortion(message.value);
     } else if (message.type === "twelve-string-doubler" && this.ready) {

@@ -966,6 +966,24 @@ test("preserves Rock Box Dist controls in saved presets", () => {
   assert.equal(validNumericStage(id, { ...defaults, smoothing_ms: 10.5 }), false);
 });
 
+test("preserves Rock Box Boost controls in saved presets", () => {
+  const id = "rock-box-boost";
+  assert.equal(BROWSER_PRESET_EFFECT_INDEX[id], 89);
+  assert.equal(NUMERIC_KEYS[id], "rockBoxBoost");
+  const schema = NUMERIC_SCHEMAS[id];
+  assert.deepEqual(Object.keys(schema), ["boost_db", "level_db", "smoothing_ms"]);
+  const defaults = Object.fromEntries(Object.entries(schema)
+    .map(([key, spec]) => [key, spec.defaultValue]));
+  assert.deepEqual(Object.values(defaults), [0, 0, 10]);
+  assert.equal(validNumericStage(id, defaults), true);
+  assert.deepEqual(numericStageControls({ [id]: defaults }).rockBoxBoost,
+    Object.values(defaults));
+  assert.equal(validNumericStage(id, { ...defaults, boost_db: 24.1 }), false);
+  assert.equal(validNumericStage(id, { ...defaults, level_db: -24.1 }), false);
+  assert.equal(validNumericStage(id, { ...defaults, level_db: 12.1 }), false);
+  assert.equal(validNumericStage(id, { ...defaults, smoothing_ms: 10.5 }), false);
+});
+
 test("preserves versioned drive scenes including Through-Zero Flanger", () => {
   const version26 = {
     overdrive: [0.15, -3, 0.35],
