@@ -20,6 +20,7 @@ TIMEZONE = ZoneInfo("Asia/Singapore")
 TASK_STARTED = datetime(2027, 1, 2, 18, 8, tzinfo=TIMEZONE)
 COMPLETED_AT = datetime(2027, 1, 2, 18, 45, tzinfo=TIMEZONE)
 BASE_HEAD = "35de7d88f31ad055b0cc335968316d4ea393b5b3"
+CLOSEOUT_COMMIT = "d9c967e9aa3ab513b109fdbedcf3cb8acc8178f4"
 PREVIOUS_NAME = "Stereo Filter preset, scene, and recovery persistence — UI-14d104"
 NAME = "Step Tremolo preset, scene, and recovery persistence — UI-14d105"
 NEXT_FEATURE = (
@@ -266,11 +267,20 @@ def main() -> None:
         head = git("rev-parse", "HEAD")
         if head != git("rev-parse", "FETCH_HEAD") or head != git("rev-parse", "origin/main") or git("rev-parse", "--abbrev-ref", "HEAD") != "main":
             raise SystemExit("freshly fetched upstream main does not match HEAD")
-        if git("rev-parse", "HEAD^") != BASE_HEAD or git("status", "--porcelain"):
-            raise SystemExit("UI-14d105 closeout is not a clean direct successor of the implementation")
+        if git("merge-base", "--is-ancestor", CLOSEOUT_COMMIT, "HEAD") is None or git("status", "--porcelain"):
+            raise SystemExit("published UI-14d105 closeout is missing or the worktree is not clean")
         state = json.loads(read_at(head, "research-state.json"))
-        if state.get("current_checkpoint") != CURRENT or state.get("latest_audit", {}).get("name") != NAME:
+        current = state.get("current_checkpoint", {})
+        counts = tuple(len(state.get(key, [])) for key in ("completed_checkpoints", "active_goal_checkpoints", "next_research"))
+        if (current.get("name") != NAME or current.get("date") != DATE or
+                current.get("category") != RECORD["category"] or
+                state.get("latest_audit", {}).get("name") != NAME or
+                state.get("previous_checkpoint_commit") != BASE_HEAD or counts != (601, 369, 19)):
             raise SystemExit("published research state does not identify UI-14d105")
+        if ("UI-14d105:" not in read_at(head, "IMPLEMENTATION_CHECKLIST.md") or
+                CROSSWALK_MARKER not in read_at(head, "FLAGSHIP_EFFECT_COMPARISON.md") or
+                LATENCY_MARKER not in read_at(head, "LATENCY_AND_QUALITY.md")):
+            raise SystemExit("published UI-14d105 checklist/crosswalk/latency evidence is incomplete")
         print("Published UI-14d105 Step Tremolo persistence closeout verified on synchronized main.")
         return
     outputs, applied = build_outputs()
