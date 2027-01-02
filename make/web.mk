@@ -874,6 +874,14 @@ web-test-rig-ash: web-js-check
 web-test-rig-xvr: web-js-check
 	$(PYTHON) scripts/web.py test-rig-xvr
 
+.PHONY: web-test-rig-xvr-save
+web-test-rig-xvr-save: web-js-check
+	$(PYTHON) scripts/web.py test-rig-xvr-save
+
+.PHONY: web-test-rig-xvr-recovery
+web-test-rig-xvr-recovery: web-js-check
+	$(PYTHON) scripts/web.py test-rig-xvr-recovery
+
 .PHONY: web-test-rig-ofuzz
 web-test-rig-ofuzz: web-js-check
 	$(PYTHON) scripts/web.py test-rig-ofuzz
@@ -971,6 +979,18 @@ web-test-ui14d95-octave-fuzz-persistence-review: web-js-check
 	$(PYTHON) scripts/web.py --capture-test-review --review-output "$(UI14D95_OFUZZ_REVIEW_OUTPUT_DIR)/ofuzz-save-1280x900.png" --review-width 1280 --review-height 900 --review-mobile false --review-selector "#rig-save-name" test-rig-ofuzz-save
 	$(PYTHON) scripts/web.py --capture-test-review --review-output "$(UI14D95_OFUZZ_REVIEW_OUTPUT_DIR)/ofuzz-recovery-390x844.png" --review-width 390 --review-height 844 --review-mobile true --review-selector "#preset-recovery" test-rig-ofuzz-recovery
 	$(PYTHON) scripts/web.py --capture-test-review --review-output "$(UI14D95_OFUZZ_REVIEW_OUTPUT_DIR)/ofuzz-recovery-1280x900.png" --review-width 1280 --review-height 900 --review-mobile false --review-selector "#preset-recovery" test-rig-ofuzz-recovery
+
+# Review Stereo Crossover preset, recovery, and scene persistence at phone and desktop widths.
+UI14D96_XVR_REVIEW_OUTPUT_DIR ?= /tmp/multifx-ui14d96-stereo-crossover-persistence
+.PHONY: web-test-ui14d96-stereo-crossover-persistence-review
+web-test-ui14d96-stereo-crossover-persistence-review: web-js-check
+	mkdir -p "$(UI14D96_XVR_REVIEW_OUTPUT_DIR)"
+	$(PYTHON) scripts/web.py --capture-test-review --review-output "$(UI14D96_XVR_REVIEW_OUTPUT_DIR)/xvr-scene-390x844.png" --review-width 390 --review-height 844 --review-mobile true --review-selector "#effect-scene-name" test-rig-xvr
+	$(PYTHON) scripts/web.py --capture-test-review --review-output "$(UI14D96_XVR_REVIEW_OUTPUT_DIR)/xvr-scene-1280x900.png" --review-width 1280 --review-height 900 --review-mobile false --review-selector "#effect-scene-name" test-rig-xvr
+	$(PYTHON) scripts/web.py --capture-test-review --review-output "$(UI14D96_XVR_REVIEW_OUTPUT_DIR)/xvr-save-390x844.png" --review-width 390 --review-height 844 --review-mobile true --review-selector "#rig-save-name" test-rig-xvr-save
+	$(PYTHON) scripts/web.py --capture-test-review --review-output "$(UI14D96_XVR_REVIEW_OUTPUT_DIR)/xvr-save-1280x900.png" --review-width 1280 --review-height 900 --review-mobile false --review-selector "#rig-save-name" test-rig-xvr-save
+	$(PYTHON) scripts/web.py --capture-test-review --review-output "$(UI14D96_XVR_REVIEW_OUTPUT_DIR)/xvr-recovery-390x844.png" --review-width 390 --review-height 844 --review-mobile true --review-selector "#preset-draft-name" test-rig-xvr-recovery
+	$(PYTHON) scripts/web.py --capture-test-review --review-output "$(UI14D96_XVR_REVIEW_OUTPUT_DIR)/xvr-recovery-1280x900.png" --review-width 1280 --review-height 900 --review-mobile false --review-selector "#preset-draft-name" test-rig-xvr-recovery
 
 .PHONY: web-test-rig-cloud
 web-test-rig-cloud: web-js-check

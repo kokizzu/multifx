@@ -7,6 +7,7 @@ export const BROWSER_PRESET_EFFECT_INDEX = Object.freeze({
   "am-ring-mod": 83,
   "tape-echo": 84,
   "octave-fuzz": 85,
+  "stereo-crossover": 86,
   "pedal-compressor": 5,
   compressor: 6,
   wah: 7,
@@ -102,6 +103,7 @@ export const NUMERIC_KEYS = Object.freeze({
   "am-ring-mod": "amRingMod",
   "tape-echo": "tapeEcho",
   "octave-fuzz": "octaveFuzz",
+  "stereo-crossover": "stereoCrossover",
   "poly-pitch": "polyPitch",
   "mice-distortion": "miceDistortion",
   "three-stage-distortion": "mercatorDistortion",
@@ -1148,6 +1150,20 @@ export const NUMERIC_SCHEMAS = Object.freeze({
     volume: { ...numeric(0, 2, 0.75), step: 0.01 },
     octave_switch: { ...numeric(0, 1, 1), step: 1 },
   },
+  "stereo-crossover": {
+    frequency_hz: { ...numeric(20, 2000, 500), step: 1 },
+    frequency_multiplier: { ...numeric(0, 1, 0), step: 1 },
+    low_level_left_db: { ...numeric(-60, 12, 0), step: 0.1 },
+    low_level_right_db: { ...numeric(-60, 12, 0), step: 0.1 },
+    high_level_left_db: { ...numeric(-60, 12, 0), step: 0.1 },
+    high_level_right_db: { ...numeric(-60, 12, 0), step: 0.1 },
+    low_pan_left: { ...numeric(-1, 1, -1), step: 0.01 },
+    high_pan_left: { ...numeric(-1, 1, -1), step: 0.01 },
+    low_pan_right: { ...numeric(-1, 1, 1), step: 0.01 },
+    high_pan_right: { ...numeric(-1, 1, 1), step: 0.01 },
+    level_db: { ...numeric(-60, 12, 0), step: 0.1 },
+    balance: { ...numeric(-1, 1, 0), step: 0.01 },
+  },
   "transparent-overdrive": {
     drive: numeric(0, 0.5, 0.15), level_db: numeric(-24, 12, -3), mix: numeric(0, 1, 0.35),
   },
@@ -1178,7 +1194,7 @@ export function validNumericStage(id, values) {
   if (id === "rhythm-tap-delay" && values.quantize) {
     for (let i = 1; i <= 10; i++) if (values["interval_" + i] > 16) return false;
   }
-  if (["poly-pitch", "phaser", "tremolo", "wah", "vibe", "multi-delay", "porta-preamp", "pitch-sequence", "rhythm-tap-delay", "plex-delay", "celestial-reverb", "dual-engine-distortion", "de-esser", "megatap-delay", "auto-pan", "ten-tap-delay", "shuffling-looper", "auto-swell-delay", "harmonic-tremolo", "resonant-delay", "enhancer", "phrase-looper", "convolution-reverb", "shimmer-reverb", "feedback-generator", "pitch-feedback-delay", "grain-delay", "note-generator", "pitch-arpeggiator", "diatonic-harmonizer", "four-band-resonator", "triple-double-chorus", "dimension-chorus", "formant-filter", "sweep-delay", "filtered-delay", "modulated-delay", "ducking-delay", "reverse-delay", "step-filter", "rhythmic-slicer", "ring-mod", "rotary-speaker", "harmonic-resonator", "bit-crusher", "notch-filter", "five-band-parametric-eq", "bass-graphic-eq", "high-pass", "low-pass", "auto-swell", "noise-gate", "pedal-compressor", "optical-compressor", "fet-compressor", "three-stage-distortion", "manual-thru-zero-flanger", "octobot", "tape-echo", "octave-fuzz"].includes(id)) {
+  if (["poly-pitch", "phaser", "tremolo", "wah", "vibe", "multi-delay", "porta-preamp", "pitch-sequence", "rhythm-tap-delay", "plex-delay", "celestial-reverb", "dual-engine-distortion", "de-esser", "megatap-delay", "auto-pan", "ten-tap-delay", "shuffling-looper", "auto-swell-delay", "harmonic-tremolo", "resonant-delay", "enhancer", "phrase-looper", "convolution-reverb", "shimmer-reverb", "feedback-generator", "pitch-feedback-delay", "grain-delay", "note-generator", "pitch-arpeggiator", "diatonic-harmonizer", "four-band-resonator", "triple-double-chorus", "dimension-chorus", "formant-filter", "sweep-delay", "filtered-delay", "modulated-delay", "ducking-delay", "reverse-delay", "step-filter", "rhythmic-slicer", "ring-mod", "rotary-speaker", "harmonic-resonator", "bit-crusher", "notch-filter", "five-band-parametric-eq", "bass-graphic-eq", "high-pass", "low-pass", "auto-swell", "noise-gate", "pedal-compressor", "optical-compressor", "fet-compressor", "three-stage-distortion", "manual-thru-zero-flanger", "octobot", "tape-echo", "octave-fuzz", "stereo-crossover"].includes(id)) {
     for (const [key, spec] of Object.entries(schema)) {
       if (!Number.isFinite(values[key])) return false;
       const ticks = (values[key] - spec.minimum) / spec.step;

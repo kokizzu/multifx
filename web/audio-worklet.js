@@ -2346,20 +2346,23 @@ class TabletFxProcessor extends AudioWorkletProcessor {
     if (!this.module || !this.chain || !parameters || typeof parameters !== "object") {
       return;
     }
-    const values = [
-      Number(parameters.frequencyHz),
-      parameters.frequencyMultiplier === "x10" ? 1 : 0,
-      Number(parameters.lowLevelLeftDb),
-      Number(parameters.lowLevelRightDb),
-      Number(parameters.highLevelLeftDb),
-      Number(parameters.highLevelRightDb),
-      Number(parameters.lowPanLeft),
-      Number(parameters.highPanLeft),
-      Number(parameters.lowPanRight),
-      Number(parameters.highPanRight),
-      Number(parameters.levelDb),
-      Number(parameters.balance),
-    ];
+    const values = Array.isArray(parameters)
+      ? parameters.map(Number)
+      : [
+          Number(parameters.frequencyHz),
+          parameters.frequencyMultiplier === "x10" ? 1 : 0,
+          Number(parameters.lowLevelLeftDb),
+          Number(parameters.lowLevelRightDb),
+          Number(parameters.highLevelLeftDb),
+          Number(parameters.highLevelRightDb),
+          Number(parameters.lowPanLeft),
+          Number(parameters.highPanLeft),
+          Number(parameters.lowPanRight),
+          Number(parameters.highPanRight),
+          Number(parameters.levelDb),
+          Number(parameters.balance),
+        ];
+    if (values.length !== 12 || !values.every(Number.isFinite)) return;
     this.xvrBuffer ||= this.module._malloc(12 * Float32Array.BYTES_PER_ELEMENT);
     if (!this.xvrBuffer) throw new Error("Could not allocate crossover settings.");
     this.module.HEAPF32.set(values, this.xvrBuffer >>> 2);
@@ -4781,6 +4784,7 @@ class TabletFxProcessor extends AudioWorkletProcessor {
         if (numeric.vibrato) this.module._tf_chain_set_vibrato(this.chain, ...numeric.vibrato);
         if (numeric.eq) this.module._tf_chain_set_eq(this.chain, ...numeric.eq);
         if (numeric.amRingMod) this.configureAmRingMod(numeric.amRingMod);
+        if (numeric.stereoCrossover) this.configureStereoCrossover(numeric.stereoCrossover);
         if (numeric.miceDistortion) this.configureMiceDistortion(numeric.miceDistortion);
         if (numeric.trebleBooster) this.configureTrebleBooster(numeric.trebleBooster);
         if (numeric.overdrive) this.module._tf_chain_set_overdrive(this.chain, ...numeric.overdrive);
@@ -4885,13 +4889,16 @@ class TabletFxProcessor extends AudioWorkletProcessor {
       let hasOctaveFuzzParameters = false;
       let octaveFuzzParameters = null;
       let octaveFuzzValues = null;
+      let hasStereoCrossoverParameters = false;
+      let stereoCrossoverParameters = null;
+      let stereoCrossoverValues = null;
       const sourceSchemaVersion = message.source_schema_version;
       const hasSourceSchemaVersion = Object.prototype.hasOwnProperty.call(
         message, "source_schema_version",
       );
       const sourceSchemaVersionValid = !hasSourceSchemaVersion ||
         (Number.isInteger(sourceSchemaVersion) &&
-         sourceSchemaVersion >= 1 && sourceSchemaVersion <= 32);
+         sourceSchemaVersion >= 1 && sourceSchemaVersion <= 33);
       let parametersValid = sourceSchemaVersionValid && !hasParameters &&
         !(message.type === "apply-effect-scene" &&
           sourceSchemaVersion >= 30);
@@ -4901,13 +4908,15 @@ class TabletFxProcessor extends AudioWorkletProcessor {
           typeof requestedParameters === "object" &&
           !Array.isArray(requestedParameters)) {
         const effectIds = Object.keys(requestedParameters);
-        parametersValid = effectIds.length <= 15 &&
+        parametersValid = effectIds.length <= 16 &&
           (sourceSchemaVersion === undefined || sourceSchemaVersion < 30 ||
             effectIds.includes("am-ring-mod")) &&
           (sourceSchemaVersion === undefined || sourceSchemaVersion < 31 ||
             effectIds.includes("tape-echo")) &&
           (sourceSchemaVersion === undefined || sourceSchemaVersion < 32 ||
             effectIds.includes("octave-fuzz")) &&
+          (sourceSchemaVersion === undefined || sourceSchemaVersion < 33 ||
+            effectIds.includes("stereo-crossover")) &&
           effectIds.every((effectId) =>
             effectId === "grunt-boost-project-authored" ||
             effectId === "dattorro-reverb" || effectId === "envelope-wah" ||
@@ -4922,7 +4931,8 @@ class TabletFxProcessor extends AudioWorkletProcessor {
             (effectId === "pick-burst" && sourceSchemaVersion >= 23) ||
             (effectId === "am-ring-mod" && sourceSchemaVersion >= 30) ||
             (effectId === "tape-echo" && sourceSchemaVersion >= 31) ||
-            (effectId === "octave-fuzz" && sourceSchemaVersion >= 32));
+            (effectId === "octave-fuzz" && sourceSchemaVersion >= 32) ||
+            (effectId === "stereo-crossover" && sourceSchemaVersion >= 33));
         if (parametersValid && effectIds.includes("grunt-boost-project-authored")) {
           const gruntBoostParameters = requestedParameters[
             "grunt-boost-project-authored"
@@ -5369,6 +5379,18 @@ class TabletFxProcessor extends AudioWorkletProcessor {
           }
           parametersValid = hasOctaveFuzzParameters;
         }
+        if (parametersValid && effectIds.includes("stereo-crossover")) {
+          stereoCrossoverParameters = requestedParameters["stereo-crossover"];
+          hasStereoCrossoverParameters = validNumericStage(
+            "stereo-crossover", stereoCrossoverParameters,
+          );
+          if (hasStereoCrossoverParameters) {
+            stereoCrossoverValues = numericStageControls({
+              "stereo-crossover": stereoCrossoverParameters,
+            }).stereoCrossover;
+          }
+          parametersValid = hasStereoCrossoverParameters;
+        }
       }
       if (parametersValid && message.type === "apply-effect-scene" &&
           Number.isInteger(sourceSchemaVersion) && sourceSchemaVersion < 30 &&
@@ -5402,6 +5424,20 @@ class TabletFxProcessor extends AudioWorkletProcessor {
         octaveFuzzValues = [0.55, 0.75, 1];
         hasOctaveFuzzParameters = true;
       }
+      if (parametersValid && message.type === "apply-effect-scene" &&
+          Number.isInteger(sourceSchemaVersion) && sourceSchemaVersion < 33 &&
+          !hasStereoCrossoverParameters) {
+        stereoCrossoverParameters = {
+          frequency_hz: 500, frequency_multiplier: 0,
+          low_level_left_db: 0, low_level_right_db: 0,
+          high_level_left_db: 0, high_level_right_db: 0,
+          low_pan_left: -1, high_pan_left: -1,
+          low_pan_right: 1, high_pan_right: 1,
+          level_db: 0, balance: 0,
+        };
+        stereoCrossoverValues = [500, 0, 0, 0, 0, 0, -1, -1, 1, 1, 0, 0];
+        hasStereoCrossoverParameters = true;
+      }
       let accepted = Array.isArray(requested) &&
         requested.length === EFFECTS.length &&
         this.enabled.length === EFFECTS.length;
@@ -5411,13 +5447,13 @@ class TabletFxProcessor extends AudioWorkletProcessor {
       let rollbackSucceeded = true;
       const sceneOrder = message.rigOrder === undefined ? null : rigProcessOrder(message.rigOrder);
       if (accepted && message.drives !== undefined &&
-          (message.type !== "apply-effect-scene" || ![25, 26, 27, 28, 29, 30, 31, 32].includes(sourceSchemaVersion) ||
+          (message.type !== "apply-effect-scene" || ![25, 26, 27, 28, 29, 30, 31, 32, 33].includes(sourceSchemaVersion) ||
            !validDriveScene(message.drives, sourceSchemaVersion))) {
         accepted = false;
         failedField = "parameters";
       }
       if (accepted && message.rigOrder !== undefined &&
-          (message.type !== "apply-effect-scene" || ![24, 25, 26, 27, 28, 29, 30, 31, 32].includes(sourceSchemaVersion) ||
+          (message.type !== "apply-effect-scene" || ![24, 25, 26, 27, 28, 29, 30, 31, 32, 33].includes(sourceSchemaVersion) ||
            this.rigMove || !canApplyPresetProcessOrder({
              pipelineOrder: this.pipelineProcessOrder, extraOrder: this.extraProcessOrder,
            }, sceneOrder, this.active))) {
@@ -5598,6 +5634,9 @@ class TabletFxProcessor extends AudioWorkletProcessor {
       if (accepted && hasOctaveFuzzParameters) {
         this.configureOctaveFuzz(octaveFuzzValues);
       }
+      if (accepted && hasStereoCrossoverParameters) {
+        this.configureStereoCrossover(stereoCrossoverValues);
+      }
       if (accepted && message.drives) {
         const drives = message.drives;
         this.module._tf_chain_set_overdrive(this.chain, ...drives.overdrive);
@@ -5642,6 +5681,12 @@ class TabletFxProcessor extends AudioWorkletProcessor {
         response.parameters = {
           ...response.parameters,
           "octave-fuzz": { ...octaveFuzzParameters },
+        };
+      }
+      if (accepted && hasStereoCrossoverParameters) {
+        response.parameters = {
+          ...response.parameters,
+          "stereo-crossover": { ...stereoCrossoverParameters },
         };
       }
       if (accepted && hasDattorroParameters) {
