@@ -882,6 +882,10 @@ web-test-rig-ofuzz: web-js-check
 web-test-rig-tape: web-js-check
 	$(PYTHON) scripts/web.py test-rig-tape
 
+.PHONY: web-test-rig-tape-save
+web-test-rig-tape-save: web-js-check
+	$(PYTHON) scripts/web.py test-rig-tape-save
+
 .PHONY: web-test-rig-am
 web-test-rig-am: web-js-check
 	$(PYTHON) scripts/web.py test-rig-am
@@ -937,6 +941,16 @@ web-test-ui14d93-am-ring-mod-persistence-review: web-js-check
 	$(PYTHON) scripts/web.py --capture-test-review --review-output "$(UI14D93_AM_REVIEW_OUTPUT_DIR)/am-scene-1280x900.png" --review-width 1280 --review-height 900 --review-mobile false --review-selector "#effect-scene-name" test-rig-am
 	$(PYTHON) scripts/web.py --capture-test-review --review-output "$(UI14D93_AM_REVIEW_OUTPUT_DIR)/am-save-390x844.png" --review-width 390 --review-height 844 --review-mobile true --review-selector "#rig-save-name" test-rig-am
 	$(PYTHON) scripts/web.py --capture-test-review --review-output "$(UI14D93_AM_REVIEW_OUTPUT_DIR)/am-save-1280x900.png" --review-width 1280 --review-height 900 --review-mobile false --review-selector "#rig-save-name" test-rig-am
+
+# Review Tape Echo save, local-library apply and scene persistence at phone and desktop widths.
+UI14D94_TAPE_REVIEW_OUTPUT_DIR ?= /tmp/multifx-ui14d94-tape-echo-persistence
+.PHONY: web-test-ui14d94-tape-echo-persistence-review
+web-test-ui14d94-tape-echo-persistence-review: web-js-check
+	mkdir -p "$(UI14D94_TAPE_REVIEW_OUTPUT_DIR)"
+	$(PYTHON) scripts/web.py --capture-test-review --review-output "$(UI14D94_TAPE_REVIEW_OUTPUT_DIR)/tape-scene-390x844.png" --review-width 390 --review-height 844 --review-mobile true --review-selector "#effect-scene-name" test-rig-tape
+	$(PYTHON) scripts/web.py --capture-test-review --review-output "$(UI14D94_TAPE_REVIEW_OUTPUT_DIR)/tape-scene-1280x900.png" --review-width 1280 --review-height 900 --review-mobile false --review-selector "#effect-scene-name" test-rig-tape
+	$(PYTHON) scripts/web.py --capture-test-review --review-output "$(UI14D94_TAPE_REVIEW_OUTPUT_DIR)/tape-save-390x844.png" --review-width 390 --review-height 844 --review-mobile true --review-selector "#rig-save-name" test-rig-tape-save
+	$(PYTHON) scripts/web.py --capture-test-review --review-output "$(UI14D94_TAPE_REVIEW_OUTPUT_DIR)/tape-save-1280x900.png" --review-width 1280 --review-height 900 --review-mobile false --review-selector "#rig-save-name" test-rig-tape-save
 
 .PHONY: web-test-rig-cloud
 web-test-rig-cloud: web-js-check

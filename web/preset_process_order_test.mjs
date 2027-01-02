@@ -845,6 +845,41 @@ test("preserves Octobot branch levels in saved presets", () => {
   assert.equal(validNumericStage(id, { ...values, down: 0.205 }), false);
 });
 
+test("preserves every Tape Echo control in saved presets", () => {
+  const id = "tape-echo";
+  assert.equal(BROWSER_PRESET_EFFECT_INDEX[id], 84);
+  assert.equal(NUMERIC_KEYS[id], "tapeEcho");
+  const schema = NUMERIC_SCHEMAS[id];
+  assert.deepEqual(Object.keys(schema), [
+    "time_mode", "time_ms", "tempo_bpm", "tap_division", "feedback", "mix",
+    "record_level", "tape_bias", "tape_noise", "wow_flutter", "spillover",
+    "independent_stereo_times", "left_time_ms", "right_time_ms",
+    "left_tap_division", "right_tap_division",
+  ]);
+  const defaults = Object.fromEntries(Object.entries(schema)
+    .map(([key, spec]) => [key, spec.defaultValue]));
+  assert.deepEqual(Object.values(defaults), [
+    0, 350, 120, 4, 0.35, 0.25, 0.25, 0.35, 0, 0.15, 0, 0, 350, 350, 4, 4,
+  ]);
+  assert.equal(validNumericStage(id, defaults), true);
+  assert.deepEqual(numericStageControls({ [id]: defaults }).tapeEcho,
+    Object.values(defaults));
+  assert.equal(validNumericStage(id, { ...defaults, time_mode: 1.5 }), false);
+  assert.equal(validNumericStage(id, { ...defaults, feedback: 0.355 }), false);
+  assert.equal(validNumericStage(id, { ...defaults, right_tap_division: 14 }), false);
+  const independent = {
+    ...defaults,
+    time_mode: 1,
+    independent_stereo_times: 1,
+    left_tap_division: 7,
+    right_tap_division: 9,
+    spillover: 1,
+  };
+  assert.equal(validNumericStage(id, independent), true);
+  assert.deepEqual(numericStageControls({ [id]: independent }).tapeEcho,
+    Object.values(independent));
+});
+
 test("preserves versioned drive scenes including Through-Zero Flanger", () => {
   const version26 = {
     overdrive: [0.15, -3, 0.35],

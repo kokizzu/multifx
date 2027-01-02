@@ -1264,6 +1264,7 @@ bool is_numeric_stage(std::string_view id) {
     return id == "transparent-overdrive" || id == "mid-focused-overdrive" ||
            id == "high-gain-distortion" || id == "round-fuzz" || id == "soft-drive" ||
            id == "three-band-parametric-eq" || id == "am-ring-mod" ||
+           id == "tape-echo" ||
            id == "auto-swell" ||
            id == "rhythm-tap-delay" ||
            id == "pitch-sequence" ||
@@ -2447,6 +2448,28 @@ bool validate_numeric_stage(const Stage& stage, std::string& error) {
         if (count != 4U || !in_range("rate_hz", 0.1, 2000) || !in_range("depth", 0, 1) ||
             !in_range("mix", 0, 1) || !in_range("level_db", -24, 12))
             return fail(error, "invalid AM Ring Mod settings");
+        return true;
+    }
+    if (id == "tape-echo") {
+        if (count != 16U ||
+            !control("time_mode", 0, 1, 1) ||
+            !control("time_ms", 1, 2000, 1) ||
+            !control("tempo_bpm", 20, 300, 1) ||
+            !control("tap_division", 0, 13, 1) ||
+            !control("feedback", 0, 0.95, 0.01) ||
+            !control("mix", 0, 1, 0.01) ||
+            !control("record_level", 0, 1, 0.01) ||
+            !control("tape_bias", 0, 1, 0.01) ||
+            !control("tape_noise", 0, 1, 0.01) ||
+            !control("wow_flutter", 0, 1, 0.01) ||
+            !control("spillover", 0, 1, 1) ||
+            !control("independent_stereo_times", 0, 1, 1) ||
+            !control("left_time_ms", 1, 2000, 1) ||
+            !control("right_time_ms", 1, 2000, 1) ||
+            !control("left_tap_division", 0, 13, 1) ||
+            !control("right_tap_division", 0, 13, 1)) {
+            return fail(error, "invalid Tape Echo controls");
+        }
         return true;
     }
     if (id == "three-band-parametric-eq") {

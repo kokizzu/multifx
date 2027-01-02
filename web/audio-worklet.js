@@ -4879,13 +4879,16 @@ class TabletFxProcessor extends AudioWorkletProcessor {
       let hasAmRingModParameters = false;
       let amRingModParameters = null;
       let amRingModValues = null;
+      let hasTapeEchoParameters = false;
+      let tapeEchoParameters = null;
+      let tapeEchoValues = null;
       const sourceSchemaVersion = message.source_schema_version;
       const hasSourceSchemaVersion = Object.prototype.hasOwnProperty.call(
         message, "source_schema_version",
       );
       const sourceSchemaVersionValid = !hasSourceSchemaVersion ||
         (Number.isInteger(sourceSchemaVersion) &&
-         sourceSchemaVersion >= 1 && sourceSchemaVersion <= 30);
+         sourceSchemaVersion >= 1 && sourceSchemaVersion <= 31);
       let parametersValid = sourceSchemaVersionValid && !hasParameters &&
         !(message.type === "apply-effect-scene" &&
           sourceSchemaVersion >= 30);
@@ -4895,9 +4898,11 @@ class TabletFxProcessor extends AudioWorkletProcessor {
           typeof requestedParameters === "object" &&
           !Array.isArray(requestedParameters)) {
         const effectIds = Object.keys(requestedParameters);
-        parametersValid = effectIds.length <= 13 &&
+        parametersValid = effectIds.length <= 14 &&
           (sourceSchemaVersion === undefined || sourceSchemaVersion < 30 ||
             effectIds.includes("am-ring-mod")) &&
+          (sourceSchemaVersion === undefined || sourceSchemaVersion < 31 ||
+            effectIds.includes("tape-echo")) &&
           effectIds.every((effectId) =>
             effectId === "grunt-boost-project-authored" ||
             effectId === "dattorro-reverb" || effectId === "envelope-wah" ||
@@ -4910,7 +4915,8 @@ class TabletFxProcessor extends AudioWorkletProcessor {
             (effectId === "bass-attack-softener" &&
              sourceSchemaVersion >= 22) ||
             (effectId === "pick-burst" && sourceSchemaVersion >= 23) ||
-            (effectId === "am-ring-mod" && sourceSchemaVersion >= 30));
+            (effectId === "am-ring-mod" && sourceSchemaVersion >= 30) ||
+            (effectId === "tape-echo" && sourceSchemaVersion >= 31));
         if (parametersValid && effectIds.includes("grunt-boost-project-authored")) {
           const gruntBoostParameters = requestedParameters[
             "grunt-boost-project-authored"
@@ -5302,6 +5308,37 @@ class TabletFxProcessor extends AudioWorkletProcessor {
           }
           parametersValid = hasAmRingModParameters;
         }
+        if (parametersValid && effectIds.includes("tape-echo")) {
+          tapeEchoParameters = requestedParameters["tape-echo"];
+          const keys = ["time_mode", "time_ms", "tempo_bpm", "tap_division",
+            "feedback", "mix", "record_level", "tape_bias", "tape_noise",
+            "wow_flutter", "spillover", "independent_stereo_times",
+            "left_time_ms", "right_time_ms", "left_tap_division",
+            "right_tap_division"];
+          const bounds = [[0, 1, 1], [1, 2000, 1], [20, 300, 1], [0, 13, 1],
+            [0, 0.95, 0.01], [0, 1, 0.01], [0, 1, 0.01], [0, 1, 0.01],
+            [0, 1, 0.01], [0, 1, 0.01], [0, 1, 1], [0, 1, 1],
+            [1, 2000, 1], [1, 2000, 1], [0, 13, 1], [0, 13, 1]];
+          const hasExactKeys = tapeEchoParameters !== null &&
+            typeof tapeEchoParameters === "object" &&
+            !Array.isArray(tapeEchoParameters) &&
+            Object.keys(tapeEchoParameters).length === keys.length &&
+            keys.every((key) => Object.prototype.hasOwnProperty.call(
+              tapeEchoParameters, key,
+            ));
+          hasTapeEchoParameters = hasExactKeys && keys.every((key, index) => {
+            const value = tapeEchoParameters[key];
+            const [minimum, maximum, step] = bounds[index];
+            const steps = (value - minimum) / step;
+            return typeof value === "number" && Number.isFinite(value) &&
+              value >= minimum && value <= maximum &&
+              Math.abs(steps - Math.round(steps)) <= 1e-6;
+          });
+          if (hasTapeEchoParameters) {
+            tapeEchoValues = keys.map((key) => tapeEchoParameters[key]);
+          }
+          parametersValid = hasTapeEchoParameters;
+        }
       }
       if (parametersValid && message.type === "apply-effect-scene" &&
           Number.isInteger(sourceSchemaVersion) && sourceSchemaVersion < 30 &&
@@ -5312,6 +5349,20 @@ class TabletFxProcessor extends AudioWorkletProcessor {
         amRingModValues = [440, 0.5, 1, 0];
         hasAmRingModParameters = true;
       }
+      if (parametersValid && message.type === "apply-effect-scene" &&
+          Number.isInteger(sourceSchemaVersion) && sourceSchemaVersion < 31 &&
+          !hasTapeEchoParameters) {
+        tapeEchoParameters = {
+          time_mode: 0, time_ms: 350, tempo_bpm: 120, tap_division: 4,
+          feedback: 0.35, mix: 0.25, record_level: 0.25, tape_bias: 0.35,
+          tape_noise: 0, wow_flutter: 0.15, spillover: 0,
+          independent_stereo_times: 0, left_time_ms: 350, right_time_ms: 350,
+          left_tap_division: 4, right_tap_division: 4,
+        };
+        tapeEchoValues = [0, 350, 120, 4, 0.35, 0.25, 0.25, 0.35, 0,
+          0.15, 0, 0, 350, 350, 4, 4];
+        hasTapeEchoParameters = true;
+      }
       let accepted = Array.isArray(requested) &&
         requested.length === EFFECTS.length &&
         this.enabled.length === EFFECTS.length;
@@ -5321,13 +5372,13 @@ class TabletFxProcessor extends AudioWorkletProcessor {
       let rollbackSucceeded = true;
       const sceneOrder = message.rigOrder === undefined ? null : rigProcessOrder(message.rigOrder);
       if (accepted && message.drives !== undefined &&
-          (message.type !== "apply-effect-scene" || ![25, 26, 27, 28, 29, 30].includes(sourceSchemaVersion) ||
+          (message.type !== "apply-effect-scene" || ![25, 26, 27, 28, 29, 30, 31].includes(sourceSchemaVersion) ||
            !validDriveScene(message.drives, sourceSchemaVersion))) {
         accepted = false;
         failedField = "parameters";
       }
       if (accepted && message.rigOrder !== undefined &&
-          (message.type !== "apply-effect-scene" || ![24, 25, 26, 27, 28, 29, 30].includes(sourceSchemaVersion) ||
+          (message.type !== "apply-effect-scene" || ![24, 25, 26, 27, 28, 29, 30, 31].includes(sourceSchemaVersion) ||
            this.rigMove || !canApplyPresetProcessOrder({
              pipelineOrder: this.pipelineProcessOrder, extraOrder: this.extraProcessOrder,
            }, sceneOrder, this.active))) {
@@ -5502,6 +5553,9 @@ class TabletFxProcessor extends AudioWorkletProcessor {
       if (accepted && hasAmRingModParameters) {
         this.configureAmRingMod(amRingModValues);
       }
+      if (accepted && hasTapeEchoParameters) {
+        this.configureTapeEcho(tapeEchoValues);
+      }
       if (accepted && message.drives) {
         const drives = message.drives;
         this.module._tf_chain_set_overdrive(this.chain, ...drives.overdrive);
@@ -5600,6 +5654,12 @@ class TabletFxProcessor extends AudioWorkletProcessor {
         response.parameters = {
           ...response.parameters,
           "am-ring-mod": { ...amRingModParameters },
+        };
+      }
+      if (accepted && hasTapeEchoParameters) {
+        response.parameters = {
+          ...response.parameters,
+          "tape-echo": { ...tapeEchoParameters },
         };
       }
       if (accepted && hasMultibandCompressorParameters) {

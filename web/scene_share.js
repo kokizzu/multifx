@@ -55,6 +55,7 @@ const PARAMETER_EFFECT_VERSIONS = Object.freeze({
   "bass-attack-softener": 1,
   "pick-burst": 1,
   "am-ring-mod": 1,
+  "tape-echo": 1,
   "drive-blocks": 1,
   "post-chain-output-dsp": 1,
 });

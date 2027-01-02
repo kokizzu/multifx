@@ -62,6 +62,7 @@
 #include "tabletfx/effects/fet_compressor.hpp"
 #include "tabletfx/effects/vibrato.hpp"
 #include "tabletfx/effects/am_ring_mod.hpp"
+#include "tabletfx/effects/tape_echo.hpp"
 #include "tabletfx/effects/three_band_eq.hpp"
 #include "tabletfx/effects/shelf_tilt_eq.hpp"
 #include "tabletfx/effects/three_band_drive.hpp"
@@ -1719,6 +1720,36 @@ void test_drive_presets() {
         number("rate_hz", 1000), number("depth", 0.8), number("mix", 0.75), number("level_db", 0)}),
         number("level_db", -6),
         tabletfx::effects::AmRingMod(48000.0F, 2U, {1000, 0.8F, 0.75F, -6}));
+    tabletfx::TapeEchoParameters tape;
+    tape.time_mode = tabletfx::DelayTimeMode::tempo_sync;
+    tape.time_ms = 523.0F;
+    tape.tempo_bpm = 137.0F;
+    tape.tap_division = tabletfx::DelayDivision::eighth;
+    tape.feedback = 0.43F;
+    tape.mix = 0.61F;
+    tape.record_level = 0.47F;
+    tape.tape_bias = 0.62F;
+    tape.tape_noise = 0.13F;
+    tape.wow_flutter = 0.38F;
+    tape.spillover = false;
+    tape.independent_stereo_times = true;
+    tape.left_time_ms = 411.0F;
+    tape.right_time_ms = 733.0F;
+    tape.left_tap_division = tabletfx::DelayDivision::dotted_eighth;
+    tape.right_tap_division = tabletfx::DelayDivision::dotted_sixteenth;
+    auto edited_tape = tape;
+    edited_tape.right_time_ms = 899.0F;
+    check_drive_preset(stage("stage.drive", "tape-echo", false, {
+        number("time_mode", 1), number("time_ms", 523),
+        number("tempo_bpm", 137), number("tap_division", 7),
+        number("feedback", 0.43), number("mix", 0.61),
+        number("record_level", 0.47), number("tape_bias", 0.62),
+        number("tape_noise", 0.13), number("wow_flutter", 0.38),
+        number("spillover", 0), number("independent_stereo_times", 1),
+        number("left_time_ms", 411), number("right_time_ms", 733),
+        number("left_tap_division", 6), number("right_tap_division", 9)}),
+        number("right_time_ms", 899),
+        tabletfx::TapeEcho(48000.0F, 2U, 2000.0F, edited_tape));
     tabletfx::ThreeBandParametricEQ eq(48000.0F, 2U);
     eq.configure(110, -2, 0.7F, 900, 6, 1.25F, 4500, 1, 2);
     check_drive_preset(stage("stage.drive", "three-band-parametric-eq", false, {

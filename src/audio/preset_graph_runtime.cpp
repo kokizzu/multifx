@@ -71,6 +71,7 @@
 #include "tabletfx/effects/fet_compressor.hpp"
 #include "tabletfx/effects/vibrato.hpp"
 #include "tabletfx/effects/am_ring_mod.hpp"
+#include "tabletfx/effects/tape_echo.hpp"
 #include "tabletfx/effects/three_band_eq.hpp"
 #include "tabletfx/nam/model_inspector.hpp"
 #include "tabletfx/nam/model_runtime.hpp"
@@ -1818,6 +1819,61 @@ struct PresetGraphRuntime::Impl final {
                     !parameter_value(stage, "level_db", 0, -24, 12, am.level_db, error))
                     return nullptr;
                 effect = std::make_unique<effects::AmRingMod>(sample_rate_hz, channels, am);
+            } else if (stage.effect_id == "tape-echo") {
+                TapeEchoParameters tape;
+                float time_mode = 0.0F;
+                float tap_division = 4.0F;
+                float spillover = 0.0F;
+                float independent_stereo_times = 0.0F;
+                float left_tap_division = 4.0F;
+                float right_tap_division = 4.0F;
+                if (!parameter_value(stage, "time_mode", 0, 0, 1,
+                                     time_mode, error) ||
+                    !parameter_value(stage, "time_ms", 350, 1, 2000,
+                                     tape.time_ms, error) ||
+                    !parameter_value(stage, "tempo_bpm", 120, 20, 300,
+                                     tape.tempo_bpm, error) ||
+                    !parameter_value(stage, "tap_division", 4, 0, 13,
+                                     tap_division, error) ||
+                    !parameter_value(stage, "feedback", 0.35, 0, 0.95,
+                                     tape.feedback, error) ||
+                    !parameter_value(stage, "mix", 0.25, 0, 1,
+                                     tape.mix, error) ||
+                    !parameter_value(stage, "record_level", 0.25, 0, 1,
+                                     tape.record_level, error) ||
+                    !parameter_value(stage, "tape_bias", 0.35, 0, 1,
+                                     tape.tape_bias, error) ||
+                    !parameter_value(stage, "tape_noise", 0, 0, 1,
+                                     tape.tape_noise, error) ||
+                    !parameter_value(stage, "wow_flutter", 0.15, 0, 1,
+                                     tape.wow_flutter, error) ||
+                    !parameter_value(stage, "spillover", 0, 0, 1,
+                                     spillover, error) ||
+                    !parameter_value(stage, "independent_stereo_times", 0, 0, 1,
+                                     independent_stereo_times, error) ||
+                    !parameter_value(stage, "left_time_ms", 350, 1, 2000,
+                                     tape.left_time_ms, error) ||
+                    !parameter_value(stage, "right_time_ms", 350, 1, 2000,
+                                     tape.right_time_ms, error) ||
+                    !parameter_value(stage, "left_tap_division", 4, 0, 13,
+                                     left_tap_division, error) ||
+                    !parameter_value(stage, "right_tap_division", 4, 0, 13,
+                                     right_tap_division, error)) {
+                    return nullptr;
+                }
+                tape.time_mode = static_cast<DelayTimeMode>(
+                    static_cast<unsigned>(time_mode));
+                tape.tap_division = static_cast<DelayDivision>(
+                    static_cast<unsigned>(tap_division));
+                tape.spillover = spillover != 0.0F;
+                tape.independent_stereo_times =
+                    independent_stereo_times != 0.0F;
+                tape.left_tap_division = static_cast<DelayDivision>(
+                    static_cast<unsigned>(left_tap_division));
+                tape.right_tap_division = static_cast<DelayDivision>(
+                    static_cast<unsigned>(right_tap_division));
+                effect = std::make_unique<TapeEcho>(
+                    sample_rate_hz, channels, 2000.0F, tape);
             } else if (stage.effect_id == "multi-delay") {
                 const auto p = multi_delay_parameters(stage);
                 auto delay = std::make_unique<MultiDelay>(sample_rate_hz, multi_delay_max_time_ms, p);

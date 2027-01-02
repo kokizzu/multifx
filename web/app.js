@@ -7683,7 +7683,7 @@ async function runBassAttackSoftenerBrowserSmokeTest(reference, captureView, cap
     const persistedBassParameters = persistenceRoundTrip?.parameters?.[
       "bass-attack-softener"
     ];
-    if (EFFECT_SCENE_SCHEMA_VERSION !== 30 ||
+    if (EFFECT_SCENE_SCHEMA_VERSION !== 31 ||
         persistenceRoundTrip?.source_schema_version !== 22 ||
         persistedBassParameters?.sensitivity !== 4 ||
         persistedBassParameters?.softening !== 1 ||
@@ -11684,7 +11684,7 @@ const LEGACY_EFFECT_SCENE_STORAGE_KEYS = [
   OLDEST_EFFECT_SCENE_STORAGE_KEY,
 ];
 const EFFECT_SCENE_SLOT_COUNT = 8;
-const EFFECT_SCENE_SCHEMA_VERSION = 30;
+const EFFECT_SCENE_SCHEMA_VERSION = 31;
 const MAX_EFFECT_SCENE_IMPORT_BYTES = 131072;
 const GRUNT_BOOST_SCENE_EFFECT_ID = "grunt-boost-project-authored";
 const GRUNT_BOOST_SCENE_PARAMETER_ID = "gain_db";
@@ -11708,6 +11708,10 @@ const PICK_BURST_PARAMETER_IDS = [
 ];
 const AM_RING_MOD_SCENE_EFFECT_ID = "am-ring-mod";
 const AM_RING_MOD_PARAMETER_IDS = ["rate_hz", "depth", "mix", "level_db"];
+const TAPE_ECHO_SCENE_EFFECT_ID = "tape-echo";
+const TAPE_ECHO_PARAMETER_IDS = Object.keys(
+  NUMERIC_SCHEMAS[TAPE_ECHO_SCENE_EFFECT_ID],
+);
 const MONO_GUITAR_SYNTH_WAVEFORM_NAMES = [
   "sine", "triangle", "sawtooth", "square", "pwm", "organ", "fm-keys", "fm-bass", "fm-bell", "fm-four-operator",
 ];
@@ -12628,6 +12632,30 @@ function amRingModValuesFromSceneParameters(parameters) {
   return AM_RING_MOD_PARAMETER_IDS.map((id) => checked[id]);
 }
 
+function validateSavedTapeEchoSceneParameters(parameters) {
+  if (!isPlainRecord(parameters) ||
+      Object.keys(parameters).length !== TAPE_ECHO_PARAMETER_IDS.length ||
+      !validNumericStage(TAPE_ECHO_SCENE_EFFECT_ID, parameters)) {
+    throw new Error("Saved Tape Echo parameters must contain sixteen valid controls.");
+  }
+  return Object.fromEntries(TAPE_ECHO_PARAMETER_IDS.map((id) =>
+    [id, parameters[id]]));
+}
+
+function tapeEchoSceneParameterObject(values = DEFAULT_PARAMETERS.tapeEcho) {
+  const normalized = Array.isArray(values) &&
+      values.length === TAPE_ECHO_PARAMETER_IDS.length
+    ? values : DEFAULT_PARAMETERS.tapeEcho;
+  return Object.fromEntries(TAPE_ECHO_PARAMETER_IDS.map(
+    (id, index) => [id, Number(normalized[index])],
+  ));
+}
+
+function tapeEchoValuesFromSceneParameters(parameters) {
+  const checked = validateSavedTapeEchoSceneParameters(parameters);
+  return TAPE_ECHO_PARAMETER_IDS.map((id) => checked[id]);
+}
+
 function validateSavedEffectSceneParameters(
   parameters, schemaVersion, storageSchemaVersion = schemaVersion,
 ) {
@@ -12641,10 +12669,24 @@ function validateSavedEffectSceneParameters(
   const hasAmRingMod = Object.prototype.hasOwnProperty.call(
     parameters, AM_RING_MOD_SCENE_EFFECT_ID,
   );
+  const hasTapeEcho = Object.prototype.hasOwnProperty.call(
+    parameters, TAPE_ECHO_SCENE_EFFECT_ID,
+  );
   if ((schemaVersion >= 30) !== hasAmRingMod) {
     throw new Error("AM Ring Mod scene parameters require schema v30.");
   }
-  const supportedEffectIds = schemaVersion >= 30
+  if ((schemaVersion >= 31) !== hasTapeEcho) {
+    throw new Error("Tape Echo scene parameters require schema v31.");
+  }
+  const supportedEffectIds = schemaVersion >= 31
+    ? [GRUNT_BOOST_SCENE_EFFECT_ID, DATTORRO_SCENE_EFFECT_ID,
+      ENVELOPE_WAH_SCENE_EFFECT_ID, STUDIO_COMPRESSOR_SCENE_EFFECT_ID,
+      GUITAR_GRAPHIC_EQ_SCENE_EFFECT_ID, STANDARD_DELAY_SCENE_EFFECT_ID,
+      TONE_TILT_SCENE_EFFECT_ID, MULTIBAND_COMPRESSOR_SCENE_EFFECT_ID,
+      THREE_BAND_DRIVE_SCENE_EFFECT_ID, MONO_GUITAR_SYNTH_SCENE_EFFECT_ID,
+      BASS_ATTACK_SOFTENER_SCENE_EFFECT_ID, PICK_BURST_SCENE_EFFECT_ID,
+      AM_RING_MOD_SCENE_EFFECT_ID, TAPE_ECHO_SCENE_EFFECT_ID]
+    : schemaVersion >= 30
     ? [GRUNT_BOOST_SCENE_EFFECT_ID, DATTORRO_SCENE_EFFECT_ID,
       ENVELOPE_WAH_SCENE_EFFECT_ID, STUDIO_COMPRESSOR_SCENE_EFFECT_ID,
       GUITAR_GRAPHIC_EQ_SCENE_EFFECT_ID, STANDARD_DELAY_SCENE_EFFECT_ID,
@@ -12810,6 +12852,12 @@ function validateSavedEffectSceneParameters(
         parameters[AM_RING_MOD_SCENE_EFFECT_ID],
       );
   }
+  if (schemaVersion >= 31 && hasTapeEcho) {
+    result[TAPE_ECHO_SCENE_EFFECT_ID] =
+      validateSavedTapeEchoSceneParameters(
+        parameters[TAPE_ECHO_SCENE_EFFECT_ID],
+      );
+  }
   return result;
 }
 
@@ -12893,7 +12941,7 @@ function emptyEffectSceneSlots() {
 
 function parseEffectSceneDocument(parsed) {
   if (!isPlainRecord(parsed) ||
-      ![1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 26, 27, 28, 29, EFFECT_SCENE_SCHEMA_VERSION].includes(parsed.schemaVersion) ||
+      ![1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 26, 27, 28, 29, 30, EFFECT_SCENE_SCHEMA_VERSION].includes(parsed.schemaVersion) ||
       !Array.isArray(parsed.slots) ||
       parsed.slots.length !== EFFECT_SCENE_SLOT_COUNT) {
     throw new Error("Saved scenes use an unsupported format; existing data was left untouched.");
@@ -15779,6 +15827,7 @@ function commitBrowserPresetState(state) {
     });
     updateAmRingMod(null, false);
   }
+  if (numeric.tapeEcho) setTapeEchoUi(numeric.tapeEcho, false);
   if (numeric.eq) {
     peqControls.forEach((control, i) => {
       control.value = String(numeric.eq[i]);
@@ -16553,6 +16602,7 @@ function captureCurrentEffectScene(name) {
         bassAttackSoftenerSceneParameterObject(),
       [PICK_BURST_SCENE_EFFECT_ID]: pickBurstSceneParameterObject(),
       [AM_RING_MOD_SCENE_EFFECT_ID]: amRingModSceneParameterObject(),
+      [TAPE_ECHO_SCENE_EFFECT_ID]: tapeEchoSceneParameterObject(),
     },
   };
 }
@@ -16799,6 +16849,7 @@ async function loadSelectedEffectScene(sceneOverride = null) {
   ];
   const previousPickBurstParameters = [...DEFAULT_PARAMETERS.pickBurst];
   const previousAmRingModParameters = [...DEFAULT_PARAMETERS.amRingMod];
+  const previousTapeEchoParameters = [...DEFAULT_PARAMETERS.tapeEcho];
   const savedGruntBoostDb = scene.parameters?.[
     GRUNT_BOOST_SCENE_EFFECT_ID
   ]?.[GRUNT_BOOST_SCENE_PARAMETER_ID];
@@ -16839,6 +16890,9 @@ async function loadSelectedEffectScene(sceneOverride = null) {
   ];
   const savedAmRingModParameters = scene.parameters?.[
     AM_RING_MOD_SCENE_EFFECT_ID
+  ];
+  const savedTapeEchoParameters = scene.parameters?.[
+    TAPE_ECHO_SCENE_EFFECT_ID
   ];
   if (!workletNode) {
     setOutputDspUi(scene.outputDsp || defaultOutputDspSettings(), false);
@@ -16905,6 +16959,11 @@ async function loadSelectedEffectScene(sceneOverride = null) {
         savedAmRingModParameters ?? amRingModSceneParameterObject(),
       ), false,
     );
+    setTapeEchoUi(
+      tapeEchoValuesFromSceneParameters(
+        savedTapeEchoParameters ?? tapeEchoSceneParameterObject(),
+      ), false,
+    );
     clearRigBypasses();
     restoreDriveSceneUi(scene.drives);
     if (scene.rigOrder) rigSignalOrder = scene.rigOrder.slice();
@@ -16958,6 +17017,7 @@ async function loadSelectedEffectScene(sceneOverride = null) {
     setBassAttackSoftenerUi(previousBassAttackSoftenerParameters, false);
     setPickBurstUi(previousPickBurstParameters, false);
     setAmRingModUi(previousAmRingModParameters, false);
+    setTapeEchoUi(previousTapeEchoParameters, false);
     setOutputDspUi(previousOutputDsp, false);
     if (result.failedField === "rigOrder") {
       setLocalizedStatus(effectSceneStatus, appLocaleCatalog, "scene.status.stopForOrder");
@@ -17045,6 +17105,12 @@ async function loadSelectedEffectScene(sceneOverride = null) {
     amRingModValuesFromSceneParameters(
       result.parameters?.[AM_RING_MOD_SCENE_EFFECT_ID] ??
         savedAmRingModParameters ?? amRingModSceneParameterObject(),
+    ), false,
+  );
+  setTapeEchoUi(
+    tapeEchoValuesFromSceneParameters(
+      result.parameters?.[TAPE_ECHO_SCENE_EFFECT_ID] ??
+        savedTapeEchoParameters ?? tapeEchoSceneParameterObject(),
     ), false,
   );
   setLocalizedStatus(effectSceneStatus, appLocaleCatalog,
@@ -27743,9 +27809,22 @@ function updateTapeEcho(event) {
     tapeEchoControls[index].parentElement.querySelector("output").value =
       `${Math.round(values[index] * 100)}%`;
   }
-  if (workletNode && (changed || !event)) {
+  if (workletNode && event !== false && (changed || !event)) {
     workletNode.port.postMessage({ type: "tape-echo", value: values });
   }
+}
+
+function setTapeEchoUi(values, post = true) {
+  if (!Array.isArray(values) || values.length !== tapeEchoControls.length ||
+      values.some((value) => typeof value !== "number" || !Number.isFinite(value))) {
+    throw new Error("Tape Echo UI requires all sixteen finite controls.");
+  }
+  tapeEchoControls.forEach((control, index) => {
+    if (control.type === "checkbox") control.checked = Boolean(values[index]);
+    else control.value = String(values[index]);
+  });
+  if (post) updateTapeEcho();
+  else updateTapeEcho(false);
 }
 
 for (const control of tapeEchoControls) {
@@ -87069,10 +87148,10 @@ async function runAmRigReview() {
     effectSceneSaveButton.click();
     const amSceneDocument = JSON.parse(localStorage.getItem(EFFECT_SCENE_STORAGE_KEY));
     const amScene = parseEffectSceneDocument(amSceneDocument)[0];
-    if (amSceneDocument.schemaVersion !== 30 || amScene?.source_schema_version !== 30 ||
+    if (amSceneDocument.schemaVersion !== 31 || amScene?.source_schema_version !== 31 ||
         JSON.stringify(amScene?.parameters?.["am-ring-mod"]) !==
           JSON.stringify({ rate_hz: 1000, depth: 0.8, mix: 0.75, level_db: -6 })) {
-      throw new Error("Scene did not preserve AM Ring Mod settings under schema 30.");
+      throw new Error("Scene did not preserve AM Ring Mod settings under schema 31.");
     }
     const oldAmSceneDocuments = [
       [26, ["mercatorDistortion", "manualThruZeroFlanger", "octobot"]],
@@ -87084,6 +87163,7 @@ async function runAmRigReview() {
       document.schemaVersion = schemaVersion;
       document.slots[0].source_schema_version = schemaVersion;
       delete document.slots[0].parameters[AM_RING_MOD_SCENE_EFFECT_ID];
+      delete document.slots[0].parameters[TAPE_ECHO_SCENE_EFFECT_ID];
       for (const key of removedDrives) delete document.slots[0].drives[key];
       return document;
     });
@@ -87108,24 +87188,51 @@ async function runAmRigReview() {
     } catch {
       oldAmRejected = true;
     }
+    const schema30WithoutTapeDocument = structuredClone(amSceneDocument);
+    schema30WithoutTapeDocument.schemaVersion = 30;
+    schema30WithoutTapeDocument.slots[0].source_schema_version = 30;
+    delete schema30WithoutTapeDocument.slots[0].parameters[TAPE_ECHO_SCENE_EFFECT_ID];
+    const schema30WithoutTapeScene = parseEffectSceneDocument(
+      schema30WithoutTapeDocument,
+    )[0];
+    const schema30WithTapeDocument = structuredClone(schema30WithoutTapeDocument);
+    schema30WithTapeDocument.slots[0].parameters[TAPE_ECHO_SCENE_EFFECT_ID] =
+      tapeEchoSceneParameterObject();
+    let schema30TapeRejected = false;
+    try {
+      parseEffectSceneDocument(schema30WithTapeDocument);
+    } catch {
+      schema30TapeRejected = true;
+    }
+    const invalidTapeSceneDocument = structuredClone(amSceneDocument);
+    delete invalidTapeSceneDocument.slots[0].parameters[TAPE_ECHO_SCENE_EFFECT_ID];
+    let missingTapeRejected = false;
+    try {
+      parseEffectSceneDocument(invalidTapeSceneDocument);
+    } catch {
+      missingTapeRejected = true;
+    }
     if (oldAmScenes.map(scene => scene?.source_schema_version).join() !==
           "26,27,28,29" ||
         oldAmScenes.some(scene =>
           Object.hasOwn(scene.parameters, AM_RING_MOD_SCENE_EFFECT_ID)) ||
-        !missingAmRejected || !oldAmRejected) {
-      throw new Error("AM Ring Mod schema-26–29 compatibility or schema-30 requirements are incorrect.");
+        !missingAmRejected || !oldAmRejected ||
+        schema30WithoutTapeScene?.source_schema_version !== 30 ||
+        Object.hasOwn(schema30WithoutTapeScene.parameters, TAPE_ECHO_SCENE_EFFECT_ID) ||
+        !schema30TapeRejected || !missingTapeRejected) {
+      throw new Error("AM Ring Mod schema-26–29 or Tape Echo schema-30/31 compatibility is incorrect.");
     }
     const portableAmScene = buildPortableSceneShare(JSON.stringify(amSceneDocument));
-    if (portableAmScene.document.schemaVersion !== 30 ||
+    if (portableAmScene.document.schemaVersion !== 31 ||
         portableAmScene.document.slots[0]?.parameters?.[AM_RING_MOD_SCENE_EFFECT_ID]?.rate_hz !== 1000 ||
         !portableAmScene.document.dependencies.parameter_effects.some(({ id, version }) =>
           id === AM_RING_MOD_SCENE_EFFECT_ID && version === 1)) {
-      throw new Error("Portable scene share omitted AM Ring Mod parameters or dependency.");
+      throw new Error("Portable scene share omitted current schema parameters or dependency.");
     }
     const portableLegacyAmScene = buildPortableSceneShare(
       JSON.stringify(oldAmSceneDocument),
     );
-    if (portableLegacyAmScene.document.schemaVersion !== 30 ||
+    if (portableLegacyAmScene.document.schemaVersion !== 31 ||
         portableLegacyAmScene.document.slots[0]?.source_schema_version !== 29 ||
         Object.hasOwn(
           portableLegacyAmScene.document.slots[0].parameters || {},
@@ -87284,7 +87391,7 @@ async function runAmRigReview() {
   }
 }
 
-async function runTapeRigReview() {
+async function runTapeRigReview(captureView = "scene") {
   testResult.hidden = false;
   try {
     await processorReady;
@@ -87371,11 +87478,187 @@ async function runTapeRigReview() {
         if (field(c[12]).value !== "110" || field(c[13]).value !== "220") throw new Error("Free times lost.");
       }
     }
+    await verifyTapeEchoPresetAndScenePersistence(review, captureView);
     await finishRigAudioReview(review, applied, expected, 84, fields, true);
     if (live) testResult.textContent = JSON.stringify(metrics);
   } catch (error) {
     testResult.dataset.status = "failed";
     testResult.textContent = error.message;
+  }
+}
+
+async function verifyTapeEchoPresetAndScenePersistence(review, captureView) {
+  if (!review.live || !workletNode || !activeSource) {
+    throw new Error("Tape Echo persistence review requires the local Guitar-TECHS source and Worklet.");
+  }
+  await (await import("./preset_library.js")).presetLibraryReady;
+  const checkbox = effectsList.querySelector('[data-effect="84"]');
+  if (!checkbox) throw new Error("Tape Echo is missing from the effect picker.");
+  const previousParameters = [...DEFAULT_PARAMETERS.tapeEcho];
+  const previousEffects = enabledEffects();
+  const previousBypassed = new Set(bypassedRigBlocks);
+  const previousRemoved = new Set(removedRigBlocks);
+  const previousRigOrder = rigSignalOrder.slice();
+  const sourceBefore = activeSource;
+  const nodeBefore = workletNode;
+  const expected = [1, 523, 137, 7, 0.43, 0.61, 0.47, 0.62, 0.13, 0.38,
+    1, 1, 411, 733, 6, 9];
+  const expectedObject = tapeEchoSceneParameterObject(expected);
+  const changed = [0, 700, 90, 4, 0.1, 0.2, 0.3, 0.4, 0.05, 0.1,
+    0, 0, 700, 700, 4, 4];
+  try {
+    if (!checkbox.checked) checkbox.click();
+    const initialEdit = waitForWorkletState("tape-edit", 1);
+    setTapeEchoUi(expected);
+    const initialAck = await initialEdit;
+    if (initialAck.settings.join() !== expected.join() ||
+        tapeEchoControls.map(control => control.type === "checkbox"
+          ? Number(control.checked) : Number(control.value)).join() !== expected.join()) {
+      throw new Error("Tape Echo did not apply all sixteen controls before persistence.");
+    }
+
+    rigSave.open = true;
+    rigSaveName.value = "Tape Echo persistence";
+    rigSaveName.dispatchEvent(new Event("input", { bubbles: true }));
+    if (updateRigSave().join() !== "84" || rigSaveButton.disabled) {
+      throw new Error("Tape Echo is missing from Save current rig.");
+    }
+    rigSaveButton.click();
+    const saveDeadline = performance.now() + 5000;
+    while (savingRig && performance.now() < saveDeadline) {
+      await new Promise(resolve => setTimeout(resolve, 10));
+    }
+    const savedId = document.getElementById("preset-library-select").value;
+    if (savingRig || !savedId ||
+        rigSaveStatus.dataset.localeMessageKey !== "rig.capture.saved") {
+      throw new Error("Tape Echo did not save as a local preset copy.");
+    }
+    const read = request => new Promise((resolve, reject) => {
+      request.onsuccess = () => resolve(request.result);
+      request.onerror = () => reject(request.error);
+    });
+    const db = await read(indexedDB.open("multifx-browser-preset-library"));
+    let preset;
+    try {
+      preset = (await read(db.transaction("presets").objectStore("presets")
+        .get(savedId)))?.preset;
+    } finally {
+      db.close();
+    }
+    const tapeStage = preset?.stages.find(stage => stage.effect_id === "tape-echo");
+    const savedValues = Object.fromEntries((tapeStage?.parameters || []).map(
+      parameter => [parameter.id, parameter.value],
+    ));
+    if (!tapeStage || preset.stages.length !== 1 || tapeStage.parameters.length !== 16 ||
+        Object.keys(savedValues).join() !== TAPE_ECHO_PARAMETER_IDS.join() ||
+        Object.values(savedValues).join() !== expected.join()) {
+      throw new Error("IndexedDB did not retain Tape Echo’s exact sixteen-control stage.");
+    }
+
+    setTapeEchoUi(changed);
+    const sourceBeforeOpen = activeSource;
+    const nodeBeforeOpen = workletNode;
+    document.querySelector('.workspace-nav a[href="#browser-preset-title"]')?.click();
+    const openDeadline = performance.now() + 5000;
+    while ((!document.getElementById("rig-advanced-settings")?.open ||
+            !document.getElementById("preset-library-title")?.getClientRects().length) &&
+           performance.now() < openDeadline) {
+      await new Promise(resolve => setTimeout(resolve, 10));
+    }
+    const records = document.getElementById("preset-library-select");
+    const openButton = document.getElementById("preset-library-open");
+    if (!records || !openButton) throw new Error("The local preset library is unavailable.");
+    records.value = savedId;
+    records.dispatchEvent(new Event("change", { bubbles: true }));
+    openButton.click();
+    const reviewDeadline = performance.now() + 5000;
+    while (browserPresetDocument?.id !== savedId && performance.now() < reviewDeadline) {
+      await new Promise(resolve => setTimeout(resolve, 10));
+    }
+    if (browserPresetDocument?.id !== savedId ||
+        DEFAULT_PARAMETERS.tapeEcho.join() !== changed.join() ||
+        activeSource !== sourceBeforeOpen || workletNode !== nodeBeforeOpen ||
+        browserPresetApplyButton.disabled) {
+      throw new Error("Opening the Tape Echo copy changed live audio before explicit Apply.");
+    }
+    const appliedPreset = await applyBrowserPresetSelection();
+    if (!appliedPreset?.accepted || DEFAULT_PARAMETERS.tapeEcho.join() !== expected.join() ||
+        activeSource !== sourceBeforeOpen || workletNode !== nodeBeforeOpen) {
+      throw new Error("Applying the reviewed Tape Echo copy did not restore its controls in place.");
+    }
+
+    effectSceneSlot.value = "0";
+    effectSceneName.value = "Tape Echo practice";
+    effectSceneSaveButton.click();
+    const sceneDocument = JSON.parse(localStorage.getItem(EFFECT_SCENE_STORAGE_KEY));
+    const scene = parseEffectSceneDocument(sceneDocument)[0];
+    if (sceneDocument.schemaVersion !== 31 || scene?.source_schema_version !== 31 ||
+        JSON.stringify(scene?.parameters?.[TAPE_ECHO_SCENE_EFFECT_ID]) !==
+          JSON.stringify(expectedObject)) {
+      throw new Error("Schema-31 scene did not save all Tape Echo controls.");
+    }
+    const portable = buildPortableSceneShare(JSON.stringify(sceneDocument));
+    if (portable.document.schemaVersion !== 31 ||
+        JSON.stringify(portable.document.slots[0]?.parameters?.[
+          TAPE_ECHO_SCENE_EFFECT_ID
+        ]) !== JSON.stringify(expectedObject) ||
+        !portable.document.dependencies.parameter_effects.some(({ id, version }) =>
+          id === TAPE_ECHO_SCENE_EFFECT_ID && version === 1)) {
+      throw new Error("Portable scene share lost Tape Echo controls or dependency metadata.");
+    }
+    await importPortableSceneShare(portable.document);
+    const importedScene = effectSceneStorage.slots[0];
+    if (JSON.stringify(importedScene?.parameters?.[TAPE_ECHO_SCENE_EFFECT_ID]) !==
+        JSON.stringify(expectedObject)) {
+      throw new Error("Portable scene import lost Tape Echo controls.");
+    }
+    setTapeEchoUi(changed);
+    const sceneResult = await loadSelectedEffectScene(importedScene);
+    if (!sceneResult?.applied || !sceneResult.result?.accepted ||
+        DEFAULT_PARAMETERS.tapeEcho.join() !== expected.join() ||
+        activeSource !== sourceBeforeOpen || workletNode !== nodeBeforeOpen ||
+        JSON.stringify(sceneResult.result.parameters?.[TAPE_ECHO_SCENE_EFFECT_ID]) !==
+          JSON.stringify(expectedObject)) {
+      throw new Error("Tape Echo scene recall changed the live source or lost settings.");
+    }
+
+    const schema30Document = structuredClone(sceneDocument);
+    schema30Document.schemaVersion = 30;
+    schema30Document.slots[0].source_schema_version = 30;
+    delete schema30Document.slots[0].parameters[TAPE_ECHO_SCENE_EFFECT_ID];
+    const schema30Scene = parseEffectSceneDocument(schema30Document)[0];
+    setTapeEchoUi(changed);
+    const legacyResult = await loadSelectedEffectScene(schema30Scene);
+    if (!legacyResult?.applied || !legacyResult.result?.accepted ||
+        DEFAULT_PARAMETERS.tapeEcho.join() !== "0,350,120,4,0.35,0.25,0.25,0.35,0,0.15,0,0,350,350,4,4" ||
+        JSON.stringify(legacyResult.result.parameters?.[TAPE_ECHO_SCENE_EFFECT_ID]) !==
+          JSON.stringify(tapeEchoSceneParameterObject()) ||
+        activeSource !== sourceBeforeOpen || workletNode !== nodeBeforeOpen) {
+      throw new Error("Schema-30 scene did not apply the established Tape Echo defaults in place.");
+    }
+    if (captureView === "save") {
+      document.querySelector('.workspace-nav a[href="#chain-title"]')?.click();
+    } else {
+      document.getElementById("scene-editor").open = true;
+      document.querySelector('.workspace-nav a[href="#effect-scene-title"]')?.click();
+    }
+  } finally {
+    setTapeEchoUi(previousParameters, false);
+    if (workletNode === nodeBefore && previousEffects[84]) updateTapeEcho();
+    if (workletNode === nodeBefore) {
+      [...document.querySelectorAll("[data-effect]")].forEach((control, index) => {
+        control.checked = previousEffects[index];
+        workletNode.port.postMessage({
+          type: "enable", index, value: previousEffects[index],
+        });
+      });
+    }
+    bypassedRigBlocks.clear();
+    for (const index of previousBypassed) bypassedRigBlocks.add(index);
+    removedRigBlocks.clear();
+    for (const index of previousRemoved) removedRigBlocks.add(index);
+    rigSignalOrder = previousRigOrder;
+    renderActiveRigOverview();
   }
 }
 
@@ -106645,7 +106928,9 @@ if (selftestMode === "practice-position") {
 } else if (selftestMode === "rig-ofuzz") {
   void runOfuzzRigReview();
 } else if (selftestMode === "rig-tape") {
-  void runTapeRigReview();
+  void runTapeRigReview("scene");
+} else if (selftestMode === "rig-tape-save") {
+  void runTapeRigReview("save");
 } else if (selftestMode === "rig-am") {
   void runAmRigReview();
 } else if (selftestMode === "rig-octo") {

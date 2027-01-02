@@ -1866,6 +1866,63 @@ void test_octobot_stage_round_trip_and_validation() {
     expect(!validate(invalid, error), "Octobot rejects unsupported effect versions");
 }
 
+void test_tape_echo_stage_round_trip_and_validation() {
+    auto document = minimal_document();
+    Stage tape;
+    tape.id = "stage.tape";
+    tape.effect_id = "tape-echo";
+    tape.effect_version = 1U;
+    tape.enabled = true;
+    tape.parameters = {
+        Parameter{"time_mode", ParameterType::number, 1.0},
+        Parameter{"time_ms", ParameterType::number, 523.0},
+        Parameter{"tempo_bpm", ParameterType::number, 137.0},
+        Parameter{"tap_division", ParameterType::number, 7.0},
+        Parameter{"feedback", ParameterType::number, 0.43},
+        Parameter{"mix", ParameterType::number, 0.61},
+        Parameter{"record_level", ParameterType::number, 0.47},
+        Parameter{"tape_bias", ParameterType::number, 0.62},
+        Parameter{"tape_noise", ParameterType::number, 0.13},
+        Parameter{"wow_flutter", ParameterType::number, 0.38},
+        Parameter{"spillover", ParameterType::number, 1.0},
+        Parameter{"independent_stereo_times", ParameterType::number, 1.0},
+        Parameter{"left_time_ms", ParameterType::number, 411.0},
+        Parameter{"right_time_ms", ParameterType::number, 733.0},
+        Parameter{"left_tap_division", ParameterType::number, 6.0},
+        Parameter{"right_tap_division", ParameterType::number, 9.0},
+    };
+    document.stages = {tape};
+    document.scenes.push_back(Scene{
+        "scene.tape", "Tape Echo variation",
+        {SceneOverride{"stage.tape", true,
+                       {Parameter{"wow_flutter", ParameterType::number, 0.42}}}}});
+
+    std::string json;
+    std::string error;
+    PresetDocument decoded;
+    expect(validate(document, error), "Tape Echo accepts all sixteen controls");
+    expect(serialize(document, json, error) && parse(json, decoded, error),
+           "Tape Echo preset and scene serialize and parse");
+    expect(decoded == document,
+           "Tape Echo retains dormant timing values and scene overrides");
+
+    auto invalid = document;
+    invalid.stages.front().parameters[0].value = 1.5;
+    expect(!validate(invalid, error), "Tape Echo rejects fractional time modes");
+    invalid = document;
+    invalid.stages.front().parameters[4].value = 0.435;
+    expect(!validate(invalid, error), "Tape Echo rejects off-grid feedback");
+    invalid = document;
+    invalid.stages.front().parameters[15].value = 14.0;
+    expect(!validate(invalid, error), "Tape Echo rejects divisions above its range");
+    invalid = document;
+    invalid.stages.front().parameters.pop_back();
+    expect(!validate(invalid, error), "Tape Echo requires every dormant and active control");
+    invalid = document;
+    invalid.stages.front().effect_version = 2U;
+    expect(!validate(invalid, error), "Tape Echo rejects unsupported effect versions");
+}
+
 void test_three_band_drive_v2_custom_ir_persistence_and_validation() {
     auto document = minimal_document();
     auto drive = three_band_drive_stage();
@@ -2729,6 +2786,7 @@ int main() {
     test_three_band_drive_stage_schema_round_trip_and_validation();
     test_manual_thru_zero_flanger_stage_round_trip_and_validation();
     test_octobot_stage_round_trip_and_validation();
+    test_tape_echo_stage_round_trip_and_validation();
     test_three_band_drive_v2_custom_ir_persistence_and_validation();
     test_nam_input_compensation_parameter_and_scene_round_trip();
     test_nam_quality_preference_persists_with_exact_model_identity();
