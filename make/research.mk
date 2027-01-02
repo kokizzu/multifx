@@ -1378,6 +1378,19 @@ apply-ui14d103-volume-pan-persistence-checkpoint:
 verify-ui14d103-volume-pan-persistence-checkpoint:
 	$(PYTHON) scripts/record_ui14d103_volume_pan_persistence_checkpoint.py verify
 
+.PHONY: plan-ui14d104-stereo-filter-persistence-checkpoint test-ui14d104-stereo-filter-persistence-checkpoint apply-ui14d104-stereo-filter-persistence-checkpoint verify-ui14d104-stereo-filter-persistence-checkpoint
+plan-ui14d104-stereo-filter-persistence-checkpoint:
+	$(PYTHON) scripts/record_ui14d104_stereo_filter_persistence_checkpoint.py plan
+
+test-ui14d104-stereo-filter-persistence-checkpoint:
+	$(PYTHON) scripts/record_ui14d104_stereo_filter_persistence_checkpoint.py test
+
+apply-ui14d104-stereo-filter-persistence-checkpoint:
+	$(PYTHON) scripts/record_ui14d104_stereo_filter_persistence_checkpoint.py apply
+
+verify-ui14d104-stereo-filter-persistence-checkpoint:
+	$(PYTHON) scripts/record_ui14d104_stereo_filter_persistence_checkpoint.py verify
+
 .PHONY: plan-prime-drum-mute-checkpoint apply-prime-drum-mute-checkpoint verify-prime-drum-mute-checkpoint test-prime-drum-mute-checkpoint
 plan-prime-drum-mute-checkpoint:
 	$(PYTHON) scripts/record_prime_drum_mute_checkpoint.py plan

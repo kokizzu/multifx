@@ -9678,3 +9678,21 @@ reviewed-scratch plans. The recovery source card shows no selected file because
 the harness injects local Guitar-TECHS audio. No Windows-specific preset path
 changed and no new Wine run was performed. Human listening and sustained
 target-device timing remain open.
+
+## Stereo Filter preset persistence (UI-14d104)
+
+The existing project-authored Stereo Filter at picker ID 96 now persists all
+thirty-nine controls through saved-rig presets, schema-41 scenes, portable
+scene shares, and tab-local recovery. Schema-40 scenes apply project defaults;
+missing or off-step schema-41 values are rejected. Opening a saved copy stays
+staged until explicit Apply. Persistence adds no processor state, DSP stage,
+audio buffer, or fixed latency.
+
+The browser review does not isolate the existing Stereo Filter state or its
+CPU. Its timer cannot resolve effect-specific CPU percentage, so CPU remains
+unmeasured. No new native benchmark was run. Six 390x844 and 1280x900 scene,
+Save Rig, and recovery captures were visually reviewed and removed through
+exact reviewed-scratch plans. The recovery source card shows no selected file
+because the harness injects local Guitar-TECHS audio. No Windows-specific
+preset path changed and no new Wine run was performed. Human listening and
+sustained target-device timing remain open.
