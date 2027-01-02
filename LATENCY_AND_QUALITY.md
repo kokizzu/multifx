@@ -9702,3 +9702,20 @@ sustained target-device timing remain open.
 The existing project-authored Step Tremolo at picker ID 97 now persists all twenty controls through saved-rig presets, schema-42 scenes, portable scene shares, and tab-local recovery. Schema-41 scenes apply project defaults; incomplete or off-step schema-42 values are rejected. Opening a saved copy stays staged until explicit Apply. The new preset/scene plumbing reuses the existing Step Tremolo processor and adds no processor state, DSP stage, audio buffer, or fixed latency.
 
 This persistence review does not isolate existing processor memory or incremental callback CPU, so no new DSP percentage is claimed. No native benchmark or Wine run was performed. The unrelated existing Wine smokes remain Pick Burst 2.453 μs / 0.09199% and Bass Attack Softener 3.629 μs / 0.13608% of a 48 kHz stereo/128-frame budget; they are not Step Tremolo measurements. Six 390x844 and 1280x900 scene, Save Rig, and recovery captures were visually reviewed and removed through exact reviewed-scratch plans. Human listening and sustained target-device timing remain open.
+
+## Deluxe Looper preset persistence (UI-14d106)
+
+The existing project-authored Deluxe Looper at picker ID 98 now persists six
+durable controls through saved-rig presets, schema-43 scenes, portable scene
+shares, and tab-local recovery. Schema-42 scenes apply project defaults;
+invalid current-schema values are rejected. Saved-copy review remains staged
+until explicit Apply, and recorded loop audio and transport remain volatile.
+
+`make -s web-test-rig-dlp` reports 46,080,128 B and a browser timer-quantized
+0.097656% mean / 37.5% peak over 384 playback callbacks. That is an existing
+effect playback observation, not incremental persistence CPU or a hardware
+guarantee. Persistence adds no DSP stage, audio buffer, or fixed latency; no
+incremental persistence CPU measurement was made. Windows-specific preset code
+did not change and no Wine run was performed. Six 390x844 and 1280x900 browser
+captures were reviewed; cleanup remains blocked after the direct move command
+was refused by the command hook. No retry was made.

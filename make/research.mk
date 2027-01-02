@@ -1404,6 +1404,19 @@ apply-ui14d105-step-tremolo-persistence-checkpoint:
 verify-ui14d105-step-tremolo-persistence-checkpoint:
 	$(PYTHON) scripts/record_ui14d105_step_tremolo_persistence_checkpoint.py verify
 
+.PHONY: plan-ui14d106-deluxe-looper-persistence-checkpoint test-ui14d106-deluxe-looper-persistence-checkpoint apply-ui14d106-deluxe-looper-persistence-checkpoint verify-ui14d106-deluxe-looper-persistence-checkpoint
+plan-ui14d106-deluxe-looper-persistence-checkpoint:
+	$(PYTHON) scripts/record_ui14d106_deluxe_looper_persistence_checkpoint.py plan
+
+test-ui14d106-deluxe-looper-persistence-checkpoint:
+	$(PYTHON) scripts/record_ui14d106_deluxe_looper_persistence_checkpoint.py test
+
+apply-ui14d106-deluxe-looper-persistence-checkpoint:
+	$(PYTHON) scripts/record_ui14d106_deluxe_looper_persistence_checkpoint.py apply
+
+verify-ui14d106-deluxe-looper-persistence-checkpoint:
+	$(PYTHON) scripts/record_ui14d106_deluxe_looper_persistence_checkpoint.py verify
+
 .PHONY: plan-prime-drum-mute-checkpoint apply-prime-drum-mute-checkpoint verify-prime-drum-mute-checkpoint test-prime-drum-mute-checkpoint
 plan-prime-drum-mute-checkpoint:
 	$(PYTHON) scripts/record_prime_drum_mute_checkpoint.py plan
