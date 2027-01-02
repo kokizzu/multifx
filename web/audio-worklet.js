@@ -4788,6 +4788,9 @@ class TabletFxProcessor extends AudioWorkletProcessor {
         if (numeric.stereoCrossover) this.configureStereoCrossover(numeric.stereoCrossover);
         if (numeric.rockBoxDistortion) this.configureRockBoxDist(numeric.rockBoxDistortion);
         if (numeric.rockBoxBoost) this.configureRockBoxBoost(numeric.rockBoxBoost);
+        if (numeric.stereoPanner) {
+          this.module._tf_chain_set_stereo_panner(this.chain, ...numeric.stereoPanner);
+        }
         if (numeric.miceDistortion) this.configureMiceDistortion(numeric.miceDistortion);
         if (numeric.trebleBooster) this.configureTrebleBooster(numeric.trebleBooster);
         if (numeric.overdrive) this.module._tf_chain_set_overdrive(this.chain, ...numeric.overdrive);
@@ -4904,13 +4907,16 @@ class TabletFxProcessor extends AudioWorkletProcessor {
       let hasRockBoxBoostParameters = false;
       let rockBoxBoostParameters = null;
       let rockBoxBoostValues = null;
+      let hasStereoPannerParameters = false;
+      let stereoPannerParameters = null;
+      let stereoPannerValues = null;
       const sourceSchemaVersion = message.source_schema_version;
       const hasSourceSchemaVersion = Object.prototype.hasOwnProperty.call(
         message, "source_schema_version",
       );
       const sourceSchemaVersionValid = !hasSourceSchemaVersion ||
         (Number.isInteger(sourceSchemaVersion) &&
-         sourceSchemaVersion >= 1 && sourceSchemaVersion <= 36);
+         sourceSchemaVersion >= 1 && sourceSchemaVersion <= 37);
       let parametersValid = sourceSchemaVersionValid && !hasParameters &&
         !(message.type === "apply-effect-scene" &&
           sourceSchemaVersion >= 30);
@@ -4920,7 +4926,7 @@ class TabletFxProcessor extends AudioWorkletProcessor {
           typeof requestedParameters === "object" &&
           !Array.isArray(requestedParameters)) {
         const effectIds = Object.keys(requestedParameters);
-        parametersValid = effectIds.length <= 19 &&
+        parametersValid = effectIds.length <= 20 &&
           (sourceSchemaVersion === undefined || sourceSchemaVersion < 30 ||
             effectIds.includes("am-ring-mod")) &&
           (sourceSchemaVersion === undefined || sourceSchemaVersion < 31 ||
@@ -4935,6 +4941,8 @@ class TabletFxProcessor extends AudioWorkletProcessor {
             effectIds.includes("rock-box-distortion")) &&
           (sourceSchemaVersion === undefined || sourceSchemaVersion < 36 ||
             effectIds.includes("rock-box-boost")) &&
+          (sourceSchemaVersion === undefined || sourceSchemaVersion < 37 ||
+            effectIds.includes("stereo-panner")) &&
           effectIds.every((effectId) =>
             effectId === "grunt-boost-project-authored" ||
             effectId === "dattorro-reverb" || effectId === "envelope-wah" ||
@@ -4953,7 +4961,8 @@ class TabletFxProcessor extends AudioWorkletProcessor {
             (effectId === "stereo-crossover" && sourceSchemaVersion >= 33) ||
             (effectId === "asheville-pattrn" && sourceSchemaVersion >= 34) ||
             (effectId === "rock-box-distortion" && sourceSchemaVersion >= 35) ||
-            (effectId === "rock-box-boost" && sourceSchemaVersion >= 36));
+            (effectId === "rock-box-boost" && sourceSchemaVersion >= 36) ||
+            (effectId === "stereo-panner" && sourceSchemaVersion >= 37));
         if (parametersValid && effectIds.includes("grunt-boost-project-authored")) {
           const gruntBoostParameters = requestedParameters[
             "grunt-boost-project-authored"
@@ -5448,6 +5457,18 @@ class TabletFxProcessor extends AudioWorkletProcessor {
           }
           parametersValid = hasRockBoxBoostParameters;
         }
+        if (parametersValid && effectIds.includes("stereo-panner")) {
+          stereoPannerParameters = requestedParameters["stereo-panner"];
+          hasStereoPannerParameters = validNumericStage(
+            "stereo-panner", stereoPannerParameters,
+          );
+          if (hasStereoPannerParameters) {
+            stereoPannerValues = numericStageControls({
+              "stereo-panner": stereoPannerParameters,
+            }).stereoPanner;
+          }
+          parametersValid = hasStereoPannerParameters;
+        }
       }
       if (parametersValid && message.type === "apply-effect-scene" &&
           Number.isInteger(sourceSchemaVersion) && sourceSchemaVersion < 30 &&
@@ -5530,6 +5551,18 @@ class TabletFxProcessor extends AudioWorkletProcessor {
         rockBoxBoostValues = [0, 0, 10];
         hasRockBoxBoostParameters = true;
       }
+      if (parametersValid && message.type === "apply-effect-scene" &&
+          Number.isInteger(sourceSchemaVersion) && sourceSchemaVersion < 37 &&
+          !hasStereoPannerParameters) {
+        stereoPannerParameters = {
+          rate_hz: 0.5, width_percent: 100, waveform: 0, tempo_sync: 0,
+          tempo_bpm: 120, division: 5, duty_cycle_percent: 50,
+          shape_percent: 50, phase_degrees: 180, pan_center_percent: 0,
+          ducking_percent: 0, level_db: 0, balance_percent: 0, smoothing_ms: 10,
+        };
+        stereoPannerValues = [0.5, 100, 0, 0, 120, 5, 50, 50, 180, 0, 0, 0, 0, 10];
+        hasStereoPannerParameters = true;
+      }
       let accepted = Array.isArray(requested) &&
         requested.length === EFFECTS.length &&
         this.enabled.length === EFFECTS.length;
@@ -5539,13 +5572,13 @@ class TabletFxProcessor extends AudioWorkletProcessor {
       let rollbackSucceeded = true;
       const sceneOrder = message.rigOrder === undefined ? null : rigProcessOrder(message.rigOrder);
       if (accepted && message.drives !== undefined &&
-          (message.type !== "apply-effect-scene" || ![25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36].includes(sourceSchemaVersion) ||
+          (message.type !== "apply-effect-scene" || ![25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37].includes(sourceSchemaVersion) ||
            !validDriveScene(message.drives, sourceSchemaVersion))) {
         accepted = false;
         failedField = "parameters";
       }
       if (accepted && message.rigOrder !== undefined &&
-          (message.type !== "apply-effect-scene" || ![24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36].includes(sourceSchemaVersion) ||
+          (message.type !== "apply-effect-scene" || ![24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37].includes(sourceSchemaVersion) ||
            this.rigMove || !canApplyPresetProcessOrder({
              pipelineOrder: this.pipelineProcessOrder, extraOrder: this.extraProcessOrder,
            }, sceneOrder, this.active))) {
@@ -5740,6 +5773,9 @@ class TabletFxProcessor extends AudioWorkletProcessor {
       if (accepted && hasRockBoxBoostParameters) {
         this.configureRockBoxBoost(rockBoxBoostValues);
       }
+      if (accepted && hasStereoPannerParameters) {
+        this.module._tf_chain_set_stereo_panner(this.chain, ...stereoPannerValues);
+      }
       if (accepted && message.drives) {
         const drives = message.drives;
         this.module._tf_chain_set_overdrive(this.chain, ...drives.overdrive);
@@ -5808,6 +5844,12 @@ class TabletFxProcessor extends AudioWorkletProcessor {
         response.parameters = {
           ...response.parameters,
           "rock-box-boost": { ...rockBoxBoostParameters },
+        };
+      }
+      if (accepted && hasStereoPannerParameters) {
+        response.parameters = {
+          ...response.parameters,
+          "stereo-panner": { ...stereoPannerParameters },
         };
       }
       if (accepted && hasDattorroParameters) {

@@ -984,6 +984,38 @@ test("preserves Rock Box Boost controls in saved presets", () => {
   assert.equal(validNumericStage(id, { ...defaults, smoothing_ms: 10.5 }), false);
 });
 
+test("preserves all Stereo Panner controls in saved presets", () => {
+  const id = "stereo-panner";
+  assert.equal(BROWSER_PRESET_EFFECT_INDEX[id], 90);
+  assert.equal(NUMERIC_KEYS[id], "stereoPanner");
+  const schema = NUMERIC_SCHEMAS[id];
+  assert.deepEqual(Object.keys(schema), [
+    "rate_hz", "width_percent", "waveform", "tempo_sync", "tempo_bpm",
+    "division", "duty_cycle_percent", "shape_percent", "phase_degrees",
+    "pan_center_percent", "ducking_percent", "level_db", "balance_percent",
+    "smoothing_ms",
+  ]);
+  const defaults = Object.fromEntries(Object.entries(schema)
+    .map(([key, spec]) => [key, spec.defaultValue]));
+  assert.deepEqual(Object.values(defaults), [
+    0.5, 100, 0, 0, 120, 5, 50, 50, 180, 0, 0, 0, 0, 10,
+  ]);
+  assert.equal(validNumericStage(id, defaults), true);
+  assert.deepEqual(numericStageControls({ [id]: defaults }).stereoPanner,
+    Object.values(defaults));
+  for (const edit of [
+    { rate_hz: 0.06 }, { width_percent: 201 }, { waveform: 11 },
+    { tempo_sync: 0.5 }, { tempo_bpm: 29 }, { division: 16 },
+    { duty_cycle_percent: 50.5 }, { shape_percent: -1 },
+    { phase_degrees: 360.5 }, { pan_center_percent: 101 },
+    { ducking_percent: 101 }, { level_db: 12.1 },
+    { balance_percent: -101 }, { smoothing_ms: 10.5 },
+  ]) {
+    assert.equal(validNumericStage(id, { ...defaults, ...edit }), false,
+      JSON.stringify(edit));
+  }
+});
+
 test("preserves versioned drive scenes including Through-Zero Flanger", () => {
   const version26 = {
     overdrive: [0.15, -3, 0.35],
@@ -1018,6 +1050,9 @@ test("preserves versioned drive scenes including Through-Zero Flanger", () => {
   assert.equal(validDriveScene(version29, 33), true);
   assert.equal(validDriveScene(version29, 34), true);
   assert.equal(validDriveScene(version29, 35), true);
+  assert.equal(validDriveScene(version29, 36), true);
+  assert.equal(validDriveScene(version29, 37), true);
+  assert.equal(validDriveScene(version29, 38), false);
   assert.equal(validDriveScene(version29, 28), false);
   assert.equal(validDriveScene({ ...version29, octobot: [0.65, 0.2] }, 29), false);
   assert.equal(validDriveScene({ ...version29, octobot: [0.65, 0.205, 0.25] }, 29), false);
