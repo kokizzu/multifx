@@ -4913,13 +4913,16 @@ class TabletFxProcessor extends AudioWorkletProcessor {
       let hasPolySustainParameters = false;
       let polySustainParameters = null;
       let polySustainValues = null;
+      let hasStepFilterDelayParameters = false;
+      let stepFilterDelayParameters = null;
+      let stepFilterDelayValues = null;
       const sourceSchemaVersion = message.source_schema_version;
       const hasSourceSchemaVersion = Object.prototype.hasOwnProperty.call(
         message, "source_schema_version",
       );
       const sourceSchemaVersionValid = !hasSourceSchemaVersion ||
         (Number.isInteger(sourceSchemaVersion) &&
-         sourceSchemaVersion >= 1 && sourceSchemaVersion <= 38);
+         sourceSchemaVersion >= 1 && sourceSchemaVersion <= 39);
       let parametersValid = sourceSchemaVersionValid && !hasParameters &&
         !(message.type === "apply-effect-scene" &&
           sourceSchemaVersion >= 30);
@@ -4929,7 +4932,7 @@ class TabletFxProcessor extends AudioWorkletProcessor {
           typeof requestedParameters === "object" &&
           !Array.isArray(requestedParameters)) {
         const effectIds = Object.keys(requestedParameters);
-        parametersValid = effectIds.length <= 21 &&
+        parametersValid = effectIds.length <= 22 &&
           (sourceSchemaVersion === undefined || sourceSchemaVersion < 30 ||
             effectIds.includes("am-ring-mod")) &&
           (sourceSchemaVersion === undefined || sourceSchemaVersion < 31 ||
@@ -4948,6 +4951,8 @@ class TabletFxProcessor extends AudioWorkletProcessor {
             effectIds.includes("stereo-panner")) &&
           (sourceSchemaVersion === undefined || sourceSchemaVersion < 38 ||
             effectIds.includes("poly-sustain")) &&
+          (sourceSchemaVersion === undefined || sourceSchemaVersion < 39 ||
+            effectIds.includes("step-filter-delay")) &&
           effectIds.every((effectId) =>
             effectId === "grunt-boost-project-authored" ||
             effectId === "dattorro-reverb" || effectId === "envelope-wah" ||
@@ -4968,7 +4973,8 @@ class TabletFxProcessor extends AudioWorkletProcessor {
             (effectId === "rock-box-distortion" && sourceSchemaVersion >= 35) ||
             (effectId === "rock-box-boost" && sourceSchemaVersion >= 36) ||
             (effectId === "stereo-panner" && sourceSchemaVersion >= 37) ||
-            (effectId === "poly-sustain" && sourceSchemaVersion >= 38));
+            (effectId === "poly-sustain" && sourceSchemaVersion >= 38) ||
+            (effectId === "step-filter-delay" && sourceSchemaVersion >= 39));
         if (parametersValid && effectIds.includes("grunt-boost-project-authored")) {
           const gruntBoostParameters = requestedParameters[
             "grunt-boost-project-authored"
@@ -5487,6 +5493,18 @@ class TabletFxProcessor extends AudioWorkletProcessor {
           }
           parametersValid = hasPolySustainParameters;
         }
+        if (parametersValid && effectIds.includes("step-filter-delay")) {
+          stepFilterDelayParameters = requestedParameters["step-filter-delay"];
+          hasStepFilterDelayParameters = validNumericStage(
+            "step-filter-delay", stepFilterDelayParameters,
+          );
+          if (hasStepFilterDelayParameters) {
+            stepFilterDelayValues = numericStageControls({
+              "step-filter-delay": stepFilterDelayParameters,
+            }).stepFilterDelay;
+          }
+          parametersValid = hasStepFilterDelayParameters;
+        }
       }
       if (parametersValid && message.type === "apply-effect-scene" &&
           Number.isInteger(sourceSchemaVersion) && sourceSchemaVersion < 30 &&
@@ -5591,6 +5609,26 @@ class TabletFxProcessor extends AudioWorkletProcessor {
         polySustainValues = [0, 222, 2000, 1, 0, 0];
         hasPolySustainParameters = true;
       }
+      if (parametersValid && message.type === "apply-effect-scene" &&
+          Number.isInteger(sourceSchemaVersion) && sourceSchemaVersion < 39 &&
+          !hasStepFilterDelayParameters) {
+        stepFilterDelayParameters = {
+          delay_time_ms: 350, delay_tempo_sync: 0, delay_division: 4,
+          step_tempo_sync: 1, tempo_bpm: 120, step_division: 10,
+          step_rate_hz: 8, feedback: 0.35, mix: 0.25, filter_mode: 0,
+          minimum_cutoff_hz: 120, maximum_cutoff_hz: 6000,
+          resonance_q: 0.707, depth: 1, shape: 0.15, smoothing_ms: 4,
+          step_phase: 0, step_1: 0, step_2: 0.72, step_3: 0.18,
+          step_4: 0.88, step_5: 0.32, step_6: 0.62, step_7: 0.08,
+          step_8: 0.96, step_9: 0.24, step_10: 0.78, step_11: 0.12,
+          step_12: 0.90, step_13: 0.38, step_14: 0.68, step_15: 0.04,
+          step_16: 0.84,
+        };
+        stepFilterDelayValues = [350, 0, 4, 1, 120, 10, 8, 0.35, 0.25, 0,
+          120, 6000, 0.707, 1, 0.15, 4, 0, 0, 0.72, 0.18, 0.88, 0.32,
+          0.62, 0.08, 0.96, 0.24, 0.78, 0.12, 0.90, 0.38, 0.68, 0.04, 0.84];
+        hasStepFilterDelayParameters = true;
+      }
       let accepted = Array.isArray(requested) &&
         requested.length === EFFECTS.length &&
         this.enabled.length === EFFECTS.length;
@@ -5600,13 +5638,13 @@ class TabletFxProcessor extends AudioWorkletProcessor {
       let rollbackSucceeded = true;
       const sceneOrder = message.rigOrder === undefined ? null : rigProcessOrder(message.rigOrder);
       if (accepted && message.drives !== undefined &&
-          (message.type !== "apply-effect-scene" || ![25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38].includes(sourceSchemaVersion) ||
+          (message.type !== "apply-effect-scene" || ![25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39].includes(sourceSchemaVersion) ||
            !validDriveScene(message.drives, sourceSchemaVersion))) {
         accepted = false;
         failedField = "parameters";
       }
       if (accepted && message.rigOrder !== undefined &&
-          (message.type !== "apply-effect-scene" || ![24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38].includes(sourceSchemaVersion) ||
+          (message.type !== "apply-effect-scene" || ![24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39].includes(sourceSchemaVersion) ||
            this.rigMove || !canApplyPresetProcessOrder({
              pipelineOrder: this.pipelineProcessOrder, extraOrder: this.extraProcessOrder,
            }, sceneOrder, this.active))) {
@@ -5807,6 +5845,9 @@ class TabletFxProcessor extends AudioWorkletProcessor {
       if (accepted && hasPolySustainParameters) {
         this.configurePolySustain(polySustainValues);
       }
+      if (accepted && hasStepFilterDelayParameters) {
+        this.configureStepFilterDelay(stepFilterDelayValues);
+      }
       if (accepted && message.drives) {
         const drives = message.drives;
         this.module._tf_chain_set_overdrive(this.chain, ...drives.overdrive);
@@ -5887,6 +5928,12 @@ class TabletFxProcessor extends AudioWorkletProcessor {
         response.parameters = {
           ...response.parameters,
           "poly-sustain": { ...polySustainParameters },
+        };
+      }
+      if (accepted && hasStepFilterDelayParameters) {
+        response.parameters = {
+          ...response.parameters,
+          "step-filter-delay": { ...stepFilterDelayParameters },
         };
       }
       if (accepted && hasDattorroParameters) {

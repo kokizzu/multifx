@@ -857,6 +857,8 @@ web-test-rig-vp: web-js-check
 .PHONY: web-test-rig-sfd
 web-test-rig-sfd: web-js-check
 	$(PYTHON) scripts/web.py test-rig-sfd
+	$(PYTHON) scripts/web.py test-rig-sfd-save
+	$(PYTHON) scripts/web.py test-rig-sfd-recovery
 
 .PHONY: web-test-rig-hold
 web-test-rig-hold: web-js-check
@@ -883,6 +885,18 @@ web-test-rig-xvr-save: web-js-check
 .PHONY: web-test-rig-xvr-recovery
 web-test-rig-xvr-recovery: web-js-check
 	$(PYTHON) scripts/web.py test-rig-xvr-recovery
+
+.PHONY: web-test-rig-rbd
+web-test-rig-rbd: web-js-check
+	$(PYTHON) scripts/web.py test-rig-rbd
+	$(PYTHON) scripts/web.py test-rig-rbd-save
+	$(PYTHON) scripts/web.py test-rig-rbd-recovery
+
+.PHONY: web-test-rig-rbb
+web-test-rig-rbb: web-js-check
+	$(PYTHON) scripts/web.py test-rig-rbb
+	$(PYTHON) scripts/web.py test-rig-rbb-save
+	$(PYTHON) scripts/web.py test-rig-rbb-recovery
 
 .PHONY: web-test-rig-ofuzz
 web-test-rig-ofuzz: web-js-check
@@ -1048,6 +1062,17 @@ web-test-ui14d101-poly-sustain-persistence-review: web-js-check web-test-preset-
 	$(PYTHON) scripts/web.py --capture-test-review --review-output "$(UI14D101_POLY_SUSTAIN_REVIEW_OUTPUT_DIR)/poly-sustain-save-1280x900.png" --review-width 1280 --review-height 900 --review-mobile false --review-selector "#rig-save-name" test-rig-hold-save
 	$(PYTHON) scripts/web.py --capture-test-review --review-output "$(UI14D101_POLY_SUSTAIN_REVIEW_OUTPUT_DIR)/poly-sustain-recovery-390x844.png" --review-width 390 --review-height 844 --review-mobile true --review-selector "#preset-draft-name" test-rig-hold-recovery
 	$(PYTHON) scripts/web.py --capture-test-review --review-output "$(UI14D101_POLY_SUSTAIN_REVIEW_OUTPUT_DIR)/poly-sustain-recovery-1280x900.png" --review-width 1280 --review-height 900 --review-mobile false --review-selector "#preset-draft-name" test-rig-hold-recovery
+
+UI14D102_STEP_FILTER_DELAY_REVIEW_OUTPUT_DIR ?= /tmp/multifx-ui14d102-step-filter-delay-persistence
+.PHONY: web-test-ui14d102-step-filter-delay-persistence-review
+web-test-ui14d102-step-filter-delay-persistence-review: web-js-check web-test-preset-process-order
+	mkdir -p "$(UI14D102_STEP_FILTER_DELAY_REVIEW_OUTPUT_DIR)"
+	$(PYTHON) scripts/web.py --capture-test-review --review-output "$(UI14D102_STEP_FILTER_DELAY_REVIEW_OUTPUT_DIR)/step-filter-delay-scene-390x844.png" --review-width 390 --review-height 844 --review-mobile true --review-selector "#effect-scene-name" test-rig-sfd
+	$(PYTHON) scripts/web.py --capture-test-review --review-output "$(UI14D102_STEP_FILTER_DELAY_REVIEW_OUTPUT_DIR)/step-filter-delay-scene-1280x900.png" --review-width 1280 --review-height 900 --review-mobile false --review-selector "#effect-scene-name" test-rig-sfd
+	$(PYTHON) scripts/web.py --capture-test-review --review-output "$(UI14D102_STEP_FILTER_DELAY_REVIEW_OUTPUT_DIR)/step-filter-delay-save-390x844.png" --review-width 390 --review-height 844 --review-mobile true --review-selector "#rig-save-name" test-rig-sfd-save
+	$(PYTHON) scripts/web.py --capture-test-review --review-output "$(UI14D102_STEP_FILTER_DELAY_REVIEW_OUTPUT_DIR)/step-filter-delay-save-1280x900.png" --review-width 1280 --review-height 900 --review-mobile false --review-selector "#rig-save-name" test-rig-sfd-save
+	$(PYTHON) scripts/web.py --capture-test-review --review-output "$(UI14D102_STEP_FILTER_DELAY_REVIEW_OUTPUT_DIR)/step-filter-delay-recovery-390x844.png" --review-width 390 --review-height 844 --review-mobile true --review-selector "#preset-draft-name" test-rig-sfd-recovery
+	$(PYTHON) scripts/web.py --capture-test-review --review-output "$(UI14D102_STEP_FILTER_DELAY_REVIEW_OUTPUT_DIR)/step-filter-delay-recovery-1280x900.png" --review-width 1280 --review-height 900 --review-mobile false --review-selector "#preset-draft-name" test-rig-sfd-recovery
 
 .PHONY: web-test-rig-cloud
 web-test-rig-cloud: web-js-check

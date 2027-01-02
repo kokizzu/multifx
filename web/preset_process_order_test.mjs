@@ -1039,6 +1039,42 @@ test("preserves all Poly Sustain controls in saved presets", () => {
   }
 });
 
+test("preserves all Step Filter Delay controls in saved presets", () => {
+  const id = "step-filter-delay";
+  assert.equal(BROWSER_PRESET_EFFECT_INDEX[id], 92);
+  assert.equal(NUMERIC_KEYS[id], "stepFilterDelay");
+  const schema = NUMERIC_SCHEMAS[id];
+  assert.deepEqual(Object.keys(schema), [
+    "delay_time_ms", "delay_tempo_sync", "delay_division", "step_tempo_sync",
+    "tempo_bpm", "step_division", "step_rate_hz", "feedback", "mix",
+    "filter_mode", "minimum_cutoff_hz", "maximum_cutoff_hz", "resonance_q",
+    "depth", "shape", "smoothing_ms", "step_phase",
+    ...Array.from({ length: 16 }, (_, i) => `step_${i + 1}`),
+  ]);
+  const defaults = Object.fromEntries(Object.entries(schema)
+    .map(([key, spec]) => [key, spec.defaultValue]));
+  assert.deepEqual(Object.values(defaults), [
+    350, 0, 4, 1, 120, 10, 8, 0.35, 0.25, 0, 120, 6000, 0.707, 1, 0.15, 4, 0,
+    0, 0.72, 0.18, 0.88, 0.32, 0.62, 0.08, 0.96, 0.24, 0.78, 0.12, 0.90,
+    0.38, 0.68, 0.04, 0.84,
+  ]);
+  assert.equal(validNumericStage(id, defaults), true);
+  assert.deepEqual(numericStageControls({ [id]: defaults }).stepFilterDelay,
+    Object.values(defaults));
+  for (const edit of [
+    { delay_time_ms: 0 }, { delay_tempo_sync: 0.5 }, { delay_division: 13.5 },
+    { step_tempo_sync: 2 }, { tempo_bpm: 301 }, { step_division: -1 },
+    { step_rate_hz: 0.06 }, { feedback: 0.355 }, { mix: 1.01 },
+    { filter_mode: 4 }, { minimum_cutoff_hz: 19 }, { maximum_cutoff_hz: 18001 },
+    { resonance_q: 0.499 }, { depth: -0.01 }, { shape: 0.555 },
+    { smoothing_ms: 10.5 }, { step_phase: 1.01 }, { step_1: 0.555 },
+    { minimum_cutoff_hz: 7000 },
+  ]) {
+    assert.equal(validNumericStage(id, { ...defaults, ...edit }), false,
+      JSON.stringify(edit));
+  }
+});
+
 test("preserves versioned drive scenes including Through-Zero Flanger", () => {
   const version26 = {
     overdrive: [0.15, -3, 0.35],
