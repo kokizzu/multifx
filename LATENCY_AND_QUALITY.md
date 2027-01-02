@@ -9696,3 +9696,9 @@ exact reviewed-scratch plans. The recovery source card shows no selected file
 because the harness injects local Guitar-TECHS audio. No Windows-specific
 preset path changed and no new Wine run was performed. Human listening and
 sustained target-device timing remain open.
+
+## Step Tremolo preset persistence (UI-14d105)
+
+The existing project-authored Step Tremolo at picker ID 97 now persists all twenty controls through saved-rig presets, schema-42 scenes, portable scene shares, and tab-local recovery. Schema-41 scenes apply project defaults; incomplete or off-step schema-42 values are rejected. Opening a saved copy stays staged until explicit Apply. The new preset/scene plumbing reuses the existing Step Tremolo processor and adds no processor state, DSP stage, audio buffer, or fixed latency.
+
+This persistence review does not isolate existing processor memory or incremental callback CPU, so no new DSP percentage is claimed. No native benchmark or Wine run was performed. The unrelated existing Wine smokes remain Pick Burst 2.453 μs / 0.09199% and Bass Attack Softener 3.629 μs / 0.13608% of a 48 kHz stereo/128-frame budget; they are not Step Tremolo measurements. Six 390x844 and 1280x900 scene, Save Rig, and recovery captures were visually reviewed and removed through exact reviewed-scratch plans. Human listening and sustained target-device timing remain open.
