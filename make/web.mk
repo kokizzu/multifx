@@ -1112,6 +1112,17 @@ web-test-ui14d104-stereo-filter-persistence-review: web-js-check web-test-preset
 	$(PYTHON) scripts/web.py --capture-test-review --review-output "$(UI14D104_STEREO_FILTER_REVIEW_OUTPUT_DIR)/stereo-filter-recovery-390x844.png" --review-width 390 --review-height 844 --review-mobile true --review-selector "#preset-draft-name" test-rig-sfilter-recovery
 	$(PYTHON) scripts/web.py --capture-test-review --review-output "$(UI14D104_STEREO_FILTER_REVIEW_OUTPUT_DIR)/stereo-filter-recovery-1280x900.png" --review-width 1280 --review-height 900 --review-mobile false --review-selector "#preset-draft-name" test-rig-sfilter-recovery
 
+UI14D105_STEP_TREMOLO_REVIEW_OUTPUT_DIR ?= /tmp/multifx-ui14d105-step-tremolo-persistence
+.PHONY: web-test-ui14d105-step-tremolo-persistence-review
+web-test-ui14d105-step-tremolo-persistence-review: web-js-check web-test-preset-process-order
+	mkdir -p "$(UI14D105_STEP_TREMOLO_REVIEW_OUTPUT_DIR)"
+	$(PYTHON) scripts/web.py --capture-test-review --review-output "$(UI14D105_STEP_TREMOLO_REVIEW_OUTPUT_DIR)/step-tremolo-scene-390x844.png" --review-width 390 --review-height 844 --review-mobile true --review-selector "#effect-scene-name" test-rig-strem-persist
+	$(PYTHON) scripts/web.py --capture-test-review --review-output "$(UI14D105_STEP_TREMOLO_REVIEW_OUTPUT_DIR)/step-tremolo-scene-1280x900.png" --review-width 1280 --review-height 900 --review-mobile false --review-selector "#effect-scene-name" test-rig-strem-persist
+	$(PYTHON) scripts/web.py --capture-test-review --review-output "$(UI14D105_STEP_TREMOLO_REVIEW_OUTPUT_DIR)/step-tremolo-save-390x844.png" --review-width 390 --review-height 844 --review-mobile true --review-selector "#rig-save-name" test-rig-strem-persist-save
+	$(PYTHON) scripts/web.py --capture-test-review --review-output "$(UI14D105_STEP_TREMOLO_REVIEW_OUTPUT_DIR)/step-tremolo-save-1280x900.png" --review-width 1280 --review-height 900 --review-mobile false --review-selector "#rig-save-name" test-rig-strem-persist-save
+	$(PYTHON) scripts/web.py --capture-test-review --review-output "$(UI14D105_STEP_TREMOLO_REVIEW_OUTPUT_DIR)/step-tremolo-recovery-390x844.png" --review-width 390 --review-height 844 --review-mobile true --review-selector "#preset-draft-name" test-rig-strem-persist-recovery
+	$(PYTHON) scripts/web.py --capture-test-review --review-output "$(UI14D105_STEP_TREMOLO_REVIEW_OUTPUT_DIR)/step-tremolo-recovery-1280x900.png" --review-width 1280 --review-height 900 --review-mobile false --review-selector "#preset-draft-name" test-rig-strem-persist-recovery
+
 .PHONY: web-test-rig-cloud
 web-test-rig-cloud: web-js-check
 	$(PYTHON) scripts/web.py test-rig-cloud

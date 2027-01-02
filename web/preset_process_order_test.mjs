@@ -1155,6 +1155,35 @@ test("preserves all Stereo Filter controls in saved presets", () => {
   }
 });
 
+test("preserves all Step Tremolo controls in saved presets", () => {
+  const id = "step-tremolo";
+  assert.equal(BROWSER_PRESET_EFFECT_INDEX[id], 97);
+  assert.equal(NUMERIC_KEYS[id], "stepTremolo");
+  const schema = NUMERIC_SCHEMAS[id];
+  assert.deepEqual(Object.keys(schema), [
+    "rate_hz", "depth", "step_count",
+    ...Array.from({ length: 16 }, (_, index) => `step_${index + 1}`),
+    "transition_ms",
+  ]);
+  const defaults = Object.fromEntries(Object.entries(schema)
+    .map(([key, spec]) => [key, spec.defaultValue]));
+  assert.deepEqual(Object.values(defaults), [
+    4, 0.75, 8, 1, 0.75, 0.5, 0.75, 1, 0.75, 0.5, 0.75, 1,
+    0.75, 0.5, 0.75, 1, 0.75, 0.5, 0.75, 4,
+  ]);
+  assert.equal(validNumericStage(id, defaults), true);
+  assert.deepEqual(numericStageControls({ [id]: defaults }).stepTremolo,
+    Object.values(defaults));
+  for (const edit of [
+    { rate_hz: 0 }, { rate_hz: 4.025 }, { depth: 1.01 },
+    { step_count: 0 }, { step_count: 2.5 }, { step_1: -0.01 },
+    { step_16: 1.005 }, { transition_ms: 100.5 },
+  ]) {
+    assert.equal(validNumericStage(id, { ...defaults, ...edit }), false,
+      JSON.stringify(edit));
+  }
+});
+
 test("preserves versioned drive scenes including Through-Zero Flanger", () => {
   const version26 = {
     overdrive: [0.15, -3, 0.35],
@@ -1193,6 +1222,7 @@ test("preserves versioned drive scenes including Through-Zero Flanger", () => {
   assert.equal(validDriveScene(version29, 37), true);
   assert.equal(validDriveScene(version29, 38), true);
   assert.equal(validDriveScene(version29, 41), true);
+  assert.equal(validDriveScene(version29, 42), true);
   assert.equal(validDriveScene(version29, 28), false);
   assert.equal(validDriveScene({ ...version29, octobot: [0.65, 0.2] }, 29), false);
   assert.equal(validDriveScene({ ...version29, octobot: [0.65, 0.205, 0.25] }, 29), false);

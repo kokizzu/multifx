@@ -28,7 +28,7 @@ export function validDriveScene(settings, sourceSchemaVersion = null) {
   if (!settings || typeof settings !== "object" || Array.isArray(settings) ||
       (sourceSchemaVersion !== null &&
        (!Number.isInteger(sourceSchemaVersion) || sourceSchemaVersion < 25 ||
-        sourceSchemaVersion > 41))) return false;
+        sourceSchemaVersion > 42))) return false;
   const hasMercator = Object.hasOwn(settings, "mercatorDistortion");
   const hasManualThruZeroFlanger = Object.hasOwn(settings, "manualThruZeroFlanger");
   const hasOctobot = Object.hasOwn(settings, "octobot");

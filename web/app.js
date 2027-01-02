@@ -7690,7 +7690,7 @@ async function runBassAttackSoftenerBrowserSmokeTest(reference, captureView, cap
     const persistedBassParameters = persistenceRoundTrip?.parameters?.[
       "bass-attack-softener"
     ];
-    if (EFFECT_SCENE_SCHEMA_VERSION !== 41 ||
+    if (EFFECT_SCENE_SCHEMA_VERSION !== 42 ||
         persistenceRoundTrip?.source_schema_version !== 22 ||
         persistedBassParameters?.sensitivity !== 4 ||
         persistedBassParameters?.softening !== 1 ||
@@ -11692,7 +11692,7 @@ const LEGACY_EFFECT_SCENE_STORAGE_KEYS = [
   OLDEST_EFFECT_SCENE_STORAGE_KEY,
 ];
 const EFFECT_SCENE_SLOT_COUNT = 8;
-const EFFECT_SCENE_SCHEMA_VERSION = 41;
+const EFFECT_SCENE_SCHEMA_VERSION = 42;
 const MAX_EFFECT_SCENE_IMPORT_BYTES = 131072;
 const GRUNT_BOOST_SCENE_EFFECT_ID = "grunt-boost-project-authored";
 const GRUNT_BOOST_SCENE_PARAMETER_ID = "gain_db";
@@ -11759,6 +11759,10 @@ const VOLUME_PAN_PARAMETER_IDS = Object.keys(
 const STEREO_FILTER_SCENE_EFFECT_ID = "stereo-filter";
 const STEREO_FILTER_PARAMETER_IDS = Object.keys(
   NUMERIC_SCHEMAS[STEREO_FILTER_SCENE_EFFECT_ID],
+);
+const STEP_TREMOLO_SCENE_EFFECT_ID = "step-tremolo";
+const STEP_TREMOLO_PARAMETER_IDS = Object.keys(
+  NUMERIC_SCHEMAS[STEP_TREMOLO_SCENE_EFFECT_ID],
 );
 const MONO_GUITAR_SYNTH_WAVEFORM_NAMES = [
   "sine", "triangle", "sawtooth", "square", "pwm", "organ", "fm-keys", "fm-bass", "fm-bell", "fm-four-operator",
@@ -12941,6 +12945,30 @@ function stereoFilterValuesFromSceneParameters(parameters) {
   return STEREO_FILTER_PARAMETER_IDS.map((id) => checked[id]);
 }
 
+function validateSavedStepTremoloSceneParameters(parameters) {
+  if (!isPlainRecord(parameters) ||
+      Object.keys(parameters).length !== STEP_TREMOLO_PARAMETER_IDS.length ||
+      !validNumericStage(STEP_TREMOLO_SCENE_EFFECT_ID, parameters)) {
+    throw new Error("Saved Step Tremolo parameters must contain twenty valid controls.");
+  }
+  return Object.fromEntries(STEP_TREMOLO_PARAMETER_IDS.map((id) =>
+    [id, parameters[id]]));
+}
+
+function stepTremoloSceneParameterObject(values = DEFAULT_PARAMETERS.stepTremolo) {
+  const normalized = Array.isArray(values) &&
+      values.length === STEP_TREMOLO_PARAMETER_IDS.length
+    ? values : DEFAULT_PARAMETERS.stepTremolo;
+  return Object.fromEntries(STEP_TREMOLO_PARAMETER_IDS.map(
+    (id, index) => [id, Number(normalized[index])],
+  ));
+}
+
+function stepTremoloValuesFromSceneParameters(parameters) {
+  const checked = validateSavedStepTremoloSceneParameters(parameters);
+  return STEP_TREMOLO_PARAMETER_IDS.map((id) => checked[id]);
+}
+
 function octaveFuzzSceneParameterObject(values = DEFAULT_PARAMETERS.octaveFuzz) {
   const normalized = Array.isArray(values) &&
       values.length === OCTAVE_FUZZ_PARAMETER_IDS.length
@@ -13001,6 +13029,9 @@ function validateSavedEffectSceneParameters(
   const hasStereoFilter = Object.prototype.hasOwnProperty.call(
     parameters, STEREO_FILTER_SCENE_EFFECT_ID,
   );
+  const hasStepTremolo = Object.prototype.hasOwnProperty.call(
+    parameters, STEP_TREMOLO_SCENE_EFFECT_ID,
+  );
   if ((schemaVersion >= 30) !== hasAmRingMod) {
     throw new Error("AM Ring Mod scene parameters require schema v30.");
   }
@@ -13037,6 +13068,9 @@ function validateSavedEffectSceneParameters(
   if ((schemaVersion >= 41) !== hasStereoFilter) {
     throw new Error("Stereo Filter scene parameters require schema v41.");
   }
+  if ((schemaVersion >= 42) !== hasStepTremolo) {
+    throw new Error("Step Tremolo scene parameters require schema v42.");
+  }
   const supportedEffectIds = schemaVersion >= 39
     ? [GRUNT_BOOST_SCENE_EFFECT_ID, DATTORRO_SCENE_EFFECT_ID,
       ENVELOPE_WAH_SCENE_EFFECT_ID, STUDIO_COMPRESSOR_SCENE_EFFECT_ID,
@@ -13050,7 +13084,8 @@ function validateSavedEffectSceneParameters(
       ROCK_BOX_BOOST_SCENE_EFFECT_ID, STEREO_PANNER_SCENE_EFFECT_ID,
       POLY_SUSTAIN_SCENE_EFFECT_ID, STEP_FILTER_DELAY_SCENE_EFFECT_ID,
       ...(schemaVersion >= 40 ? [VOLUME_PAN_SCENE_EFFECT_ID] : []),
-      ...(schemaVersion >= 41 ? [STEREO_FILTER_SCENE_EFFECT_ID] : [])]
+      ...(schemaVersion >= 41 ? [STEREO_FILTER_SCENE_EFFECT_ID] : []),
+      ...(schemaVersion >= 42 ? [STEP_TREMOLO_SCENE_EFFECT_ID] : [])]
     : schemaVersion >= 37
     ? [GRUNT_BOOST_SCENE_EFFECT_ID, DATTORRO_SCENE_EFFECT_ID,
       ENVELOPE_WAH_SCENE_EFFECT_ID, STUDIO_COMPRESSOR_SCENE_EFFECT_ID,
@@ -13352,6 +13387,12 @@ function validateSavedEffectSceneParameters(
         parameters[STEREO_FILTER_SCENE_EFFECT_ID],
       );
   }
+  if (schemaVersion >= 42 && hasStepTremolo) {
+    result[STEP_TREMOLO_SCENE_EFFECT_ID] =
+      validateSavedStepTremoloSceneParameters(
+        parameters[STEP_TREMOLO_SCENE_EFFECT_ID],
+      );
+  }
   return result;
 }
 
@@ -13435,7 +13476,7 @@ function emptyEffectSceneSlots() {
 
 function parseEffectSceneDocument(parsed) {
   if (!isPlainRecord(parsed) ||
-      ![1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, EFFECT_SCENE_SCHEMA_VERSION].includes(parsed.schemaVersion) ||
+      ![1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, EFFECT_SCENE_SCHEMA_VERSION].includes(parsed.schemaVersion) ||
       !Array.isArray(parsed.slots) ||
       parsed.slots.length !== EFFECT_SCENE_SLOT_COUNT) {
     throw new Error("Saved scenes use an unsupported format; existing data was left untouched.");
@@ -15903,6 +15944,7 @@ function commitBrowserPresetState(state) {
   const numeric = numericStageControls(state.stageParameters);
   if (numeric.volumePan) setVolumePanUi(numeric.volumePan, false);
   if (numeric.stereoFilter) setStereoFilterUi(numeric.stereoFilter, false);
+  if (numeric.stepTremolo) setStepTremoloUi(numeric.stepTremolo, false);
   restoreDriveSceneUi(numeric);
   if (numeric.polyPitch) restorePolyPitchPreset(numeric.polyPitch);
   for (const [values, controls, update] of [
@@ -16657,7 +16699,8 @@ function initializePresetRecovery() {
       mode !== "rig-ash-recovery" && mode !== "rig-rbd-recovery" &&
       mode !== "rig-rbb-recovery" && mode !== "rig-pan-recovery" &&
       mode !== "rig-hold-recovery" && mode !== "rig-sfd-recovery" &&
-      mode !== "rig-vp-recovery" && mode !== "rig-sfilter-recovery") return;
+      mode !== "rig-vp-recovery" && mode !== "rig-sfilter-recovery" &&
+      mode !== "rig-strem-persist-recovery") return;
   const key = mode ? "multifx.test.draft" : "multifx.preset.draft.v1";
   const panel = document.getElementById("preset-recovery");
   const recover = document.getElementById("preset-recover");
@@ -17136,6 +17179,8 @@ function captureCurrentEffectScene(name) {
         volumePanSceneParameterObject(DEFAULT_PARAMETERS.volumePan),
       [STEREO_FILTER_SCENE_EFFECT_ID]:
         stereoFilterSceneParameterObject(DEFAULT_PARAMETERS.stereoFilter),
+      [STEP_TREMOLO_SCENE_EFFECT_ID]:
+        stepTremoloSceneParameterObject(DEFAULT_PARAMETERS.stepTremolo),
     },
   };
 }
@@ -17391,6 +17436,7 @@ async function loadSelectedEffectScene(sceneOverride = null) {
   const previousPolySustainParameters = [...DEFAULT_PARAMETERS.polySustain];
   const previousStepFilterDelayParameters = [...DEFAULT_PARAMETERS.stepFilterDelay];
   const previousStereoFilterParameters = [...DEFAULT_PARAMETERS.stereoFilter];
+  const previousStepTremoloParameters = [...DEFAULT_PARAMETERS.stepTremolo];
   const savedGruntBoostDb = scene.parameters?.[
     GRUNT_BOOST_SCENE_EFFECT_ID
   ]?.[GRUNT_BOOST_SCENE_PARAMETER_ID];
@@ -17465,6 +17511,9 @@ async function loadSelectedEffectScene(sceneOverride = null) {
   const savedStereoFilterParameters = scene.parameters?.[
     STEREO_FILTER_SCENE_EFFECT_ID
   ] ?? stereoFilterSceneParameterObject();
+  const savedStepTremoloParameters = scene.parameters?.[
+    STEP_TREMOLO_SCENE_EFFECT_ID
+  ] ?? stepTremoloSceneParameterObject();
   if (!workletNode) {
     setOutputDspUi(scene.outputDsp || defaultOutputDspSettings(), false);
     if (scene.cleanBoostDb !== undefined) setCleanBoostUi(scene.cleanBoostDb);
@@ -17584,6 +17633,9 @@ async function loadSelectedEffectScene(sceneOverride = null) {
     setStereoFilterUi(
       stereoFilterValuesFromSceneParameters(savedStereoFilterParameters), false,
     );
+    setStepTremoloUi(
+      stepTremoloValuesFromSceneParameters(savedStepTremoloParameters), false,
+    );
     clearRigBypasses();
     restoreDriveSceneUi(scene.drives);
     if (scene.rigOrder) rigSignalOrder = scene.rigOrder.slice();
@@ -17620,6 +17672,9 @@ async function loadSelectedEffectScene(sceneOverride = null) {
     ...(scene.source_schema_version >= 41
       ? { [STEREO_FILTER_SCENE_EFFECT_ID]: savedStereoFilterParameters }
       : {}),
+    ...(scene.source_schema_version >= 42
+      ? { [STEP_TREMOLO_SCENE_EFFECT_ID]: savedStepTremoloParameters }
+      : {}),
   };
   node.port.postMessage(applyMessage);
   const result = await resultPromise;
@@ -17649,6 +17704,7 @@ async function loadSelectedEffectScene(sceneOverride = null) {
     setPolySustainUi(previousPolySustainParameters, false);
     setStepFilterDelayUi(previousStepFilterDelayParameters, false);
     setStereoFilterUi(previousStereoFilterParameters, false);
+    setStepTremoloUi(previousStepTremoloParameters, false);
     setOutputDspUi(previousOutputDsp, false);
     if (result.failedField === "rigOrder") {
       setLocalizedStatus(effectSceneStatus, appLocaleCatalog, "scene.status.stopForOrder");
@@ -17802,6 +17858,12 @@ async function loadSelectedEffectScene(sceneOverride = null) {
     stereoFilterValuesFromSceneParameters(
       result.parameters?.[STEREO_FILTER_SCENE_EFFECT_ID] ??
         savedStereoFilterParameters,
+    ), false,
+  );
+  setStepTremoloUi(
+    stepTremoloValuesFromSceneParameters(
+      result.parameters?.[STEP_TREMOLO_SCENE_EFFECT_ID] ??
+        savedStepTremoloParameters,
     ), false,
   );
   setLocalizedStatus(effectSceneStatus, appLocaleCatalog,
@@ -21924,7 +21986,20 @@ function setStereoFilterUi(values = DEFAULT_PARAMETERS.stereoFilter, postMessage
   updateStereoFilterOptions(null, postMessage);
 }
 
-function updateStepTremoloOptions(event) {
+function setStepTremoloUi(values = DEFAULT_PARAMETERS.stepTremolo, postMessage = false) {
+  const normalized = Array.isArray(values) && values.length === stepTremoloControls.length
+    ? values : DEFAULT_PARAMETERS.stepTremolo;
+  stepTremoloStepCount.value = String(normalized[2]);
+  stepTremoloRateHz.value = String(normalized[0]);
+  stepTremoloDepth.value = String(Math.round(normalized[1] * 100));
+  stepTremoloTransitionMs.value = String(normalized[19]);
+  stepTremoloLevels.forEach((control, index) => {
+    control.value = String(Math.round(normalized[index + 3] * 100));
+  });
+  updateStepTremoloOptions(null, postMessage);
+}
+
+function updateStepTremoloOptions(event, postMessage = true) {
   const values = [
     Number(stepTremoloRateHz.value),
     Number(stepTremoloDepth.value) / 100,
@@ -21963,7 +22038,7 @@ function updateStepTremoloOptions(event) {
     if (!button.hidden) button.textContent = first === count ? String(first) : first + "–" + Math.min(count, first + 3);
     if (button.hidden && button.getAttribute("aria-pressed") === "true") showSlicerPage(stepTremoloPages[0]);
   }
-  if (workletNode && (changed || !event)) {
+  if (postMessage && workletNode && (changed || !event)) {
     workletNode.port.postMessage({ type: "step-tremolo", value: values });
   }
 }
@@ -87987,6 +88062,7 @@ function effectSceneDocumentAtSchema(document, schemaVersion) {
     [39, STEP_FILTER_DELAY_SCENE_EFFECT_ID],
     [40, VOLUME_PAN_SCENE_EFFECT_ID],
     [41, STEREO_FILTER_SCENE_EFFECT_ID],
+    [42, STEP_TREMOLO_SCENE_EFFECT_ID],
   ];
   for (const slot of legacyDocument.slots) {
     if (!slot) continue;
@@ -91470,14 +91546,14 @@ async function verifyStereoFilterPresetAndScenePersistence(captureView) {
   effectSceneSaveButton.click();
   const sceneDocument = JSON.parse(localStorage.getItem(EFFECT_SCENE_STORAGE_KEY));
   const scene = parseEffectSceneDocument(sceneDocument)[0];
-  if (sceneDocument.schemaVersion !== 41 ||
-      scene?.source_schema_version !== 41 || scene.enabled?.[96] !== true ||
+  if (sceneDocument.schemaVersion !== 42 ||
+      scene?.source_schema_version !== 42 || scene.enabled?.[96] !== true ||
       JSON.stringify(scene.parameters?.[STEREO_FILTER_SCENE_EFFECT_ID]) !==
         JSON.stringify(expectedObject)) {
-    throw new Error("Schema-41 scene did not save all Stereo Filter controls.");
+    throw new Error("Schema-42 scene did not save all Stereo Filter controls.");
   }
   const portable = buildPortableSceneShare(JSON.stringify(sceneDocument));
-  if (portable.document.schemaVersion !== 41 ||
+  if (portable.document.schemaVersion !== 42 ||
       JSON.stringify(portable.document.slots[0]?.parameters?.[
         STEREO_FILTER_SCENE_EFFECT_ID
       ]) !== JSON.stringify(expectedObject) ||
@@ -91550,7 +91626,7 @@ async function verifyStereoFilterPresetAndScenePersistence(captureView) {
     stopButton.click();
     testResult.textContent = JSON.stringify({
       effect: "Stereo Filter", effectId: 96, parameterCount: expected.length,
-      presetSaveAndApply: true, sceneSchema: 41, portableShareImport: true,
+      presetSaveAndApply: true, sceneSchema: 42, portableShareImport: true,
       schema40Defaults: true, invalidScenesRejected: true,
       sourcePreserved, workletPreserved,
     });
@@ -91624,6 +91700,269 @@ async function runStereoFilterRecoveryReview() {
   } catch (error) {
     testResult.dataset.status = "failed";
     testResult.textContent = error.message;
+  }
+}
+
+async function verifyStepTremoloPresetAndScenePersistence(captureView) {
+  testResult.hidden = false;
+  testResult.dataset.status = "running";
+  const expected = [
+    6.5, 0.43, 5, 1, 0.23, 0.78, 0.41, 0.65, 0.52, 0.98, 0.11,
+    0.36, 0.88, 0.29, 0.73, 0.47, 0.59, 0.82, 0.31, 27,
+  ];
+  const defaultValues = [
+    4, 0.75, 8, 1, 0.75, 0.5, 0.75, 1, 0.75, 0.5, 0.75, 1,
+    0.75, 0.5, 0.75, 1, 0.75, 0.5, 0.75, 4,
+  ];
+  const expectedObject = stepTremoloSceneParameterObject(expected);
+  try {
+    await processorReady;
+    await (await import("./preset_library.js")).presetLibraryReady;
+    const checkbox = effectsList.querySelector('[data-effect="97"]');
+    if (!checkbox) throw new Error("Step Tremolo ID 97 is missing from the active rig picker.");
+    if (!checkbox.checked) checkbox.click();
+    const review = await startIsolatedRigReview(checkbox);
+    if (!review.live || !review.source || !review.node ||
+        activeSource !== review.source || workletNode !== review.node) {
+      throw new Error("Step Tremolo persistence review did not start on local guitar audio.");
+    }
+    setStepTremoloUi(expected, true);
+    if (JSON.stringify(DEFAULT_PARAMETERS.stepTremolo) !== JSON.stringify(expected) ||
+        !validNumericStage(STEP_TREMOLO_SCENE_EFFECT_ID, expectedObject)) {
+      throw new Error("The complete Step Tremolo state did not reach the project schema.");
+    }
+
+    rigSave.open = true;
+    rigSaveName.value = "Step Tremolo persistence";
+    rigSaveName.dispatchEvent(new Event("input", { bubbles: true }));
+    if (updateRigSave().join() !== "97" || rigSaveButton.disabled) {
+      throw new Error("Step Tremolo is missing from Save current rig.");
+    }
+    rigSaveButton.click();
+    const saveDeadline = performance.now() + 5000;
+    while (savingRig && performance.now() < saveDeadline) {
+      await new Promise(resolve => setTimeout(resolve, 10));
+    }
+    const savedId = document.getElementById("preset-library-select").value;
+    if (savingRig || !savedId ||
+        rigSaveStatus.dataset.localeMessageKey !== "rig.capture.saved") {
+      throw new Error("Step Tremolo did not save as a local preset copy.");
+    }
+    const read = request => new Promise((resolve, reject) => {
+      request.onsuccess = () => resolve(request.result);
+      request.onerror = () => reject(request.error);
+    });
+    const db = await read(indexedDB.open("multifx-browser-preset-library"));
+    let preset;
+    try {
+      preset = (await read(db.transaction("presets").objectStore("presets")
+        .get(savedId)))?.preset;
+    } finally {
+      db.close();
+    }
+    const stage = preset?.stages.find(item =>
+      item.effect_id === STEP_TREMOLO_SCENE_EFFECT_ID);
+    const savedValues = Object.fromEntries((stage?.parameters || []).map(
+      parameter => [parameter.id, parameter.value],
+    ));
+    if (!stage || stage.enabled !== true || preset.stages.length !== 1 ||
+        stage.parameters.length !== STEP_TREMOLO_PARAMETER_IDS.length ||
+        Object.keys(savedValues).join() !== STEP_TREMOLO_PARAMETER_IDS.join() ||
+        JSON.stringify(Object.values(savedValues)) !== JSON.stringify(expected)) {
+      throw new Error("IndexedDB did not retain all twenty exact Step Tremolo controls.");
+    }
+
+    const sourceBeforeOpen = activeSource;
+    const nodeBeforeOpen = workletNode;
+    const changed = [...expected];
+    changed[0] = 8.25;
+    changed[1] = 0.89;
+    changed[3] = 0.89;
+    changed[19] = 52;
+    setStepTremoloUi(changed, true);
+    document.querySelector('.workspace-nav a[href="#browser-preset-title"]')?.click();
+    const openDeadline = performance.now() + 5000;
+    while ((!document.getElementById("rig-advanced-settings")?.open ||
+            !document.getElementById("preset-library-title")?.getClientRects().length) &&
+           performance.now() < openDeadline) {
+      await new Promise(resolve => setTimeout(resolve, 10));
+    }
+    const records = document.getElementById("preset-library-select");
+    const openButton = document.getElementById("preset-library-open");
+    if (!records || !openButton) throw new Error("The local preset library is unavailable.");
+    records.value = savedId;
+    records.dispatchEvent(new Event("change", { bubbles: true }));
+    openButton.click();
+    const reviewDeadline = performance.now() + 5000;
+    while (browserPresetDocument?.id !== savedId && performance.now() < reviewDeadline) {
+      await new Promise(resolve => setTimeout(resolve, 10));
+    }
+    if (browserPresetDocument?.id !== savedId ||
+        JSON.stringify(DEFAULT_PARAMETERS.stepTremolo) !== JSON.stringify(changed) ||
+        activeSource !== sourceBeforeOpen || workletNode !== nodeBeforeOpen ||
+        browserPresetApplyButton.disabled) {
+      throw new Error("Opening the Step Tremolo copy changed live state before explicit Apply.");
+    }
+    const appliedStatePromise = waitForWorkletState("strem-edit", expected[1]);
+    const appliedPreset = await applyBrowserPresetSelection();
+    const appliedState = await appliedStatePromise;
+    if (!appliedPreset?.accepted ||
+        JSON.stringify(DEFAULT_PARAMETERS.stepTremolo) !== JSON.stringify(expected) ||
+        JSON.stringify(appliedState.settings) !== JSON.stringify(expected) ||
+        activeSource !== sourceBeforeOpen || workletNode !== nodeBeforeOpen) {
+      throw new Error("Applying the Step Tremolo copy did not restore all controls in the live Worklet.");
+    }
+
+    effectSceneSlot.value = "0";
+    effectSceneName.value = "Step Tremolo practice";
+    effectSceneSaveButton.click();
+    const sceneDocument = JSON.parse(localStorage.getItem(EFFECT_SCENE_STORAGE_KEY));
+    const scene = parseEffectSceneDocument(sceneDocument)[0];
+    if (sceneDocument.schemaVersion !== 42 ||
+        scene?.source_schema_version !== 42 || scene.enabled?.[97] !== true ||
+        JSON.stringify(scene.parameters?.[STEP_TREMOLO_SCENE_EFFECT_ID]) !==
+          JSON.stringify(expectedObject)) {
+      throw new Error("Schema-42 scene did not save all Step Tremolo controls.");
+    }
+    const portable = buildPortableSceneShare(JSON.stringify(sceneDocument));
+    if (portable.document.schemaVersion !== 42 ||
+        JSON.stringify(portable.document.slots[0]?.parameters?.[
+          STEP_TREMOLO_SCENE_EFFECT_ID
+        ]) !== JSON.stringify(expectedObject) ||
+        !portable.document.dependencies.parameter_effects.some(({ id, version }) =>
+          id === STEP_TREMOLO_SCENE_EFFECT_ID && version === 1)) {
+      throw new Error("Portable scene share lost Step Tremolo settings or dependency metadata.");
+    }
+    await importPortableSceneShare(portable.document);
+    const importedScene = effectSceneStorage.slots[0];
+    if (JSON.stringify(importedScene?.parameters?.[STEP_TREMOLO_SCENE_EFFECT_ID]) !==
+        JSON.stringify(expectedObject)) {
+      throw new Error("Portable scene import lost Step Tremolo settings.");
+    }
+    setStepTremoloUi(changed, true);
+    const sceneResult = await loadSelectedEffectScene(importedScene);
+    if (!sceneResult?.applied || !sceneResult.result?.accepted ||
+        JSON.stringify(DEFAULT_PARAMETERS.stepTremolo) !== JSON.stringify(expected) ||
+        activeSource !== sourceBeforeOpen || workletNode !== nodeBeforeOpen ||
+        JSON.stringify(sceneResult.result.parameters?.[STEP_TREMOLO_SCENE_EFFECT_ID]) !==
+          JSON.stringify(expectedObject)) {
+      throw new Error("Step Tremolo scene recall changed the source or lost settings.");
+    }
+
+    const legacyScene = parseEffectSceneDocument(
+      effectSceneDocumentAtSchema(sceneDocument, 41),
+    )[0];
+    const incompleteCurrent = structuredClone(sceneDocument);
+    delete incompleteCurrent.slots[0].parameters[STEP_TREMOLO_SCENE_EFFECT_ID];
+    const invalidStepDocument = structuredClone(sceneDocument);
+    invalidStepDocument.slots[0].parameters[STEP_TREMOLO_SCENE_EFFECT_ID].step_1 = 0.755;
+    let incompleteRejected = false;
+    let invalidStepRejected = false;
+    for (const invalid of [incompleteCurrent, invalidStepDocument]) {
+      try {
+        parseEffectSceneDocument(invalid);
+      } catch {
+        if (invalid === incompleteCurrent) incompleteRejected = true;
+        else invalidStepRejected = true;
+      }
+    }
+    if (!legacyScene || incompleteCurrent.slots[0].parameters[STEP_TREMOLO_SCENE_EFFECT_ID] ||
+        !incompleteRejected || !invalidStepRejected) {
+      throw new Error("Step Tremolo scene validation accepted invalid schema-42 data or lost v41 compatibility.");
+    }
+    setStepTremoloUi(changed, true);
+    const legacyResult = await loadSelectedEffectScene(legacyScene);
+    if (!legacyResult?.applied || !legacyResult.result?.accepted ||
+        JSON.stringify(DEFAULT_PARAMETERS.stepTremolo) !== JSON.stringify(defaultValues) ||
+        JSON.stringify(legacyResult.result.parameters?.[STEP_TREMOLO_SCENE_EFFECT_ID]) !==
+          JSON.stringify(stepTremoloSceneParameterObject(defaultValues)) ||
+        activeSource !== sourceBeforeOpen || workletNode !== nodeBeforeOpen) {
+      throw new Error("Schema-41 scene did not apply Step Tremolo defaults in place.");
+    }
+    setStepTremoloUi(expected, true);
+    if (captureView === "save") {
+      document.querySelector('.workspace-nav a[href="#chain-title"]')?.click();
+    } else {
+      document.getElementById("scene-editor").open = true;
+      document.querySelector('.workspace-nav a[href="#effect-scene-title"]')?.click();
+    }
+    const sourcePreserved = activeSource === sourceBeforeOpen;
+    const workletPreserved = workletNode === nodeBeforeOpen;
+    stopButton.click();
+    testResult.textContent = JSON.stringify({
+      effect: "Step Tremolo", effectId: 97, parameterCount: expected.length,
+      presetSaveAndApply: true, sceneSchema: 42, portableShareImport: true,
+      schema41Defaults: true, invalidScenesRejected: true,
+      sourcePreserved, workletPreserved,
+    });
+    testResult.dataset.status = "passed";
+  } catch (error) {
+    testResult.dataset.status = "failed";
+    testResult.textContent = error?.stack || error?.message || String(error);
+  }
+}
+
+async function runStepTremoloPersistenceRecoveryReview() {
+  testResult.hidden = false;
+  testResult.dataset.status = "running";
+  const originalValues = [
+    4, 0.75, 8, 1, 0.75, 0.5, 0.75, 1, 0.75, 0.5, 0.75, 1,
+    0.75, 0.5, 0.75, 1, 0.75, 0.5, 0.75, 4,
+  ];
+  const draftValues = [
+    9.5, 0.35, 4, 0.12, 0.34, 0.56, 0.78, 0.91, 0.67, 0.45, 0.23,
+    0.14, 0.28, 0.49, 0.62, 0.83, 0.95, 0.72, 0.51, 46,
+  ];
+  try {
+    await processorReady;
+    const review = await startRigAudioReview();
+    if (!review.live || !review.source || !review.node ||
+        activeSource !== review.source || workletNode !== review.node) {
+      throw new Error("Step Tremolo recovery review did not start on the local guitar route.");
+    }
+    const original = captureRigPreset("Step Tremolo recovery", [97]);
+    setStepTremoloUi(draftValues, false);
+    const draft = captureRigPreset("Step Tremolo recovery", [97]);
+    setStepTremoloUi(originalValues, false);
+    sessionStorage.setItem("multifx.test.draft", JSON.stringify({
+      draft: JSON.stringify(draft), original: JSON.stringify(original), scene: "",
+    }));
+    const sourceBeforeRecovery = activeSource;
+    const nodeBeforeRecovery = workletNode;
+    initializePresetRecovery();
+    const panel = document.getElementById("preset-recovery");
+    const restore = document.getElementById("preset-recover");
+    if (!panel || panel.hidden || !restore || restore.disabled ||
+        document.getElementById("preset-draft-name").textContent !==
+          "Step Tremolo recovery") {
+      throw new Error("Step Tremolo draft did not show the recovery prompt.");
+    }
+    restore.click();
+    const recoveredStage = browserPresetDocument?.stages.find(stage =>
+      stage.effect_id === STEP_TREMOLO_SCENE_EFFECT_ID);
+    const recoveredValues = Object.fromEntries((recoveredStage?.parameters || [])
+      .map(({ id, value }) => [id, value]));
+    const recoveredArray = STEP_TREMOLO_PARAMETER_IDS.map(id => recoveredValues[id]);
+    if (!panel.hidden || !browserPresetCopyHasChanges() || !recoveredStage ||
+        JSON.stringify(recoveredArray) !== JSON.stringify(draftValues) ||
+        activeSource !== sourceBeforeRecovery || workletNode !== nodeBeforeRecovery) {
+      throw new Error("Step Tremolo recovery lost its draft or changed the live route.");
+    }
+    sessionStorage.setItem("multifx.test.draft", JSON.stringify({
+      draft: JSON.stringify(draft), original: JSON.stringify(original), scene: "",
+    }));
+    const sourcePreserved = activeSource === sourceBeforeRecovery;
+    const workletPreserved = workletNode === nodeBeforeRecovery;
+    stopButton.click();
+    initializePresetRecovery();
+    testResult.textContent = JSON.stringify({
+      recoveredControls: recoveredArray.length,
+      sourcePreserved, workletPreserved,
+    });
+    testResult.dataset.status = "passed";
+  } catch (error) {
+    testResult.dataset.status = "failed";
+    testResult.textContent = error?.message || String(error);
   }
 }
 
@@ -110448,6 +110787,12 @@ if (selftestMode === "practice-position") {
   void verifyStereoFilterPresetAndScenePersistence("save");
 } else if (selftestMode === "rig-sfilter-recovery") {
   void runStereoFilterRecoveryReview();
+} else if (selftestMode === "rig-strem-persist") {
+  void verifyStepTremoloPresetAndScenePersistence("scene");
+} else if (selftestMode === "rig-strem-persist-save") {
+  void verifyStepTremoloPresetAndScenePersistence("save");
+} else if (selftestMode === "rig-strem-persist-recovery") {
+  void runStepTremoloPersistenceRecoveryReview();
 } else if (selftestMode === "rig-sfd") {
   void runSfdRigReview();
 } else if (selftestMode === "rig-sfd-save") {

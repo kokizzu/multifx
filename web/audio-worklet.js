@@ -4670,6 +4670,15 @@ class TabletFxProcessor extends AudioWorkletProcessor {
           this.module._tf_chain_set_dual_engine_distortion(this.chain, ...numeric.dualEngineDistortion);
         if (numeric.deEsser) this.module._tf_chain_set_de_esser(this.chain, ...numeric.deEsser);
         if (numeric.volumePan) this.configureVolumePan(numeric.volumePan);
+        if (numeric.stepTremolo) {
+          this.configureStepTremolo(numeric.stepTremolo);
+          if (this.captureControl) {
+            this.port.postMessage({
+              type: "strem-edit", value: numeric.stepTremolo[1],
+              settings: numeric.stepTremolo, offset: this.captureOffset,
+            });
+          }
+        }
         if (numeric.megatapDelay) this.module._tf_chain_set_megatap_delay(this.chain, ...numeric.megatapDelay);
         if (numeric.autoPan) this.module._tf_chain_set_auto_pan(this.chain, ...numeric.autoPan);
         this.configureRhythmTapDelay(numeric.rhythmTapDelay);
@@ -4923,13 +4932,16 @@ class TabletFxProcessor extends AudioWorkletProcessor {
       let hasStereoFilterParameters = false;
       let stereoFilterParameters = null;
       let stereoFilterValues = null;
+      let hasStepTremoloParameters = false;
+      let stepTremoloParameters = null;
+      let stepTremoloValues = null;
       const sourceSchemaVersion = message.source_schema_version;
       const hasSourceSchemaVersion = Object.prototype.hasOwnProperty.call(
         message, "source_schema_version",
       );
       const sourceSchemaVersionValid = !hasSourceSchemaVersion ||
         (Number.isInteger(sourceSchemaVersion) &&
-         sourceSchemaVersion >= 1 && sourceSchemaVersion <= 41);
+         sourceSchemaVersion >= 1 && sourceSchemaVersion <= 42);
       let parametersValid = sourceSchemaVersionValid && !hasParameters &&
         !(message.type === "apply-effect-scene" &&
           sourceSchemaVersion >= 30);
@@ -4939,7 +4951,7 @@ class TabletFxProcessor extends AudioWorkletProcessor {
           typeof requestedParameters === "object" &&
           !Array.isArray(requestedParameters)) {
         const effectIds = Object.keys(requestedParameters);
-        parametersValid = effectIds.length <= 24 &&
+        parametersValid = effectIds.length <= 25 &&
           (sourceSchemaVersion === undefined || sourceSchemaVersion < 30 ||
             effectIds.includes("am-ring-mod")) &&
           (sourceSchemaVersion === undefined || sourceSchemaVersion < 31 ||
@@ -4964,6 +4976,8 @@ class TabletFxProcessor extends AudioWorkletProcessor {
             effectIds.includes("volume-pan")) &&
           (sourceSchemaVersion === undefined || sourceSchemaVersion < 41 ||
             effectIds.includes("stereo-filter")) &&
+          (sourceSchemaVersion === undefined || sourceSchemaVersion < 42 ||
+            effectIds.includes("step-tremolo")) &&
           effectIds.every((effectId) =>
             effectId === "grunt-boost-project-authored" ||
             effectId === "dattorro-reverb" || effectId === "envelope-wah" ||
@@ -4987,7 +5001,8 @@ class TabletFxProcessor extends AudioWorkletProcessor {
             (effectId === "poly-sustain" && sourceSchemaVersion >= 38) ||
             (effectId === "step-filter-delay" && sourceSchemaVersion >= 39) ||
             (effectId === "volume-pan" && sourceSchemaVersion >= 40) ||
-            (effectId === "stereo-filter" && sourceSchemaVersion >= 41));
+            (effectId === "stereo-filter" && sourceSchemaVersion >= 41) ||
+            (effectId === "step-tremolo" && sourceSchemaVersion >= 42));
         if (parametersValid && effectIds.includes("grunt-boost-project-authored")) {
           const gruntBoostParameters = requestedParameters[
             "grunt-boost-project-authored"
@@ -5542,6 +5557,18 @@ class TabletFxProcessor extends AudioWorkletProcessor {
           }
           parametersValid = hasStereoFilterParameters;
         }
+        if (parametersValid && effectIds.includes("step-tremolo")) {
+          stepTremoloParameters = requestedParameters["step-tremolo"];
+          hasStepTremoloParameters = validNumericStage(
+            "step-tremolo", stepTremoloParameters,
+          );
+          if (hasStepTremoloParameters) {
+            stepTremoloValues = numericStageControls({
+              "step-tremolo": stepTremoloParameters,
+            }).stepTremolo;
+          }
+          parametersValid = hasStepTremoloParameters;
+        }
       }
       if (parametersValid && message.type === "apply-effect-scene" &&
           Number.isInteger(sourceSchemaVersion) && sourceSchemaVersion < 30 &&
@@ -5698,6 +5725,22 @@ class TabletFxProcessor extends AudioWorkletProcessor {
         }).stereoFilter;
         hasStereoFilterParameters = true;
       }
+      if (parametersValid && message.type === "apply-effect-scene" &&
+          Number.isInteger(sourceSchemaVersion) && sourceSchemaVersion < 42 &&
+          !hasStepTremoloParameters) {
+        stepTremoloParameters = {
+          rate_hz: 4, depth: 0.75, step_count: 8,
+          step_1: 1, step_2: 0.75, step_3: 0.5, step_4: 0.75,
+          step_5: 1, step_6: 0.75, step_7: 0.5, step_8: 0.75,
+          step_9: 1, step_10: 0.75, step_11: 0.5, step_12: 0.75,
+          step_13: 1, step_14: 0.75, step_15: 0.5, step_16: 0.75,
+          transition_ms: 4,
+        };
+        stepTremoloValues = numericStageControls({
+          "step-tremolo": stepTremoloParameters,
+        }).stepTremolo;
+        hasStepTremoloParameters = true;
+      }
       let accepted = Array.isArray(requested) &&
         requested.length === EFFECTS.length &&
         this.enabled.length === EFFECTS.length;
@@ -5707,13 +5750,13 @@ class TabletFxProcessor extends AudioWorkletProcessor {
       let rollbackSucceeded = true;
       const sceneOrder = message.rigOrder === undefined ? null : rigProcessOrder(message.rigOrder);
       if (accepted && message.drives !== undefined &&
-          (message.type !== "apply-effect-scene" || ![25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41].includes(sourceSchemaVersion) ||
+          (message.type !== "apply-effect-scene" || ![25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42].includes(sourceSchemaVersion) ||
            !validDriveScene(message.drives, sourceSchemaVersion))) {
         accepted = false;
         failedField = "parameters";
       }
       if (accepted && message.rigOrder !== undefined &&
-          (message.type !== "apply-effect-scene" || ![24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41].includes(sourceSchemaVersion) ||
+          (message.type !== "apply-effect-scene" || ![24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42].includes(sourceSchemaVersion) ||
            this.rigMove || !canApplyPresetProcessOrder({
              pipelineOrder: this.pipelineProcessOrder, extraOrder: this.extraProcessOrder,
            }, sceneOrder, this.active))) {
@@ -5923,6 +5966,9 @@ class TabletFxProcessor extends AudioWorkletProcessor {
       if (accepted && hasStereoFilterParameters) {
         this.configureStereoFilter(stereoFilterValues);
       }
+      if (accepted && hasStepTremoloParameters) {
+        this.configureStepTremolo(stepTremoloValues);
+      }
       if (accepted && message.drives) {
         const drives = message.drives;
         this.module._tf_chain_set_overdrive(this.chain, ...drives.overdrive);
@@ -6021,6 +6067,12 @@ class TabletFxProcessor extends AudioWorkletProcessor {
         response.parameters = {
           ...response.parameters,
           "stereo-filter": { ...stereoFilterParameters },
+        };
+      }
+      if (accepted && hasStepTremoloParameters) {
+        response.parameters = {
+          ...response.parameters,
+          "step-tremolo": { ...stepTremoloParameters },
         };
       }
       if (accepted && hasDattorroParameters) {
