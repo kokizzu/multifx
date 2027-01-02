@@ -9574,3 +9574,31 @@ incremental comparison against another effect. The HeadlessChrome playback
 review reported the 76 B effect state, but its millisecond-fallback timer
 quantized the effect-specific callback estimate to zero; browser CPU percentage
 is therefore unavailable rather than zero-cost.
+
+## Rock Box Boost isolated DSP measurement (UI-14d99)
+
+Rock Box Boost is the existing project-authored picker ID 89 processor.
+UI-14d99 adds saved-rig, scene/share, and recovery persistence; it does not add
+a DSP stage or change the effect algorithm. Native state is 64 B and active
+WASM effect state is 52 B. The processor has zero fixed algorithmic latency and
+counted zero allocations in every native run. Persistence adds no processor
+state, buffer, PCM conversion, or algorithmic latency.
+
+Three sequential Release runs measured 20,000 callbacks after 3,000 warm-ups
+per profile at 48 kHz stereo / 128 frames (2.666667 ms per callback). CPU is
+the isolated processor-call wall time as a percentage of that callback
+deadline, not total-chain or device CPU. Each cell is the median of the three
+per-run percentiles; parentheses show the observed minimum–maximum range.
+
+| Profile | State (native / WASM) | Fixed latency | p50 / p95 / p99 / p99.9 / max as % of callback budget | Deadline misses / run |
+|---|---:|---:|---:|---:|
+| Project defaults (Boost 0 dB, Level 0 dB) | 64 B / 52 B | 0 frames | 0.0124 (0.0113–0.0143) / 0.0128 (0.0116–0.0217) / 0.0158 (0.0120–0.0270) / 0.0232 (0.0229–0.0293) / 0.6372 (0.2884–1.5270)% | 0 / 20,000 in every run |
+| Representative edit (Boost +8.4 dB, Level −4.5 dB, smoothing 73 ms) | 64 B / 52 B | 0 frames | 0.0143 (0.0113–0.0143) / 0.0191 (0.0146–0.0244) / 0.0278 (0.0221–0.0285) / 0.0304 (0.0244–0.0341) / 0.6521 (0.2078–0.8370)% | 0 / 20,000 in every run |
+| Maximum controls (Boost +24 dB, Level +12 dB, smoothing 1,000 ms) | 64 B / 52 B | 0 frames | 0.0158 (0.0154–0.0158) / 0.0278 (0.0278–0.0278) / 0.0293 (0.0289–0.0293) / 0.0405 (0.0368–0.0409) / 0.6409 (0.4759–0.8528)% | 0 / 20,000 in every run |
+
+All outputs were finite. Host load was not recorded; these are desktop
+processor-call diagnostics, not controlled-device timing or an incremental
+comparison against another effect. The HeadlessChrome persistence review
+reported 52 B effect state, but its timer did not resolve effect-specific
+callback time; browser CPU is unavailable rather than zero-cost. Listening
+and physical-device timing remain manual.
