@@ -3001,6 +3001,13 @@ class TabletFxProcessor extends AudioWorkletProcessor {
     );
   }
 
+  configureChromaticPitchDelay(values) {
+    if (!this.module || !this.chain || !Array.isArray(values) || values.length !== 9) {
+      return;
+    }
+    this.module._tf_chain_set_chromatic_pitch_delay(this.chain, ...values);
+  }
+
   configureRhythmTapDelay(values) {
     if (!this.module || !this.chain || !Array.isArray(values) || values.length !== 38) {
       return;
@@ -3876,6 +3883,7 @@ class TabletFxProcessor extends AudioWorkletProcessor {
       const requested = message.enabled;
       const stageParameters = message.stageParameters;
       let appliedDeluxeLooperValues = null;
+      let appliedChromaticPitchDelayValues = null;
       const tremoloIndex = BROWSER_PRESET_EFFECT_INDEX.tremolo;
       const hasOutputDsp = Object.prototype.hasOwnProperty.call(
         message, "outputDsp",
@@ -4694,6 +4702,10 @@ class TabletFxProcessor extends AudioWorkletProcessor {
           this.configureDeluxeLooper(numeric.deluxeLooper);
           appliedDeluxeLooperValues = numeric.deluxeLooper.slice();
         }
+        if (numeric.chromaticPitchDelay) {
+          this.configureChromaticPitchDelay(numeric.chromaticPitchDelay);
+          appliedChromaticPitchDelayValues = numeric.chromaticPitchDelay.slice();
+        }
         if (numeric.megatapDelay) this.module._tf_chain_set_megatap_delay(this.chain, ...numeric.megatapDelay);
         if (numeric.autoPan) this.module._tf_chain_set_auto_pan(this.chain, ...numeric.autoPan);
         this.configureRhythmTapDelay(numeric.rhythmTapDelay);
@@ -4858,6 +4870,8 @@ class TabletFxProcessor extends AudioWorkletProcessor {
           this.module._tf_chain_output_dsp_memory_bytes(this.chain),
         wasmMemoryBytes: this.module.HEAPF32.buffer.byteLength,
         deluxeLooperSettings: accepted ? appliedDeluxeLooperValues : undefined,
+        chromaticPitchDelaySettings:
+          accepted ? appliedChromaticPitchDelayValues : undefined,
         outputDsp: accepted && hasOutputDsp ? requestedOutputDsp : undefined,
         bassAttackSoftener: accepted && bassAttackSoftenerParameters !== undefined
           ? { ...bassAttackSoftenerParameters } : undefined,
@@ -4954,13 +4968,16 @@ class TabletFxProcessor extends AudioWorkletProcessor {
       let hasDeluxeLooperParameters = false;
       let deluxeLooperParameters = null;
       let deluxeLooperValues = null;
+      let hasChromaticPitchDelayParameters = false;
+      let chromaticPitchDelayParameters = null;
+      let chromaticPitchDelayValues = null;
       const sourceSchemaVersion = message.source_schema_version;
       const hasSourceSchemaVersion = Object.prototype.hasOwnProperty.call(
         message, "source_schema_version",
       );
       const sourceSchemaVersionValid = !hasSourceSchemaVersion ||
         (Number.isInteger(sourceSchemaVersion) &&
-         sourceSchemaVersion >= 1 && sourceSchemaVersion <= 43);
+         sourceSchemaVersion >= 1 && sourceSchemaVersion <= 44);
       let parametersValid = sourceSchemaVersionValid && !hasParameters &&
         !(message.type === "apply-effect-scene" &&
           sourceSchemaVersion >= 30);
@@ -4970,7 +4987,7 @@ class TabletFxProcessor extends AudioWorkletProcessor {
           typeof requestedParameters === "object" &&
           !Array.isArray(requestedParameters)) {
         const effectIds = Object.keys(requestedParameters);
-        parametersValid = effectIds.length <= 26 &&
+        parametersValid = effectIds.length <= 27 &&
           (sourceSchemaVersion === undefined || sourceSchemaVersion < 30 ||
             effectIds.includes("am-ring-mod")) &&
           (sourceSchemaVersion === undefined || sourceSchemaVersion < 31 ||
@@ -4999,6 +5016,8 @@ class TabletFxProcessor extends AudioWorkletProcessor {
             effectIds.includes("step-tremolo")) &&
           (sourceSchemaVersion === undefined || sourceSchemaVersion < 43 ||
             effectIds.includes("deluxe-looper")) &&
+          (sourceSchemaVersion === undefined || sourceSchemaVersion < 44 ||
+            effectIds.includes("chromatic-pitch-delay")) &&
           effectIds.every((effectId) =>
             effectId === "grunt-boost-project-authored" ||
             effectId === "dattorro-reverb" || effectId === "envelope-wah" ||
@@ -5024,7 +5043,8 @@ class TabletFxProcessor extends AudioWorkletProcessor {
             (effectId === "volume-pan" && sourceSchemaVersion >= 40) ||
             (effectId === "stereo-filter" && sourceSchemaVersion >= 41) ||
             (effectId === "step-tremolo" && sourceSchemaVersion >= 42) ||
-            (effectId === "deluxe-looper" && sourceSchemaVersion >= 43));
+            (effectId === "deluxe-looper" && sourceSchemaVersion >= 43) ||
+            (effectId === "chromatic-pitch-delay" && sourceSchemaVersion >= 44));
         if (parametersValid && effectIds.includes("grunt-boost-project-authored")) {
           const gruntBoostParameters = requestedParameters[
             "grunt-boost-project-authored"
@@ -5603,6 +5623,19 @@ class TabletFxProcessor extends AudioWorkletProcessor {
           }
           parametersValid = hasDeluxeLooperParameters;
         }
+        if (parametersValid && effectIds.includes("chromatic-pitch-delay")) {
+          chromaticPitchDelayParameters =
+            requestedParameters["chromatic-pitch-delay"];
+          hasChromaticPitchDelayParameters = validNumericStage(
+            "chromatic-pitch-delay", chromaticPitchDelayParameters,
+          );
+          if (hasChromaticPitchDelayParameters) {
+            chromaticPitchDelayValues = numericStageControls({
+              "chromatic-pitch-delay": chromaticPitchDelayParameters,
+            }).chromaticPitchDelay;
+          }
+          parametersValid = hasChromaticPitchDelayParameters;
+        }
       }
       if (parametersValid && message.type === "apply-effect-scene" &&
           Number.isInteger(sourceSchemaVersion) && sourceSchemaVersion < 30 &&
@@ -5787,6 +5820,18 @@ class TabletFxProcessor extends AudioWorkletProcessor {
         }).deluxeLooper;
         hasDeluxeLooperParameters = true;
       }
+      if (parametersValid && message.type === "apply-effect-scene" &&
+          Number.isInteger(sourceSchemaVersion) && sourceSchemaVersion < 44 &&
+          !hasChromaticPitchDelayParameters) {
+        chromaticPitchDelayParameters = Object.fromEntries(
+          Object.entries(NUMERIC_SCHEMAS["chromatic-pitch-delay"])
+            .map(([key, spec]) => [key, spec.defaultValue]),
+        );
+        chromaticPitchDelayValues = numericStageControls({
+          "chromatic-pitch-delay": chromaticPitchDelayParameters,
+        }).chromaticPitchDelay;
+        hasChromaticPitchDelayParameters = true;
+      }
       let accepted = Array.isArray(requested) &&
         requested.length === EFFECTS.length &&
         this.enabled.length === EFFECTS.length;
@@ -5796,13 +5841,13 @@ class TabletFxProcessor extends AudioWorkletProcessor {
       let rollbackSucceeded = true;
       const sceneOrder = message.rigOrder === undefined ? null : rigProcessOrder(message.rigOrder);
       if (accepted && message.drives !== undefined &&
-          (message.type !== "apply-effect-scene" || ![25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43].includes(sourceSchemaVersion) ||
+          (message.type !== "apply-effect-scene" || ![25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44].includes(sourceSchemaVersion) ||
            !validDriveScene(message.drives, sourceSchemaVersion))) {
         accepted = false;
         failedField = "parameters";
       }
       if (accepted && message.rigOrder !== undefined &&
-          (message.type !== "apply-effect-scene" || ![24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43].includes(sourceSchemaVersion) ||
+          (message.type !== "apply-effect-scene" || ![24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44].includes(sourceSchemaVersion) ||
            this.rigMove || !canApplyPresetProcessOrder({
              pipelineOrder: this.pipelineProcessOrder, extraOrder: this.extraProcessOrder,
            }, sceneOrder, this.active))) {
@@ -6018,6 +6063,9 @@ class TabletFxProcessor extends AudioWorkletProcessor {
       if (accepted && hasDeluxeLooperParameters) {
         this.configureDeluxeLooper(deluxeLooperValues);
       }
+      if (accepted && hasChromaticPitchDelayParameters) {
+        this.configureChromaticPitchDelay(chromaticPitchDelayValues);
+      }
       if (accepted && message.drives) {
         const drives = message.drives;
         this.module._tf_chain_set_overdrive(this.chain, ...drives.overdrive);
@@ -6128,6 +6176,12 @@ class TabletFxProcessor extends AudioWorkletProcessor {
         response.parameters = {
           ...response.parameters,
           "deluxe-looper": { ...deluxeLooperParameters },
+        };
+      }
+      if (accepted && hasChromaticPitchDelayParameters) {
+        response.parameters = {
+          ...response.parameters,
+          "chromatic-pitch-delay": { ...chromaticPitchDelayParameters },
         };
       }
       if (accepted && hasDattorroParameters) {

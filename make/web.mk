@@ -1141,6 +1141,25 @@ web-test-ui14d106-deluxe-looper-persistence-review: web-js-check web-test-preset
 	$(PYTHON) scripts/web.py --capture-test-review --review-output "$(UI14D106_DELUXE_LOOPER_REVIEW_OUTPUT_DIR)/deluxe-looper-recovery-390x844.png" --review-width 390 --review-height 844 --review-mobile true --review-selector "#preset-draft-name" test-rig-dlp-persist-recovery
 	$(PYTHON) scripts/web.py --capture-test-review --review-output "$(UI14D106_DELUXE_LOOPER_REVIEW_OUTPUT_DIR)/deluxe-looper-recovery-1280x900.png" --review-width 1280 --review-height 900 --review-mobile false --review-selector "#preset-draft-name" test-rig-dlp-persist-recovery
 
+# Review Chromatic Pitch Delay preset, scene, portable-share, and recovery persistence.
+UI14D107_CHROMATIC_PITCH_DELAY_REVIEW_OUTPUT_DIR ?= /tmp/multifx-ui14d107-chromatic-pitch-delay-persistence
+.PHONY: web-test-chromatic-pitch-delay-persistence web-test-chromatic-pitch-delay-persistence-recovery
+web-test-chromatic-pitch-delay-persistence: web-js-check web-test-preset-process-order web-test-scene-share
+	$(PYTHON) scripts/web.py test-rig-cpd-persist
+
+web-test-chromatic-pitch-delay-persistence-recovery: web-js-check web-test-preset-process-order
+	$(PYTHON) scripts/web.py test-rig-cpd-persist-recovery
+
+.PHONY: web-test-ui14d107-chromatic-pitch-delay-persistence-review
+web-test-ui14d107-chromatic-pitch-delay-persistence-review: web-test-chromatic-pitch-delay-persistence web-test-chromatic-pitch-delay-persistence-recovery
+	mkdir -p "$(UI14D107_CHROMATIC_PITCH_DELAY_REVIEW_OUTPUT_DIR)"
+	$(PYTHON) scripts/web.py --capture-test-review --review-output "$(UI14D107_CHROMATIC_PITCH_DELAY_REVIEW_OUTPUT_DIR)/chromatic-pitch-delay-scene-390x844.png" --review-width 390 --review-height 844 --review-mobile true --review-selector "#effect-scene-name" test-rig-cpd-persist
+	$(PYTHON) scripts/web.py --capture-test-review --review-output "$(UI14D107_CHROMATIC_PITCH_DELAY_REVIEW_OUTPUT_DIR)/chromatic-pitch-delay-scene-1280x900.png" --review-width 1280 --review-height 900 --review-mobile false --review-selector "#effect-scene-name" test-rig-cpd-persist
+	$(PYTHON) scripts/web.py --capture-test-review --review-output "$(UI14D107_CHROMATIC_PITCH_DELAY_REVIEW_OUTPUT_DIR)/chromatic-pitch-delay-save-390x844.png" --review-width 390 --review-height 844 --review-mobile true --review-selector "#rig-save-name" test-rig-cpd-persist-save
+	$(PYTHON) scripts/web.py --capture-test-review --review-output "$(UI14D107_CHROMATIC_PITCH_DELAY_REVIEW_OUTPUT_DIR)/chromatic-pitch-delay-save-1280x900.png" --review-width 1280 --review-height 900 --review-mobile false --review-selector "#rig-save-name" test-rig-cpd-persist-save
+	$(PYTHON) scripts/web.py --capture-test-review --review-output "$(UI14D107_CHROMATIC_PITCH_DELAY_REVIEW_OUTPUT_DIR)/chromatic-pitch-delay-recovery-390x844.png" --review-width 390 --review-height 844 --review-mobile true --review-selector "#preset-draft-name" test-rig-cpd-persist-recovery
+	$(PYTHON) scripts/web.py --capture-test-review --review-output "$(UI14D107_CHROMATIC_PITCH_DELAY_REVIEW_OUTPUT_DIR)/chromatic-pitch-delay-recovery-1280x900.png" --review-width 1280 --review-height 900 --review-mobile false --review-selector "#preset-draft-name" test-rig-cpd-persist-recovery
+
 .PHONY: web-test-rig-cloud
 web-test-rig-cloud: web-js-check
 	$(PYTHON) scripts/web.py test-rig-cloud

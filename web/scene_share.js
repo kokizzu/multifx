@@ -68,6 +68,7 @@ const PARAMETER_EFFECT_VERSIONS = Object.freeze({
   "stereo-filter": 1,
   "step-tremolo": 1,
   "deluxe-looper": 1,
+  "chromatic-pitch-delay": 1,
   "drive-blocks": 1,
   "post-chain-output-dsp": 1,
 });
@@ -528,6 +529,28 @@ function copyParameters(
       if ([values.low_cut_hz, values.high_cut_hz]
         .some((hz) => hz > 0 && hz < 20)) {
         throw new Error("Deluxe Looper cutoffs must be off or at least 20 Hz.");
+      }
+    } else if (effectId === "chromatic-pitch-delay") {
+      if (sceneSchemaVersion < 44) {
+        throw new Error("Chromatic Pitch Delay scene parameters require schema v44.");
+      }
+      const ranges = {
+        pitch_semitones: [-24, 24, 1],
+        time_ms: [10, 2000, 1],
+        feedback: [0, 0.95, 0.01],
+        tone: [0, 1, 0.01],
+        mix: [0, 1, 0.01],
+        time_mode: [0, 1, 1],
+        tempo_bpm: [20, 300, 1],
+        tap_division: [0, 13, 1],
+        spillover: [0, 1, 1],
+      };
+      requireExactKeys(values, Object.keys(ranges), "Chromatic Pitch Delay parameters");
+      result[effectId] = {};
+      for (const [key, [minimum, maximum, step]] of Object.entries(ranges)) {
+        result[effectId][key] = requireNumber(
+          values[key], minimum, maximum, `Chromatic Pitch Delay ${key}`, step,
+        );
       }
     }
   }

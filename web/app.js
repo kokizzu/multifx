@@ -7692,7 +7692,7 @@ async function runBassAttackSoftenerBrowserSmokeTest(reference, captureView, cap
     const persistedBassParameters = persistenceRoundTrip?.parameters?.[
       "bass-attack-softener"
     ];
-    if (EFFECT_SCENE_SCHEMA_VERSION !== 43 ||
+    if (EFFECT_SCENE_SCHEMA_VERSION !== 44 ||
         persistenceRoundTrip?.source_schema_version !== 22 ||
         persistedBassParameters?.sensitivity !== 4 ||
         persistedBassParameters?.softening !== 1 ||
@@ -11694,7 +11694,7 @@ const LEGACY_EFFECT_SCENE_STORAGE_KEYS = [
   OLDEST_EFFECT_SCENE_STORAGE_KEY,
 ];
 const EFFECT_SCENE_SLOT_COUNT = 8;
-const EFFECT_SCENE_SCHEMA_VERSION = 43;
+const EFFECT_SCENE_SCHEMA_VERSION = 44;
 const MAX_EFFECT_SCENE_IMPORT_BYTES = 131072;
 const GRUNT_BOOST_SCENE_EFFECT_ID = "grunt-boost-project-authored";
 const GRUNT_BOOST_SCENE_PARAMETER_ID = "gain_db";
@@ -11769,6 +11769,10 @@ const STEP_TREMOLO_PARAMETER_IDS = Object.keys(
 const DELUXE_LOOPER_SCENE_EFFECT_ID = "deluxe-looper";
 const DELUXE_LOOPER_PARAMETER_IDS = Object.keys(
   NUMERIC_SCHEMAS[DELUXE_LOOPER_SCENE_EFFECT_ID],
+);
+const CHROMATIC_PITCH_DELAY_SCENE_EFFECT_ID = "chromatic-pitch-delay";
+const CHROMATIC_PITCH_DELAY_PARAMETER_IDS = Object.keys(
+  NUMERIC_SCHEMAS[CHROMATIC_PITCH_DELAY_SCENE_EFFECT_ID],
 );
 const MONO_GUITAR_SYNTH_WAVEFORM_NAMES = [
   "sine", "triangle", "sawtooth", "square", "pwm", "organ", "fm-keys", "fm-bass", "fm-bell", "fm-four-operator",
@@ -12999,6 +13003,32 @@ function deluxeLooperValuesFromSceneParameters(parameters) {
   return DELUXE_LOOPER_PARAMETER_IDS.map((id) => checked[id]);
 }
 
+function validateSavedChromaticPitchDelaySceneParameters(parameters) {
+  if (!isPlainRecord(parameters) ||
+      Object.keys(parameters).length !== CHROMATIC_PITCH_DELAY_PARAMETER_IDS.length ||
+      !validNumericStage(CHROMATIC_PITCH_DELAY_SCENE_EFFECT_ID, parameters)) {
+    throw new Error("Saved Chromatic Pitch Delay parameters must contain nine valid settings.");
+  }
+  return Object.fromEntries(CHROMATIC_PITCH_DELAY_PARAMETER_IDS.map((id) =>
+    [id, parameters[id]]));
+}
+
+function chromaticPitchDelaySceneParameterObject(
+  values = DEFAULT_PARAMETERS.chromaticPitchDelay,
+) {
+  const normalized = Array.isArray(values) &&
+      values.length === CHROMATIC_PITCH_DELAY_PARAMETER_IDS.length
+    ? values : DEFAULT_PARAMETERS.chromaticPitchDelay;
+  return Object.fromEntries(CHROMATIC_PITCH_DELAY_PARAMETER_IDS.map(
+    (id, index) => [id, Number(normalized[index])],
+  ));
+}
+
+function chromaticPitchDelayValuesFromSceneParameters(parameters) {
+  const checked = validateSavedChromaticPitchDelaySceneParameters(parameters);
+  return CHROMATIC_PITCH_DELAY_PARAMETER_IDS.map((id) => checked[id]);
+}
+
 function octaveFuzzSceneParameterObject(values = DEFAULT_PARAMETERS.octaveFuzz) {
   const normalized = Array.isArray(values) &&
       values.length === OCTAVE_FUZZ_PARAMETER_IDS.length
@@ -13065,6 +13095,9 @@ function validateSavedEffectSceneParameters(
   const hasDeluxeLooper = Object.prototype.hasOwnProperty.call(
     parameters, DELUXE_LOOPER_SCENE_EFFECT_ID,
   );
+  const hasChromaticPitchDelay = Object.prototype.hasOwnProperty.call(
+    parameters, CHROMATIC_PITCH_DELAY_SCENE_EFFECT_ID,
+  );
   if ((schemaVersion >= 30) !== hasAmRingMod) {
     throw new Error("AM Ring Mod scene parameters require schema v30.");
   }
@@ -13107,6 +13140,9 @@ function validateSavedEffectSceneParameters(
   if ((schemaVersion >= 43) !== hasDeluxeLooper) {
     throw new Error("Deluxe Looper scene parameters require schema v43.");
   }
+  if ((schemaVersion >= 44) !== hasChromaticPitchDelay) {
+    throw new Error("Chromatic Pitch Delay scene parameters require schema v44.");
+  }
   const supportedEffectIds = schemaVersion >= 39
     ? [GRUNT_BOOST_SCENE_EFFECT_ID, DATTORRO_SCENE_EFFECT_ID,
       ENVELOPE_WAH_SCENE_EFFECT_ID, STUDIO_COMPRESSOR_SCENE_EFFECT_ID,
@@ -13122,7 +13158,8 @@ function validateSavedEffectSceneParameters(
       ...(schemaVersion >= 40 ? [VOLUME_PAN_SCENE_EFFECT_ID] : []),
       ...(schemaVersion >= 41 ? [STEREO_FILTER_SCENE_EFFECT_ID] : []),
       ...(schemaVersion >= 42 ? [STEP_TREMOLO_SCENE_EFFECT_ID] : []),
-      ...(schemaVersion >= 43 ? [DELUXE_LOOPER_SCENE_EFFECT_ID] : [])]
+      ...(schemaVersion >= 43 ? [DELUXE_LOOPER_SCENE_EFFECT_ID] : []),
+      ...(schemaVersion >= 44 ? [CHROMATIC_PITCH_DELAY_SCENE_EFFECT_ID] : [])]
     : schemaVersion >= 37
     ? [GRUNT_BOOST_SCENE_EFFECT_ID, DATTORRO_SCENE_EFFECT_ID,
       ENVELOPE_WAH_SCENE_EFFECT_ID, STUDIO_COMPRESSOR_SCENE_EFFECT_ID,
@@ -13436,6 +13473,12 @@ function validateSavedEffectSceneParameters(
         parameters[DELUXE_LOOPER_SCENE_EFFECT_ID],
       );
   }
+  if (schemaVersion >= 44 && hasChromaticPitchDelay) {
+    result[CHROMATIC_PITCH_DELAY_SCENE_EFFECT_ID] =
+      validateSavedChromaticPitchDelaySceneParameters(
+        parameters[CHROMATIC_PITCH_DELAY_SCENE_EFFECT_ID],
+      );
+  }
   return result;
 }
 
@@ -13519,7 +13562,7 @@ function emptyEffectSceneSlots() {
 
 function parseEffectSceneDocument(parsed) {
   if (!isPlainRecord(parsed) ||
-      ![1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, EFFECT_SCENE_SCHEMA_VERSION].includes(parsed.schemaVersion) ||
+      ![1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, EFFECT_SCENE_SCHEMA_VERSION].includes(parsed.schemaVersion) ||
       !Array.isArray(parsed.slots) ||
       parsed.slots.length !== EFFECT_SCENE_SLOT_COUNT) {
     throw new Error("Saved scenes use an unsupported format; existing data was left untouched.");
@@ -15989,6 +16032,9 @@ function commitBrowserPresetState(state) {
   if (numeric.stereoFilter) setStereoFilterUi(numeric.stereoFilter, false);
   if (numeric.stepTremolo) setStepTremoloUi(numeric.stepTremolo, false);
   if (numeric.deluxeLooper) setDeluxeLooperUi(numeric.deluxeLooper, false);
+  if (numeric.chromaticPitchDelay) {
+    setChromaticPitchDelayUi(numeric.chromaticPitchDelay, false);
+  }
   restoreDriveSceneUi(numeric);
   if (numeric.polyPitch) restorePolyPitchPreset(numeric.polyPitch);
   for (const [values, controls, update] of [
@@ -16745,7 +16791,8 @@ function initializePresetRecovery() {
       mode !== "rig-hold-recovery" && mode !== "rig-sfd-recovery" &&
       mode !== "rig-vp-recovery" && mode !== "rig-sfilter-recovery" &&
       mode !== "rig-strem-persist-recovery" &&
-      mode !== "rig-dlp-persist-recovery") return;
+      mode !== "rig-dlp-persist-recovery" &&
+      mode !== "rig-cpd-persist-recovery") return;
   const key = mode ? "multifx.test.draft" : "multifx.preset.draft.v1";
   const panel = document.getElementById("preset-recovery");
   const recover = document.getElementById("preset-recover");
@@ -17228,6 +17275,10 @@ function captureCurrentEffectScene(name) {
         stepTremoloSceneParameterObject(DEFAULT_PARAMETERS.stepTremolo),
       [DELUXE_LOOPER_SCENE_EFFECT_ID]:
         deluxeLooperSceneParameterObject(DEFAULT_PARAMETERS.deluxeLooper),
+      [CHROMATIC_PITCH_DELAY_SCENE_EFFECT_ID]:
+        chromaticPitchDelaySceneParameterObject(
+          DEFAULT_PARAMETERS.chromaticPitchDelay,
+        ),
     },
   };
 }
@@ -17485,6 +17536,9 @@ async function loadSelectedEffectScene(sceneOverride = null) {
   const previousStereoFilterParameters = [...DEFAULT_PARAMETERS.stereoFilter];
   const previousStepTremoloParameters = [...DEFAULT_PARAMETERS.stepTremolo];
   const previousDeluxeLooperParameters = [...DEFAULT_PARAMETERS.deluxeLooper];
+  const previousChromaticPitchDelayParameters = [
+    ...DEFAULT_PARAMETERS.chromaticPitchDelay,
+  ];
   const savedGruntBoostDb = scene.parameters?.[
     GRUNT_BOOST_SCENE_EFFECT_ID
   ]?.[GRUNT_BOOST_SCENE_PARAMETER_ID];
@@ -17565,6 +17619,9 @@ async function loadSelectedEffectScene(sceneOverride = null) {
   const savedDeluxeLooperParameters = scene.parameters?.[
     DELUXE_LOOPER_SCENE_EFFECT_ID
   ] ?? deluxeLooperSceneParameterObject(DELUXE_LOOPER_DEFAULT_VALUES);
+  const savedChromaticPitchDelayParameters = scene.parameters?.[
+    CHROMATIC_PITCH_DELAY_SCENE_EFFECT_ID
+  ] ?? chromaticPitchDelaySceneParameterObject();
   if (!workletNode) {
     setOutputDspUi(scene.outputDsp || defaultOutputDspSettings(), false);
     if (scene.cleanBoostDb !== undefined) setCleanBoostUi(scene.cleanBoostDb);
@@ -17690,6 +17747,11 @@ async function loadSelectedEffectScene(sceneOverride = null) {
     setDeluxeLooperUi(
       deluxeLooperValuesFromSceneParameters(savedDeluxeLooperParameters), false,
     );
+    setChromaticPitchDelayUi(
+      chromaticPitchDelayValuesFromSceneParameters(
+        savedChromaticPitchDelayParameters,
+      ), false,
+    );
     clearRigBypasses();
     restoreDriveSceneUi(scene.drives);
     if (scene.rigOrder) rigSignalOrder = scene.rigOrder.slice();
@@ -17732,6 +17794,10 @@ async function loadSelectedEffectScene(sceneOverride = null) {
     ...(scene.source_schema_version >= 43
       ? { [DELUXE_LOOPER_SCENE_EFFECT_ID]: savedDeluxeLooperParameters }
       : {}),
+    ...(scene.source_schema_version >= 44
+      ? { [CHROMATIC_PITCH_DELAY_SCENE_EFFECT_ID]:
+        savedChromaticPitchDelayParameters }
+      : {}),
   };
   node.port.postMessage(applyMessage);
   const result = await resultPromise;
@@ -17763,6 +17829,7 @@ async function loadSelectedEffectScene(sceneOverride = null) {
     setStereoFilterUi(previousStereoFilterParameters, false);
     setStepTremoloUi(previousStepTremoloParameters, false);
     setDeluxeLooperUi(previousDeluxeLooperParameters, false);
+    setChromaticPitchDelayUi(previousChromaticPitchDelayParameters, false);
     setOutputDspUi(previousOutputDsp, false);
     if (result.failedField === "rigOrder") {
       setLocalizedStatus(effectSceneStatus, appLocaleCatalog, "scene.status.stopForOrder");
@@ -17929,6 +17996,12 @@ async function loadSelectedEffectScene(sceneOverride = null) {
       result.parameters?.[DELUXE_LOOPER_SCENE_EFFECT_ID] ??
         savedDeluxeLooperParameters,
     ), scene.source_schema_version < 43,
+  );
+  setChromaticPitchDelayUi(
+    chromaticPitchDelayValuesFromSceneParameters(
+      result.parameters?.[CHROMATIC_PITCH_DELAY_SCENE_EFFECT_ID] ??
+        savedChromaticPitchDelayParameters,
+    ), false,
   );
   setLocalizedStatus(effectSceneStatus, appLocaleCatalog,
     "scene.status.loaded", { name: scene.name });
@@ -31266,6 +31339,22 @@ function updateChromaticPitchDelay(event) {
   if (workletNode && (changed || !event)) {
     workletNode.port.postMessage({ type: "chromatic-pitch-delay", value: values });
   }
+}
+
+function setChromaticPitchDelayUi(values, notify = true) {
+  const normalized = Array.isArray(values) &&
+      values.length === CHROMATIC_PITCH_DELAY_PARAMETER_IDS.length
+    ? values : DEFAULT_PARAMETERS.chromaticPitchDelay;
+  chromaticPitchDelayControls[0].value = String(normalized[0]);
+  chromaticPitchDelayControls[1].value = String(normalized[1]);
+  chromaticPitchDelayControls[2].value = String(Math.round(Number(normalized[2]) * 100));
+  chromaticPitchDelayControls[3].value = String(Math.round(Number(normalized[3]) * 100));
+  chromaticPitchDelayControls[4].value = String(Math.round(Number(normalized[4]) * 100));
+  chromaticPitchDelayControls[5].value = String(normalized[5]);
+  chromaticPitchDelayControls[6].value = String(normalized[6]);
+  chromaticPitchDelayControls[7].value = String(normalized[7]);
+  chromaticPitchDelayControls[8].checked = Number(normalized[8]) !== 0;
+  updateChromaticPitchDelay(notify ? undefined : false);
 }
 
 for (const control of chromaticPitchDelayControls) {
@@ -88145,6 +88234,7 @@ function effectSceneDocumentAtSchema(document, schemaVersion) {
     [41, STEREO_FILTER_SCENE_EFFECT_ID],
     [42, STEP_TREMOLO_SCENE_EFFECT_ID],
     [43, DELUXE_LOOPER_SCENE_EFFECT_ID],
+    [44, CHROMATIC_PITCH_DELAY_SCENE_EFFECT_ID],
   ];
   for (const slot of legacyDocument.slots) {
     if (!slot) continue;
@@ -91628,14 +91718,14 @@ async function verifyStereoFilterPresetAndScenePersistence(captureView) {
   effectSceneSaveButton.click();
   const sceneDocument = JSON.parse(localStorage.getItem(EFFECT_SCENE_STORAGE_KEY));
   const scene = parseEffectSceneDocument(sceneDocument)[0];
-  if (sceneDocument.schemaVersion !== 43 ||
-      scene?.source_schema_version !== 43 || scene.enabled?.[96] !== true ||
+  if (sceneDocument.schemaVersion !== 44 ||
+      scene?.source_schema_version !== 44 || scene.enabled?.[96] !== true ||
       JSON.stringify(scene.parameters?.[STEREO_FILTER_SCENE_EFFECT_ID]) !==
         JSON.stringify(expectedObject)) {
     throw new Error("Schema-42 scene did not save all Stereo Filter controls.");
   }
   const portable = buildPortableSceneShare(JSON.stringify(sceneDocument));
-  if (portable.document.schemaVersion !== 43 ||
+  if (portable.document.schemaVersion !== 44 ||
       JSON.stringify(portable.document.slots[0]?.parameters?.[
         STEREO_FILTER_SCENE_EFFECT_ID
       ]) !== JSON.stringify(expectedObject) ||
@@ -91900,14 +91990,14 @@ async function verifyStepTremoloPresetAndScenePersistence(captureView) {
     effectSceneSaveButton.click();
     const sceneDocument = JSON.parse(localStorage.getItem(EFFECT_SCENE_STORAGE_KEY));
     const scene = parseEffectSceneDocument(sceneDocument)[0];
-    if (sceneDocument.schemaVersion !== 43 ||
-        scene?.source_schema_version !== 43 || scene.enabled?.[97] !== true ||
+    if (sceneDocument.schemaVersion !== 44 ||
+        scene?.source_schema_version !== 44 || scene.enabled?.[97] !== true ||
         JSON.stringify(scene.parameters?.[STEP_TREMOLO_SCENE_EFFECT_ID]) !==
           JSON.stringify(expectedObject)) {
       throw new Error("Schema-42 scene did not save all Step Tremolo controls.");
     }
     const portable = buildPortableSceneShare(JSON.stringify(sceneDocument));
-    if (portable.document.schemaVersion !== 43 ||
+    if (portable.document.schemaVersion !== 44 ||
         JSON.stringify(portable.document.slots[0]?.parameters?.[
           STEP_TREMOLO_SCENE_EFFECT_ID
         ]) !== JSON.stringify(expectedObject) ||
@@ -92152,14 +92242,14 @@ async function verifyDeluxeLooperPresetAndScenePersistence(captureView) {
     const sceneDocument = JSON.parse(localStorage.getItem(EFFECT_SCENE_STORAGE_KEY));
     const scene = parseEffectSceneDocument(sceneDocument)[0];
     const expectedObject = deluxeLooperSceneParameterObject(expected);
-    if (sceneDocument.schemaVersion !== 43 || scene?.source_schema_version !== 43 ||
+    if (sceneDocument.schemaVersion !== 44 || scene?.source_schema_version !== 44 ||
         scene.enabled?.[98] !== true ||
         JSON.stringify(scene.parameters?.[DELUXE_LOOPER_SCENE_EFFECT_ID]) !==
           JSON.stringify(expectedObject)) {
-      throw new Error("Schema-43 scene did not save all Deluxe Looper settings.");
+      throw new Error("Schema-44 scene did not save all Deluxe Looper settings.");
     }
     const portable = buildPortableSceneShare(JSON.stringify(sceneDocument));
-    if (portable.document.schemaVersion !== 43 ||
+    if (portable.document.schemaVersion !== 44 ||
         JSON.stringify(portable.document.slots[0]?.parameters?.[
           DELUXE_LOOPER_SCENE_EFFECT_ID
         ]) !== JSON.stringify(expectedObject) ||
@@ -92174,7 +92264,7 @@ async function verifyDeluxeLooperPresetAndScenePersistence(captureView) {
       throw new Error("Portable scene import lost Deluxe Looper settings.");
     }
     setDeluxeLooperUi(changed, true);
-    testPhase = "apply imported v43 scene";
+    testPhase = "apply imported v44 scene";
     const sceneResult = await loadSelectedEffectScene(importedScene);
     if (!sceneResult?.applied || !sceneResult.result?.accepted ||
         JSON.stringify(DEFAULT_PARAMETERS.deluxeLooper) !== JSON.stringify(expected) ||
@@ -92246,7 +92336,7 @@ async function verifyDeluxeLooperPresetAndScenePersistence(captureView) {
     loopOwned = false;
     testResult.textContent = JSON.stringify({
       effect: "Deluxe Looper", effectId: 98, parameterCount: expected.length,
-      presetSaveAndExplicitApply: true, sceneSchema: 43,
+      presetSaveAndExplicitApply: true, sceneSchema: 44,
       portableShareImport: true, schema42Defaults: true,
       invalidScenesRejected: true, liveTakeAndTransportPreserved: true,
       sourcePreserved, workletPreserved,
@@ -92267,6 +92357,227 @@ async function verifyDeluxeLooperPresetAndScenePersistence(captureView) {
         // Test teardown ends with the browser context; keep the original failure visible.
       }
     }
+  }
+}
+
+async function verifyChromaticPitchDelayPresetAndScenePersistence(captureView) {
+  testResult.hidden = false;
+  testResult.dataset.status = "running";
+  const defaults = [0, 350, 0.25, 0.65, 0.25, 0, 120, 4, 0];
+  const expected = [12, 185, 0.35, 0.75, 0.4, 1, 137, 7, 1];
+  const changed = [-7, 900, 0.55, 0.2, 0.65, 0, 180, 2, 0];
+  let testPhase = "setup";
+  try {
+    await processorReady;
+    await (await import("./preset_library.js")).presetLibraryReady;
+    const checkbox = effectsList.querySelector('[data-effect="99"]');
+    if (!checkbox) throw new Error("Chromatic Pitch Delay ID 99 is missing from the active rig picker.");
+    if (!checkbox.checked) checkbox.click();
+    const review = await startIsolatedRigReview(checkbox);
+    if (!review.live || !review.source || !review.node ||
+        activeSource !== review.source || workletNode !== review.node) {
+      throw new Error("Chromatic Pitch Delay persistence review did not start on local guitar audio.");
+    }
+    if (JSON.stringify(DEFAULT_PARAMETERS.chromaticPitchDelay) !== JSON.stringify(defaults) ||
+        !validNumericStage(CHROMATIC_PITCH_DELAY_SCENE_EFFECT_ID,
+          chromaticPitchDelaySceneParameterObject(defaults))) {
+      throw new Error("Chromatic Pitch Delay defaults do not match its nine-control schema.");
+    }
+    setChromaticPitchDelayUi(expected, true);
+    const displayed = chromaticPitchDelayControls.map((control, index) =>
+      index === 8 ? Number(control.checked) : Number(control.value));
+    if (JSON.stringify(DEFAULT_PARAMETERS.chromaticPitchDelay) !== JSON.stringify(expected) ||
+        JSON.stringify(displayed) !== JSON.stringify([12, 185, 35, 75, 40, 1, 137, 7, 1])) {
+      throw new Error("All nine Chromatic Pitch Delay settings did not reach their browser controls.");
+    }
+
+    rigSave.open = true;
+    rigSaveName.value = "Chromatic Pitch Delay persistence";
+    rigSaveName.dispatchEvent(new Event("input", { bubbles: true }));
+    if (updateRigSave().join() !== "99" || rigSaveButton.disabled) {
+      throw new Error("Chromatic Pitch Delay is missing from Save current rig.");
+    }
+    rigSaveButton.click();
+    const saveDeadline = performance.now() + 5000;
+    while (savingRig && performance.now() < saveDeadline) {
+      await new Promise(resolve => setTimeout(resolve, 10));
+    }
+    const savedId = document.getElementById("preset-library-select").value;
+    if (savingRig || !savedId ||
+        rigSaveStatus.dataset.localeMessageKey !== "rig.capture.saved") {
+      throw new Error("Chromatic Pitch Delay did not save as a local preset copy.");
+    }
+    const read = request => new Promise((resolve, reject) => {
+      request.onsuccess = () => resolve(request.result);
+      request.onerror = () => reject(request.error);
+    });
+    const db = await read(indexedDB.open("multifx-browser-preset-library"));
+    let preset;
+    try {
+      preset = (await read(db.transaction("presets").objectStore("presets")
+        .get(savedId)))?.preset;
+    } finally {
+      db.close();
+    }
+    const stage = preset?.stages.find(item =>
+      item.effect_id === CHROMATIC_PITCH_DELAY_SCENE_EFFECT_ID);
+    const savedValues = Object.fromEntries((stage?.parameters || []).map(
+      parameter => [parameter.id, parameter.value],
+    ));
+    if (!stage || stage.enabled !== true || preset.stages.length !== 1 ||
+        stage.parameters.length !== CHROMATIC_PITCH_DELAY_PARAMETER_IDS.length ||
+        Object.keys(savedValues).join() !== CHROMATIC_PITCH_DELAY_PARAMETER_IDS.join() ||
+        JSON.stringify(Object.values(savedValues)) !== JSON.stringify(expected)) {
+      throw new Error("The local preset did not retain exactly nine Chromatic Pitch Delay settings.");
+    }
+
+    const sourceBeforeOpen = activeSource;
+    const nodeBeforeOpen = workletNode;
+    setChromaticPitchDelayUi(changed, true);
+    document.querySelector('.workspace-nav a[href="#browser-preset-title"]')?.click();
+    const openDeadline = performance.now() + 5000;
+    while ((!document.getElementById("rig-advanced-settings")?.open ||
+            !document.getElementById("preset-library-title")?.getClientRects().length) &&
+           performance.now() < openDeadline) {
+      await new Promise(resolve => setTimeout(resolve, 10));
+    }
+    const records = document.getElementById("preset-library-select");
+    const openButton = document.getElementById("preset-library-open");
+    if (!records || !openButton) throw new Error("The local preset library is unavailable.");
+    records.value = savedId;
+    records.dispatchEvent(new Event("change", { bubbles: true }));
+    openButton.click();
+    const reviewDeadline = performance.now() + 5000;
+    while (browserPresetDocument?.id !== savedId && performance.now() < reviewDeadline) {
+      await new Promise(resolve => setTimeout(resolve, 10));
+    }
+    if (browserPresetDocument?.id !== savedId ||
+        JSON.stringify(DEFAULT_PARAMETERS.chromaticPitchDelay) !== JSON.stringify(changed) ||
+        activeSource !== sourceBeforeOpen || workletNode !== nodeBeforeOpen ||
+        browserPresetApplyButton.disabled) {
+      throw new Error("Opening the saved copy applied it before explicit confirmation.");
+    }
+    testPhase = "apply saved preset";
+    const appliedPreset = await applyBrowserPresetSelection();
+    if (!appliedPreset?.accepted ||
+        JSON.stringify(appliedPreset.chromaticPitchDelaySettings) !== JSON.stringify(expected) ||
+        JSON.stringify(DEFAULT_PARAMETERS.chromaticPitchDelay) !== JSON.stringify(expected) ||
+        activeSource !== sourceBeforeOpen || workletNode !== nodeBeforeOpen) {
+      throw new Error("Preset Apply did not restore Chromatic Pitch Delay settings in place.");
+    }
+
+    effectSceneSlot.value = "0";
+    effectSceneName.value = "Chromatic Pitch Delay practice";
+    effectSceneSaveButton.click();
+    const sceneDocument = JSON.parse(localStorage.getItem(EFFECT_SCENE_STORAGE_KEY));
+    const scene = parseEffectSceneDocument(sceneDocument)[0];
+    const expectedObject = chromaticPitchDelaySceneParameterObject(expected);
+    if (sceneDocument.schemaVersion !== 44 || scene?.source_schema_version !== 44 ||
+        scene.enabled?.[99] !== true ||
+        JSON.stringify(scene.parameters?.[CHROMATIC_PITCH_DELAY_SCENE_EFFECT_ID]) !==
+          JSON.stringify(expectedObject)) {
+      throw new Error("Schema-44 scene did not save all Chromatic Pitch Delay settings.");
+    }
+    const portable = buildPortableSceneShare(JSON.stringify(sceneDocument));
+    if (portable.document.schemaVersion !== 44 ||
+        JSON.stringify(portable.document.slots[0]?.parameters?.[
+          CHROMATIC_PITCH_DELAY_SCENE_EFFECT_ID
+        ]) !== JSON.stringify(expectedObject) ||
+        !portable.document.dependencies.parameter_effects.some(({ id, version }) =>
+          id === CHROMATIC_PITCH_DELAY_SCENE_EFFECT_ID && version === 1)) {
+      throw new Error("Portable scene sharing lost settings or parameter-schema metadata.");
+    }
+    await importPortableSceneShare(portable.document);
+    const importedScene = effectSceneStorage.slots[0];
+    if (JSON.stringify(importedScene?.parameters?.[CHROMATIC_PITCH_DELAY_SCENE_EFFECT_ID]) !==
+        JSON.stringify(expectedObject)) {
+      throw new Error("Portable scene import lost Chromatic Pitch Delay settings.");
+    }
+    setChromaticPitchDelayUi(changed, true);
+    testPhase = "apply imported scene";
+    const sceneResult = await loadSelectedEffectScene(importedScene);
+    if (!sceneResult?.applied || !sceneResult.result?.accepted ||
+        JSON.stringify(DEFAULT_PARAMETERS.chromaticPitchDelay) !== JSON.stringify(expected) ||
+        JSON.stringify(sceneResult.result.parameters?.[
+          CHROMATIC_PITCH_DELAY_SCENE_EFFECT_ID
+        ]) !== JSON.stringify(expectedObject) ||
+        activeSource !== sourceBeforeOpen || workletNode !== nodeBeforeOpen) {
+      throw new Error(`Scene recall changed the source or lost Chromatic Pitch Delay settings: ${JSON.stringify({
+        applied: sceneResult?.applied, accepted: sceneResult?.result?.accepted,
+        failedField: sceneResult?.result?.failedField,
+        settings: DEFAULT_PARAMETERS.chromaticPitchDelay,
+        returned: sceneResult?.result?.parameters?.[CHROMATIC_PITCH_DELAY_SCENE_EFFECT_ID],
+        sourceSchemaVersion: importedScene.source_schema_version,
+        parameterCount: Object.keys(importedScene.parameters || {}).length,
+        parameterIds: Object.keys(importedScene.parameters || {}),
+        chromaticParametersValid: validNumericStage(
+          CHROMATIC_PITCH_DELAY_SCENE_EFFECT_ID,
+          importedScene.parameters?.[CHROMATIC_PITCH_DELAY_SCENE_EFFECT_ID],
+        ),
+        driveParametersValid: validDriveScene(
+          importedScene.drives, importedScene.source_schema_version,
+        ),
+        rigOrderValid: rigProcessOrder(importedScene.rigOrder),
+        sourcePreserved: activeSource === sourceBeforeOpen,
+        workletPreserved: workletNode === nodeBeforeOpen,
+      })}`);
+    }
+
+    const legacyScene = parseEffectSceneDocument(
+      effectSceneDocumentAtSchema(sceneDocument, 43),
+    )[0];
+    const missingCurrent = structuredClone(sceneDocument);
+    delete missingCurrent.slots[0].parameters[CHROMATIC_PITCH_DELAY_SCENE_EFFECT_ID];
+    const invalidPitch = structuredClone(sceneDocument);
+    invalidPitch.slots[0].parameters[CHROMATIC_PITCH_DELAY_SCENE_EFFECT_ID]
+      .pitch_semitones = 12.5;
+    let missingRejected = false;
+    let pitchRejected = false;
+    for (const invalid of [missingCurrent, invalidPitch]) {
+      try {
+        parseEffectSceneDocument(invalid);
+      } catch {
+        if (invalid === missingCurrent) missingRejected = true;
+        else pitchRejected = true;
+      }
+    }
+    if (!legacyScene || legacyScene.parameters?.[CHROMATIC_PITCH_DELAY_SCENE_EFFECT_ID] ||
+        !missingRejected || !pitchRejected) {
+      throw new Error("Scene validation accepted incomplete v44 data or lost v43 compatibility.");
+    }
+    setChromaticPitchDelayUi(changed, true);
+    testPhase = "apply legacy v43 scene";
+    const legacyResult = await loadSelectedEffectScene(legacyScene);
+    const legacyDefaults = chromaticPitchDelaySceneParameterObject(defaults);
+    if (!legacyResult?.applied || !legacyResult.result?.accepted ||
+        JSON.stringify(DEFAULT_PARAMETERS.chromaticPitchDelay) !== JSON.stringify(defaults) ||
+        JSON.stringify(legacyResult.result.parameters?.[
+          CHROMATIC_PITCH_DELAY_SCENE_EFFECT_ID
+        ]) !== JSON.stringify(legacyDefaults) ||
+        activeSource !== sourceBeforeOpen || workletNode !== nodeBeforeOpen) {
+      throw new Error("Schema-43 scene did not apply Chromatic Pitch Delay defaults in place.");
+    }
+    setChromaticPitchDelayUi(expected, false);
+    if (captureView === "save") {
+      document.querySelector('.workspace-nav a[href="#chain-title"]')?.click();
+    } else {
+      document.getElementById("scene-editor").open = true;
+      document.querySelector('.workspace-nav a[href="#effect-scene-title"]')?.click();
+    }
+    const sourcePreserved = activeSource === sourceBeforeOpen;
+    const workletPreserved = workletNode === nodeBeforeOpen;
+    stopButton.click();
+    testResult.textContent = JSON.stringify({
+      effect: "Chromatic Pitch Delay", effectId: 99, parameterCount: expected.length,
+      presetSaveAndExplicitApply: true, sceneSchema: 44,
+      portableShareImport: true, schema43Defaults: true,
+      invalidScenesRejected: true, volatileTailExcluded: true,
+      sourcePreserved, workletPreserved,
+    });
+    testResult.dataset.status = "passed";
+  } catch (error) {
+    testResult.dataset.status = "failed";
+    testResult.textContent = `${testPhase}: ${error?.stack || error?.message || String(error)}`;
   }
 }
 
@@ -92349,6 +92660,86 @@ async function runDeluxeLooperPersistenceRecoveryReview() {
   }
 }
 
+
+async function runChromaticPitchDelayPersistenceRecoveryReview() {
+  testResult.hidden = false;
+  testResult.dataset.status = "running";
+  const originalValues = [0, 350, 0.25, 0.65, 0.25, 0, 120, 4, 0];
+  const draftValues = [-7, 731, 0.61, 0.22, 0.78, 0, 120, 4, 0];
+  try {
+    await processorReady;
+    const checkbox = effectsList.querySelector('[data-effect="99"]');
+    if (!checkbox) throw new Error("Chromatic Pitch Delay ID 99 is missing from the picker.");
+    if (!checkbox.checked) checkbox.click();
+    const review = await startIsolatedRigReview(checkbox);
+    if (!review.live || !review.source || !review.node ||
+        activeSource !== review.source || workletNode !== review.node) {
+      throw new Error("Chromatic Pitch Delay recovery did not start on local guitar audio.");
+    }
+    const sourceBeforeRecovery = activeSource;
+    const nodeBeforeRecovery = workletNode;
+    setChromaticPitchDelayUi(originalValues, true);
+    const original = captureRigPreset("Chromatic Pitch Delay recovery", [99]);
+    setChromaticPitchDelayUi(draftValues, true);
+    const draft = captureRigPreset("Chromatic Pitch Delay recovery", [99]);
+    setChromaticPitchDelayUi(originalValues, true);
+    sessionStorage.setItem("multifx.test.draft", JSON.stringify({
+      draft: JSON.stringify(draft), original: JSON.stringify(original), scene: "",
+    }));
+    initializePresetRecovery();
+    const panel = document.getElementById("preset-recovery");
+    const restore = document.getElementById("preset-recover");
+    if (!panel || panel.hidden || !restore || restore.disabled ||
+        document.getElementById("preset-draft-name").textContent !==
+          "Chromatic Pitch Delay recovery") {
+      throw new Error("The Chromatic Pitch Delay draft did not show the recovery prompt.");
+    }
+    restore.click();
+    const recoveredStage = browserPresetDocument?.stages.find(stage =>
+      stage.effect_id === CHROMATIC_PITCH_DELAY_SCENE_EFFECT_ID);
+    const recoveredValues = Object.fromEntries((recoveredStage?.parameters || [])
+      .map(({ id, value }) => [id, value]));
+    const recoveredArray = CHROMATIC_PITCH_DELAY_PARAMETER_IDS.map(id =>
+      recoveredValues[id]);
+    const baselineStage = browserPresetResetBaseline?.stages.find(stage =>
+      stage.effect_id === CHROMATIC_PITCH_DELAY_SCENE_EFFECT_ID);
+    const baselineValues = Object.fromEntries((baselineStage?.parameters || [])
+      .map(({ id, value }) => [id, value]));
+    const baselineArray = CHROMATIC_PITCH_DELAY_PARAMETER_IDS.map(id =>
+      baselineValues[id]);
+    const sourcePreserved = activeSource === sourceBeforeRecovery;
+    const workletPreserved = workletNode === nodeBeforeRecovery;
+    if (!panel.hidden || !browserPresetCopyHasChanges() || !recoveredStage ||
+        recoveredArray.join() !== draftValues.join() ||
+        !baselineStage || baselineArray.join() !== originalValues.join() ||
+        DEFAULT_PARAMETERS.chromaticPitchDelay.join() !== originalValues.join() ||
+        !sourcePreserved || !workletPreserved) {
+      throw new Error(`Draft recovery lost the editable copy, baseline, or local guitar route: ${JSON.stringify({
+        panelHidden: panel.hidden,
+        copyDirty: browserPresetCopyHasChanges(),
+        recovered: recoveredArray,
+        baseline: baselineArray,
+        liveSettings: DEFAULT_PARAMETERS.chromaticPitchDelay,
+        sourcePreserved, workletPreserved,
+      })}`);
+    }
+    sessionStorage.setItem("multifx.test.draft", JSON.stringify({
+      draft: JSON.stringify(draft), original: JSON.stringify(original), scene: "",
+    }));
+    testResult.textContent = JSON.stringify({
+      recoveredControls: recoveredArray.length,
+      sourcePreserved, workletPreserved,
+      draftRestoredToLocalCopy: true,
+      liveAudioNotAutoApplied: true,
+      originalResetBaselinePreserved: true,
+    });
+    testResult.dataset.status = "passed";
+  } catch (error) {
+    testResult.dataset.status = "failed";
+    testResult.textContent = error?.stack || error?.message || String(error);
+  }
+}
+
 async function runStepTremoloPersistenceRecoveryReview() {
   testResult.hidden = false;
   testResult.dataset.status = "running";
@@ -92412,6 +92803,7 @@ async function runStepTremoloPersistenceRecoveryReview() {
     testResult.textContent = error?.message || String(error);
   }
 }
+
 
 async function runVpRigReview(captureView = "scene") {
   testResult.hidden = false;
@@ -111246,6 +111638,12 @@ if (selftestMode === "practice-position") {
   void verifyDeluxeLooperPresetAndScenePersistence("save");
 } else if (selftestMode === "rig-dlp-persist-recovery") {
   void runDeluxeLooperPersistenceRecoveryReview();
+} else if (selftestMode === "rig-cpd-persist") {
+  void verifyChromaticPitchDelayPresetAndScenePersistence("scene");
+} else if (selftestMode === "rig-cpd-persist-save") {
+  void verifyChromaticPitchDelayPresetAndScenePersistence("save");
+} else if (selftestMode === "rig-cpd-persist-recovery") {
+  void runChromaticPitchDelayPersistenceRecoveryReview();
 } else if (selftestMode === "rig-sfd") {
   void runSfdRigReview();
 } else if (selftestMode === "rig-sfd-save") {

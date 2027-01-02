@@ -1211,6 +1211,37 @@ test("preserves Deluxe Looper settings without serializing its volatile take or 
   }
 });
 
+test("preserves Chromatic Pitch Delay controls as durable preset settings", () => {
+  const id = "chromatic-pitch-delay";
+  assert.equal(BROWSER_PRESET_EFFECT_INDEX[id], 99);
+  assert.equal(NUMERIC_KEYS[id], "chromaticPitchDelay");
+  const schema = NUMERIC_SCHEMAS[id];
+  assert.deepEqual(Object.keys(schema), [
+    "pitch_semitones", "time_ms", "feedback", "tone", "mix", "time_mode",
+    "tempo_bpm", "tap_division", "spillover",
+  ]);
+  const defaults = Object.fromEntries(Object.entries(schema)
+    .map(([key, spec]) => [key, spec.defaultValue]));
+  assert.deepEqual(Object.values(defaults), [0, 350, 0.25, 0.65, 0.25, 0, 120, 4, 0]);
+  assert.equal(validNumericStage(id, defaults), true);
+  const values = {
+    ...defaults, pitch_semitones: 12, time_ms: 185, feedback: 0.35,
+    tone: 0.75, mix: 0.4, time_mode: 1, tempo_bpm: 137,
+    tap_division: 7, spillover: 1,
+  };
+  assert.equal(validNumericStage(id, values), true);
+  assert.deepEqual(numericStageControls({ [id]: values }).chromaticPitchDelay,
+    [12, 185, 0.35, 0.75, 0.4, 1, 137, 7, 1]);
+  for (const edit of [
+    { pitch_semitones: 24.5 }, { time_ms: 9 }, { feedback: 0.955 },
+    { tone: -0.01 }, { mix: 1.005 }, { time_mode: 0.5 },
+    { tempo_bpm: 301 }, { tap_division: 14 }, { spillover: 2 },
+  ]) {
+    assert.equal(validNumericStage(id, { ...defaults, ...edit }), false,
+      JSON.stringify(edit));
+  }
+});
+
 test("preserves versioned drive scenes including Through-Zero Flanger", () => {
   const version26 = {
     overdrive: [0.15, -3, 0.35],
@@ -1251,7 +1282,8 @@ test("preserves versioned drive scenes including Through-Zero Flanger", () => {
   assert.equal(validDriveScene(version29, 41), true);
   assert.equal(validDriveScene(version29, 42), true);
   assert.equal(validDriveScene(version29, 43), true);
-  assert.equal(validDriveScene(version29, 44), false);
+  assert.equal(validDriveScene(version29, 44), true);
+  assert.equal(validDriveScene(version29, 45), false);
   assert.equal(validDriveScene(version29, 28), false);
   assert.equal(validDriveScene({ ...version29, octobot: [0.65, 0.2] }, 29), false);
   assert.equal(validDriveScene({ ...version29, octobot: [0.65, 0.205, 0.25] }, 29), false);
