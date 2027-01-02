@@ -9602,3 +9602,23 @@ comparison against another effect. The HeadlessChrome persistence review
 reported 52 B effect state, but its timer did not resolve effect-specific
 callback time; browser CPU is unavailable rather than zero-cost. Listening
 and physical-device timing remain manual.
+
+## Stereo Panner preset persistence (UI-14d100)
+
+The existing project-authored Stereo Panner at picker ID 90 now persists all
+fourteen controls through saved-rig presets, schema-37 scenes, portable scene
+shares, and tab-local recovery. Schema-36 scenes default the new stage; invalid
+current-schema values are rejected. Opening a saved copy stays staged until
+explicit Apply. No audio algorithm or processor was added by this persistence
+checkpoint. The browser test reports 116 B of existing active effect state; it
+did not isolate native processor state or run a new native benchmark.
+
+No new DSP stage, effect buffer, host conversion, or fixed algorithmic latency
+is introduced. The browser's 1 ms fallback timer is too coarse against a
+2.667 ms callback to quantify the observed approximately 0.1–0.4% averages or
+37.5% peak as panner CPU; report browser CPU as unavailable, not zero. These
+values do not establish target-device performance. Six 390x844 and 1280x900
+scene, Save Rig, and recovery screenshots were reviewed and removed through
+exact reviewed-scratch plans. Linux HeadlessChrome is not a Windows endpoint or
+physical-device playback test. Human listening and sustained target-device
+timing remain open.
