@@ -1300,6 +1300,19 @@ apply-ui14d97-asheville-persistence-checkpoint:
 verify-ui14d97-asheville-persistence-checkpoint:
 	$(PYTHON) scripts/record_ui14d97_asheville_persistence_checkpoint.py verify
 
+.PHONY: plan-ui14d98-rock-box-dist-persistence-checkpoint test-ui14d98-rock-box-dist-persistence-checkpoint apply-ui14d98-rock-box-dist-persistence-checkpoint verify-ui14d98-rock-box-dist-persistence-checkpoint
+plan-ui14d98-rock-box-dist-persistence-checkpoint:
+	$(PYTHON) scripts/record_ui14d98_rock_box_dist_persistence_checkpoint.py plan
+
+test-ui14d98-rock-box-dist-persistence-checkpoint:
+	$(PYTHON) scripts/record_ui14d98_rock_box_dist_persistence_checkpoint.py test
+
+apply-ui14d98-rock-box-dist-persistence-checkpoint:
+	$(PYTHON) scripts/record_ui14d98_rock_box_dist_persistence_checkpoint.py apply
+
+verify-ui14d98-rock-box-dist-persistence-checkpoint:
+	$(PYTHON) scripts/record_ui14d98_rock_box_dist_persistence_checkpoint.py verify
+
 .PHONY: plan-prime-drum-mute-checkpoint apply-prime-drum-mute-checkpoint verify-prime-drum-mute-checkpoint test-prime-drum-mute-checkpoint
 plan-prime-drum-mute-checkpoint:
 	$(PYTHON) scripts/record_prime_drum_mute_checkpoint.py plan
