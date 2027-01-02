@@ -1016,6 +1016,29 @@ test("preserves all Stereo Panner controls in saved presets", () => {
   }
 });
 
+test("preserves all Poly Sustain controls in saved presets", () => {
+  const id = "poly-sustain";
+  assert.equal(BROWSER_PRESET_EFFECT_INDEX[id], 91);
+  assert.equal(NUMERIC_KEYS[id], "polySustain");
+  const schema = NUMERIC_SCHEMAS[id];
+  assert.deepEqual(Object.keys(schema), [
+    "interval_semitones", "attack_ms", "decay_ms", "fx_level", "level_db", "operation",
+  ]);
+  const defaults = Object.fromEntries(Object.entries(schema)
+    .map(([key, spec]) => [key, spec.defaultValue]));
+  assert.deepEqual(Object.values(defaults), [0, 222, 2000, 1, 0, 0]);
+  assert.equal(validNumericStage(id, defaults), true);
+  assert.deepEqual(numericStageControls({ [id]: defaults }).polySustain,
+    Object.values(defaults));
+  for (const edit of [
+    { interval_semitones: 12.5 }, { attack_ms: 2001 }, { decay_ms: 2001 },
+    { fx_level: 1.01 }, { level_db: 0.2 }, { operation: 3 },
+  ]) {
+    assert.equal(validNumericStage(id, { ...defaults, ...edit }), false,
+      JSON.stringify(edit));
+  }
+});
+
 test("preserves versioned drive scenes including Through-Zero Flanger", () => {
   const version26 = {
     overdrive: [0.15, -3, 0.35],
@@ -1052,7 +1075,7 @@ test("preserves versioned drive scenes including Through-Zero Flanger", () => {
   assert.equal(validDriveScene(version29, 35), true);
   assert.equal(validDriveScene(version29, 36), true);
   assert.equal(validDriveScene(version29, 37), true);
-  assert.equal(validDriveScene(version29, 38), false);
+  assert.equal(validDriveScene(version29, 38), true);
   assert.equal(validDriveScene(version29, 28), false);
   assert.equal(validDriveScene({ ...version29, octobot: [0.65, 0.2] }, 29), false);
   assert.equal(validDriveScene({ ...version29, octobot: [0.65, 0.205, 0.25] }, 29), false);

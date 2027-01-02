@@ -4910,13 +4910,16 @@ class TabletFxProcessor extends AudioWorkletProcessor {
       let hasStereoPannerParameters = false;
       let stereoPannerParameters = null;
       let stereoPannerValues = null;
+      let hasPolySustainParameters = false;
+      let polySustainParameters = null;
+      let polySustainValues = null;
       const sourceSchemaVersion = message.source_schema_version;
       const hasSourceSchemaVersion = Object.prototype.hasOwnProperty.call(
         message, "source_schema_version",
       );
       const sourceSchemaVersionValid = !hasSourceSchemaVersion ||
         (Number.isInteger(sourceSchemaVersion) &&
-         sourceSchemaVersion >= 1 && sourceSchemaVersion <= 37);
+         sourceSchemaVersion >= 1 && sourceSchemaVersion <= 38);
       let parametersValid = sourceSchemaVersionValid && !hasParameters &&
         !(message.type === "apply-effect-scene" &&
           sourceSchemaVersion >= 30);
@@ -4926,7 +4929,7 @@ class TabletFxProcessor extends AudioWorkletProcessor {
           typeof requestedParameters === "object" &&
           !Array.isArray(requestedParameters)) {
         const effectIds = Object.keys(requestedParameters);
-        parametersValid = effectIds.length <= 20 &&
+        parametersValid = effectIds.length <= 21 &&
           (sourceSchemaVersion === undefined || sourceSchemaVersion < 30 ||
             effectIds.includes("am-ring-mod")) &&
           (sourceSchemaVersion === undefined || sourceSchemaVersion < 31 ||
@@ -4943,6 +4946,8 @@ class TabletFxProcessor extends AudioWorkletProcessor {
             effectIds.includes("rock-box-boost")) &&
           (sourceSchemaVersion === undefined || sourceSchemaVersion < 37 ||
             effectIds.includes("stereo-panner")) &&
+          (sourceSchemaVersion === undefined || sourceSchemaVersion < 38 ||
+            effectIds.includes("poly-sustain")) &&
           effectIds.every((effectId) =>
             effectId === "grunt-boost-project-authored" ||
             effectId === "dattorro-reverb" || effectId === "envelope-wah" ||
@@ -4962,7 +4967,8 @@ class TabletFxProcessor extends AudioWorkletProcessor {
             (effectId === "asheville-pattrn" && sourceSchemaVersion >= 34) ||
             (effectId === "rock-box-distortion" && sourceSchemaVersion >= 35) ||
             (effectId === "rock-box-boost" && sourceSchemaVersion >= 36) ||
-            (effectId === "stereo-panner" && sourceSchemaVersion >= 37));
+            (effectId === "stereo-panner" && sourceSchemaVersion >= 37) ||
+            (effectId === "poly-sustain" && sourceSchemaVersion >= 38));
         if (parametersValid && effectIds.includes("grunt-boost-project-authored")) {
           const gruntBoostParameters = requestedParameters[
             "grunt-boost-project-authored"
@@ -5469,6 +5475,18 @@ class TabletFxProcessor extends AudioWorkletProcessor {
           }
           parametersValid = hasStereoPannerParameters;
         }
+        if (parametersValid && effectIds.includes("poly-sustain")) {
+          polySustainParameters = requestedParameters["poly-sustain"];
+          hasPolySustainParameters = validNumericStage(
+            "poly-sustain", polySustainParameters,
+          );
+          if (hasPolySustainParameters) {
+            polySustainValues = numericStageControls({
+              "poly-sustain": polySustainParameters,
+            }).polySustain;
+          }
+          parametersValid = hasPolySustainParameters;
+        }
       }
       if (parametersValid && message.type === "apply-effect-scene" &&
           Number.isInteger(sourceSchemaVersion) && sourceSchemaVersion < 30 &&
@@ -5563,6 +5581,16 @@ class TabletFxProcessor extends AudioWorkletProcessor {
         stereoPannerValues = [0.5, 100, 0, 0, 120, 5, 50, 50, 180, 0, 0, 0, 0, 10];
         hasStereoPannerParameters = true;
       }
+      if (parametersValid && message.type === "apply-effect-scene" &&
+          Number.isInteger(sourceSchemaVersion) && sourceSchemaVersion < 38 &&
+          !hasPolySustainParameters) {
+        polySustainParameters = {
+          interval_semitones: 0, attack_ms: 222, decay_ms: 2000,
+          fx_level: 1, level_db: 0, operation: 0,
+        };
+        polySustainValues = [0, 222, 2000, 1, 0, 0];
+        hasPolySustainParameters = true;
+      }
       let accepted = Array.isArray(requested) &&
         requested.length === EFFECTS.length &&
         this.enabled.length === EFFECTS.length;
@@ -5572,13 +5600,13 @@ class TabletFxProcessor extends AudioWorkletProcessor {
       let rollbackSucceeded = true;
       const sceneOrder = message.rigOrder === undefined ? null : rigProcessOrder(message.rigOrder);
       if (accepted && message.drives !== undefined &&
-          (message.type !== "apply-effect-scene" || ![25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37].includes(sourceSchemaVersion) ||
+          (message.type !== "apply-effect-scene" || ![25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38].includes(sourceSchemaVersion) ||
            !validDriveScene(message.drives, sourceSchemaVersion))) {
         accepted = false;
         failedField = "parameters";
       }
       if (accepted && message.rigOrder !== undefined &&
-          (message.type !== "apply-effect-scene" || ![24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37].includes(sourceSchemaVersion) ||
+          (message.type !== "apply-effect-scene" || ![24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38].includes(sourceSchemaVersion) ||
            this.rigMove || !canApplyPresetProcessOrder({
              pipelineOrder: this.pipelineProcessOrder, extraOrder: this.extraProcessOrder,
            }, sceneOrder, this.active))) {
@@ -5776,6 +5804,9 @@ class TabletFxProcessor extends AudioWorkletProcessor {
       if (accepted && hasStereoPannerParameters) {
         this.module._tf_chain_set_stereo_panner(this.chain, ...stereoPannerValues);
       }
+      if (accepted && hasPolySustainParameters) {
+        this.configurePolySustain(polySustainValues);
+      }
       if (accepted && message.drives) {
         const drives = message.drives;
         this.module._tf_chain_set_overdrive(this.chain, ...drives.overdrive);
@@ -5850,6 +5881,12 @@ class TabletFxProcessor extends AudioWorkletProcessor {
         response.parameters = {
           ...response.parameters,
           "stereo-panner": { ...stereoPannerParameters },
+        };
+      }
+      if (accepted && hasPolySustainParameters) {
+        response.parameters = {
+          ...response.parameters,
+          "poly-sustain": { ...polySustainParameters },
         };
       }
       if (accepted && hasDattorroParameters) {

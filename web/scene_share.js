@@ -62,6 +62,7 @@ const PARAMETER_EFFECT_VERSIONS = Object.freeze({
   "rock-box-distortion": 1,
   "rock-box-boost": 1,
   "stereo-panner": 1,
+  "poly-sustain": 1,
   "drive-blocks": 1,
   "post-chain-output-dsp": 1,
 });

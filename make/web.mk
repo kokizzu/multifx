@@ -861,6 +861,8 @@ web-test-rig-sfd: web-js-check
 .PHONY: web-test-rig-hold
 web-test-rig-hold: web-js-check
 	$(PYTHON) scripts/web.py test-rig-hold
+	$(PYTHON) scripts/web.py test-rig-hold-save
+	$(PYTHON) scripts/web.py test-rig-hold-recovery
 
 .PHONY: web-test-rig-pan
 web-test-rig-pan: web-js-check
@@ -1035,6 +1037,17 @@ web-test-ui14d100-stereo-panner-persistence-review: web-js-check web-test-preset
 	$(PYTHON) scripts/web.py --capture-test-review --review-output "$(UI14D100_STEREO_PANNER_REVIEW_OUTPUT_DIR)/stereo-panner-save-1280x900.png" --review-width 1280 --review-height 900 --review-mobile false --review-selector "#rig-save-name" test-rig-pan-save
 	$(PYTHON) scripts/web.py --capture-test-review --review-output "$(UI14D100_STEREO_PANNER_REVIEW_OUTPUT_DIR)/stereo-panner-recovery-390x844.png" --review-width 390 --review-height 844 --review-mobile true --review-selector "#preset-draft-name" test-rig-pan-recovery
 	$(PYTHON) scripts/web.py --capture-test-review --review-output "$(UI14D100_STEREO_PANNER_REVIEW_OUTPUT_DIR)/stereo-panner-recovery-1280x900.png" --review-width 1280 --review-height 900 --review-mobile false --review-selector "#preset-draft-name" test-rig-pan-recovery
+
+UI14D101_POLY_SUSTAIN_REVIEW_OUTPUT_DIR ?= /tmp/multifx-ui14d101-poly-sustain-persistence
+.PHONY: web-test-ui14d101-poly-sustain-persistence-review
+web-test-ui14d101-poly-sustain-persistence-review: web-js-check web-test-preset-process-order
+	mkdir -p "$(UI14D101_POLY_SUSTAIN_REVIEW_OUTPUT_DIR)"
+	$(PYTHON) scripts/web.py --capture-test-review --review-output "$(UI14D101_POLY_SUSTAIN_REVIEW_OUTPUT_DIR)/poly-sustain-scene-390x844.png" --review-width 390 --review-height 844 --review-mobile true --review-selector "#effect-scene-name" test-rig-hold
+	$(PYTHON) scripts/web.py --capture-test-review --review-output "$(UI14D101_POLY_SUSTAIN_REVIEW_OUTPUT_DIR)/poly-sustain-scene-1280x900.png" --review-width 1280 --review-height 900 --review-mobile false --review-selector "#effect-scene-name" test-rig-hold
+	$(PYTHON) scripts/web.py --capture-test-review --review-output "$(UI14D101_POLY_SUSTAIN_REVIEW_OUTPUT_DIR)/poly-sustain-save-390x844.png" --review-width 390 --review-height 844 --review-mobile true --review-selector "#rig-save-name" test-rig-hold-save
+	$(PYTHON) scripts/web.py --capture-test-review --review-output "$(UI14D101_POLY_SUSTAIN_REVIEW_OUTPUT_DIR)/poly-sustain-save-1280x900.png" --review-width 1280 --review-height 900 --review-mobile false --review-selector "#rig-save-name" test-rig-hold-save
+	$(PYTHON) scripts/web.py --capture-test-review --review-output "$(UI14D101_POLY_SUSTAIN_REVIEW_OUTPUT_DIR)/poly-sustain-recovery-390x844.png" --review-width 390 --review-height 844 --review-mobile true --review-selector "#preset-draft-name" test-rig-hold-recovery
+	$(PYTHON) scripts/web.py --capture-test-review --review-output "$(UI14D101_POLY_SUSTAIN_REVIEW_OUTPUT_DIR)/poly-sustain-recovery-1280x900.png" --review-width 1280 --review-height 900 --review-mobile false --review-selector "#preset-draft-name" test-rig-hold-recovery
 
 .PHONY: web-test-rig-cloud
 web-test-rig-cloud: web-js-check

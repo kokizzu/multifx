@@ -12,6 +12,7 @@ export const BROWSER_PRESET_EFFECT_INDEX = Object.freeze({
   "rock-box-distortion": 88,
   "rock-box-boost": 89,
   "stereo-panner": 90,
+  "poly-sustain": 91,
   "pedal-compressor": 5,
   compressor: 6,
   wah: 7,
@@ -112,6 +113,7 @@ export const NUMERIC_KEYS = Object.freeze({
   "rock-box-distortion": "rockBoxDistortion",
   "rock-box-boost": "rockBoxBoost",
   "stereo-panner": "stereoPanner",
+  "poly-sustain": "polySustain",
   "poly-pitch": "polyPitch",
   "mice-distortion": "miceDistortion",
   "three-stage-distortion": "mercatorDistortion",
@@ -272,6 +274,14 @@ function multiDelaySchema() {
 }
 
 export const NUMERIC_SCHEMAS = Object.freeze({
+  "poly-sustain": {
+    interval_semitones: { ...numeric(-12, 12, 0), step: 1 },
+    attack_ms: { ...numeric(0, 2000, 222), step: 1 },
+    decay_ms: { ...numeric(0, 10000, 2000), step: 10 },
+    fx_level: { ...numeric(0, 1, 1), step: 0.01 },
+    level_db: { ...numeric(-24, 12, 0), step: 0.5 },
+    operation: { ...numeric(0, 2, 0), step: 1 },
+  },
   "poly-pitch": {
     mode: { ...numeric(0, 2, 0), step: 1 },
     pitch_semitones: { ...numeric(-24, 24, 0), step: 0.5 },
@@ -1250,7 +1260,7 @@ export function validNumericStage(id, values) {
           Math.abs(ticks - Math.round(ticks)) >= 1e-6) return false;
     }
   }
-  if (["poly-pitch", "phaser", "tremolo", "wah", "vibe", "multi-delay", "porta-preamp", "pitch-sequence", "rhythm-tap-delay", "plex-delay", "celestial-reverb", "dual-engine-distortion", "de-esser", "megatap-delay", "auto-pan", "ten-tap-delay", "shuffling-looper", "auto-swell-delay", "harmonic-tremolo", "resonant-delay", "enhancer", "phrase-looper", "convolution-reverb", "shimmer-reverb", "feedback-generator", "pitch-feedback-delay", "grain-delay", "note-generator", "pitch-arpeggiator", "diatonic-harmonizer", "four-band-resonator", "triple-double-chorus", "dimension-chorus", "formant-filter", "sweep-delay", "filtered-delay", "modulated-delay", "ducking-delay", "reverse-delay", "step-filter", "rhythmic-slicer", "ring-mod", "rotary-speaker", "harmonic-resonator", "bit-crusher", "notch-filter", "five-band-parametric-eq", "bass-graphic-eq", "high-pass", "low-pass", "auto-swell", "noise-gate", "pedal-compressor", "optical-compressor", "fet-compressor", "three-stage-distortion", "manual-thru-zero-flanger", "octobot", "tape-echo", "octave-fuzz", "stereo-crossover", "asheville-pattrn", "rock-box-distortion", "rock-box-boost"].includes(id)) {
+  if (["poly-pitch", "poly-sustain", "phaser", "tremolo", "wah", "vibe", "multi-delay", "porta-preamp", "pitch-sequence", "rhythm-tap-delay", "plex-delay", "celestial-reverb", "dual-engine-distortion", "de-esser", "megatap-delay", "auto-pan", "ten-tap-delay", "shuffling-looper", "auto-swell-delay", "harmonic-tremolo", "resonant-delay", "enhancer", "phrase-looper", "convolution-reverb", "shimmer-reverb", "feedback-generator", "pitch-feedback-delay", "grain-delay", "note-generator", "pitch-arpeggiator", "diatonic-harmonizer", "four-band-resonator", "triple-double-chorus", "dimension-chorus", "formant-filter", "sweep-delay", "filtered-delay", "modulated-delay", "ducking-delay", "reverse-delay", "step-filter", "rhythmic-slicer", "ring-mod", "rotary-speaker", "harmonic-resonator", "bit-crusher", "notch-filter", "five-band-parametric-eq", "bass-graphic-eq", "high-pass", "low-pass", "auto-swell", "noise-gate", "pedal-compressor", "optical-compressor", "fet-compressor", "three-stage-distortion", "manual-thru-zero-flanger", "octobot", "tape-echo", "octave-fuzz", "stereo-crossover", "asheville-pattrn", "rock-box-distortion", "rock-box-boost"].includes(id)) {
     for (const [key, spec] of Object.entries(schema)) {
       if (!Number.isFinite(values[key])) return false;
       const ticks = (values[key] - spec.minimum) / spec.step;
