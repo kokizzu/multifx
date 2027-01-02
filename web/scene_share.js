@@ -59,6 +59,7 @@ const PARAMETER_EFFECT_VERSIONS = Object.freeze({
   "octave-fuzz": 1,
   "stereo-crossover": 1,
   "asheville-pattrn": 1,
+  "rock-box-distortion": 1,
   "drive-blocks": 1,
   "post-chain-output-dsp": 1,
 });

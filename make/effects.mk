@@ -1293,6 +1293,10 @@ web-test-mice-distortion: test-mice-distortion web-build
 bench-mice-distortion:
 	$(PYTHON) scripts/run_cmake.py bench-mice-distortion
 
+.PHONY: test-rock-box-dist
+test-rock-box-dist:
+	$(PYTHON) scripts/run_cmake.py test-target --build-target tabletfx_rock_box_dist_tests --test-filter '^tabletfx_rock_box_dist_tests$$' --verbose
+
 .PHONY: test-treble-booster web-test-treble-booster bench-treble-booster bench-treble-booster-language
 test-treble-booster:
 	$(PYTHON) scripts/run_cmake.py test-target --build-target tabletfx_treble_booster_tests --test-filter '^tabletfx_treble_booster_tests$$' --verbose

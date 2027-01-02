@@ -9544,3 +9544,33 @@ and 0.14710% of the 2.666667 ms budget); the Wine smoke measured 3.629 µs
 not Windows-device CPU measurements, percentile profiles, or target-device
 guarantees. The recorded-bass fixture and human listening remain open.
 Human listening and physical-device timing remain manual.
+
+## Rock Box Dist isolated DSP measurement (UI-14d98)
+
+Rock Box Dist is an existing project-authored picker ID 88 processor. UI-14d98
+adds saved-rig, scene/share and recovery persistence, plus missing browser
+effect-memory telemetry. It does not add a DSP stage or algorithm. Native state
+is 88 B; active WASM effect state is 76 B. The processor has zero fixed
+algorithmic latency and counted zero allocations in each native run. Persistence
+does not add effect-state memory, callback processing, PCM conversion, or
+latency.
+
+Three sequential Release benchmarks ran 20,000 callbacks after 3,000 warm-ups
+per profile on an AMD Ryzen 9 5950X at 48 kHz stereo / 128 frames (2.666667 ms
+per callback). CPU is the isolated processor-call wall time as a percentage of
+that callback deadline, not total-chain or device CPU. Each row is the median
+of the three per-run percentiles; parentheses show the observed min–max range.
+
+| Profile | State (native / WASM) | Fixed latency | p50 / p95 / p99 / p99.9 / max as % of callback budget | Deadline misses / run |
+|---|---:|---:|---:|---:|
+| Project defaults (Drive 0.5, Tone 0.5) | 88 B / 76 B | 0 frames | 0.0263 (0.0214–0.0266) / 0.0270 (0.0214–0.0401) / 0.0413 (0.0270–0.0518) / 0.1489 (0.0529–0.1500) / 1.0568 (0.3004–1.1393)% | 0 / 20,000 in every run |
+| High Drive, dark Tone | 88 B / 76 B | 0 frames | 0.0214 (0.0210–0.0263) / 0.0368 (0.0214–0.0465) / 0.0416 (0.0405–0.0514) / 0.0521 (0.0450–0.1511) / 1.3673 (0.3060–13.9560)% | 0 / 20,000 in every run |
+
+One run began while host load was 11.28/10.07/10.82 on 32 logical CPUs, with
+three unrelated FFmpeg jobs active. The 13.9560% maximum is an isolated
+scheduler outlier; it still completed below the 2.666667 ms deadline. Use the
+percentiles as desktop diagnostics, not a target-device guarantee or a stable
+incremental comparison against another effect. The HeadlessChrome playback
+review reported the 76 B effect state, but its millisecond-fallback timer
+quantized the effect-specific callback estimate to zero; browser CPU percentage
+is therefore unavailable rather than zero-cost.

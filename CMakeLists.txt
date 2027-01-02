@@ -786,6 +786,9 @@ target_link_libraries(tabletfx_tone_master_tube_bias_tremolo_bench PRIVATE table
 add_executable(tabletfx_muff_fuzz_bench apps/muff_fuzz_bench.cpp)
 target_link_libraries(tabletfx_muff_fuzz_bench PRIVATE tabletfx_core)
 
+add_executable(tabletfx_rock_box_dist_bench apps/rock_box_dist_bench.cpp)
+target_link_libraries(tabletfx_rock_box_dist_bench PRIVATE tabletfx_core)
+
 add_executable(tabletfx_mice_distortion_bench apps/mice_distortion_bench.cpp)
 target_link_libraries(tabletfx_mice_distortion_bench PRIVATE tabletfx_core)
 

@@ -948,6 +948,24 @@ test("preserves Asheville Pattrn controls in saved presets", () => {
   assert.equal(validNumericStage(id, { ...defaults, resonance_q: 12.01 }), false);
 });
 
+test("preserves Rock Box Dist controls in saved presets", () => {
+  const id = "rock-box-distortion";
+  assert.equal(BROWSER_PRESET_EFFECT_INDEX[id], 88);
+  assert.equal(NUMERIC_KEYS[id], "rockBoxDistortion");
+  const schema = NUMERIC_SCHEMAS[id];
+  assert.deepEqual(Object.keys(schema), ["drive", "tone", "level_db", "smoothing_ms"]);
+  const defaults = Object.fromEntries(Object.entries(schema)
+    .map(([key, spec]) => [key, spec.defaultValue]));
+  assert.deepEqual(Object.values(defaults), [0.5, 0.5, 0, 10]);
+  assert.equal(validNumericStage(id, defaults), true);
+  assert.deepEqual(numericStageControls({ [id]: defaults }).rockBoxDistortion,
+    Object.values(defaults));
+  assert.equal(validNumericStage(id, { ...defaults, drive: 1.01 }), false);
+  assert.equal(validNumericStage(id, { ...defaults, tone: 0.555 }), false);
+  assert.equal(validNumericStage(id, { ...defaults, level_db: 12.1 }), false);
+  assert.equal(validNumericStage(id, { ...defaults, smoothing_ms: 10.5 }), false);
+});
+
 test("preserves versioned drive scenes including Through-Zero Flanger", () => {
   const version26 = {
     overdrive: [0.15, -3, 0.35],
@@ -981,6 +999,7 @@ test("preserves versioned drive scenes including Through-Zero Flanger", () => {
   assert.equal(validDriveScene(version29, 32), true);
   assert.equal(validDriveScene(version29, 33), true);
   assert.equal(validDriveScene(version29, 34), true);
+  assert.equal(validDriveScene(version29, 35), true);
   assert.equal(validDriveScene(version29, 28), false);
   assert.equal(validDriveScene({ ...version29, octobot: [0.65, 0.2] }, 29), false);
   assert.equal(validDriveScene({ ...version29, octobot: [0.65, 0.205, 0.25] }, 29), false);

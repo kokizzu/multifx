@@ -1003,6 +1003,17 @@ web-test-ui14d97-asheville-persistence-review: web-js-check web-test-preset-proc
 	$(PYTHON) scripts/web.py --capture-test-review --review-output "$(UI14D97_ASHEVILLE_REVIEW_OUTPUT_DIR)/asheville-recovery-390x844.png" --review-width 390 --review-height 844 --review-mobile true --review-selector "#preset-draft-name" test-rig-ash-recovery
 	$(PYTHON) scripts/web.py --capture-test-review --review-output "$(UI14D97_ASHEVILLE_REVIEW_OUTPUT_DIR)/asheville-recovery-1280x900.png" --review-width 1280 --review-height 900 --review-mobile false --review-selector "#preset-draft-name" test-rig-ash-recovery
 
+UI14D98_ROCK_BOX_DIST_REVIEW_OUTPUT_DIR ?= /tmp/multifx-ui14d98-rock-box-dist-persistence
+.PHONY: web-test-ui14d98-rock-box-dist-persistence-review
+web-test-ui14d98-rock-box-dist-persistence-review: web-js-check web-test-preset-process-order
+	mkdir -p "$(UI14D98_ROCK_BOX_DIST_REVIEW_OUTPUT_DIR)"
+	$(PYTHON) scripts/web.py --capture-test-review --review-output "$(UI14D98_ROCK_BOX_DIST_REVIEW_OUTPUT_DIR)/rock-box-dist-scene-390x844.png" --review-width 390 --review-height 844 --review-mobile true --review-selector "#effect-scene-name" test-rig-rbd
+	$(PYTHON) scripts/web.py --capture-test-review --review-output "$(UI14D98_ROCK_BOX_DIST_REVIEW_OUTPUT_DIR)/rock-box-dist-scene-1280x900.png" --review-width 1280 --review-height 900 --review-mobile false --review-selector "#effect-scene-name" test-rig-rbd
+	$(PYTHON) scripts/web.py --capture-test-review --review-output "$(UI14D98_ROCK_BOX_DIST_REVIEW_OUTPUT_DIR)/rock-box-dist-save-390x844.png" --review-width 390 --review-height 844 --review-mobile true --review-selector "#rig-save-name" test-rig-rbd-save
+	$(PYTHON) scripts/web.py --capture-test-review --review-output "$(UI14D98_ROCK_BOX_DIST_REVIEW_OUTPUT_DIR)/rock-box-dist-save-1280x900.png" --review-width 1280 --review-height 900 --review-mobile false --review-selector "#rig-save-name" test-rig-rbd-save
+	$(PYTHON) scripts/web.py --capture-test-review --review-output "$(UI14D98_ROCK_BOX_DIST_REVIEW_OUTPUT_DIR)/rock-box-dist-recovery-390x844.png" --review-width 390 --review-height 844 --review-mobile true --review-selector "#preset-draft-name" test-rig-rbd-recovery
+	$(PYTHON) scripts/web.py --capture-test-review --review-output "$(UI14D98_ROCK_BOX_DIST_REVIEW_OUTPUT_DIR)/rock-box-dist-recovery-1280x900.png" --review-width 1280 --review-height 900 --review-mobile false --review-selector "#preset-draft-name" test-rig-rbd-recovery
+
 .PHONY: web-test-rig-cloud
 web-test-rig-cloud: web-js-check
 	$(PYTHON) scripts/web.py test-rig-cloud
