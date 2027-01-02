@@ -4892,13 +4892,16 @@ class TabletFxProcessor extends AudioWorkletProcessor {
       let hasStereoCrossoverParameters = false;
       let stereoCrossoverParameters = null;
       let stereoCrossoverValues = null;
+      let hasAshevillePattrnParameters = false;
+      let ashevillePattrnParameters = null;
+      let ashevillePattrnValues = null;
       const sourceSchemaVersion = message.source_schema_version;
       const hasSourceSchemaVersion = Object.prototype.hasOwnProperty.call(
         message, "source_schema_version",
       );
       const sourceSchemaVersionValid = !hasSourceSchemaVersion ||
         (Number.isInteger(sourceSchemaVersion) &&
-         sourceSchemaVersion >= 1 && sourceSchemaVersion <= 33);
+         sourceSchemaVersion >= 1 && sourceSchemaVersion <= 34);
       let parametersValid = sourceSchemaVersionValid && !hasParameters &&
         !(message.type === "apply-effect-scene" &&
           sourceSchemaVersion >= 30);
@@ -4908,7 +4911,7 @@ class TabletFxProcessor extends AudioWorkletProcessor {
           typeof requestedParameters === "object" &&
           !Array.isArray(requestedParameters)) {
         const effectIds = Object.keys(requestedParameters);
-        parametersValid = effectIds.length <= 16 &&
+        parametersValid = effectIds.length <= 17 &&
           (sourceSchemaVersion === undefined || sourceSchemaVersion < 30 ||
             effectIds.includes("am-ring-mod")) &&
           (sourceSchemaVersion === undefined || sourceSchemaVersion < 31 ||
@@ -4917,6 +4920,8 @@ class TabletFxProcessor extends AudioWorkletProcessor {
             effectIds.includes("octave-fuzz")) &&
           (sourceSchemaVersion === undefined || sourceSchemaVersion < 33 ||
             effectIds.includes("stereo-crossover")) &&
+          (sourceSchemaVersion === undefined || sourceSchemaVersion < 34 ||
+            effectIds.includes("asheville-pattrn")) &&
           effectIds.every((effectId) =>
             effectId === "grunt-boost-project-authored" ||
             effectId === "dattorro-reverb" || effectId === "envelope-wah" ||
@@ -4932,7 +4937,8 @@ class TabletFxProcessor extends AudioWorkletProcessor {
             (effectId === "am-ring-mod" && sourceSchemaVersion >= 30) ||
             (effectId === "tape-echo" && sourceSchemaVersion >= 31) ||
             (effectId === "octave-fuzz" && sourceSchemaVersion >= 32) ||
-            (effectId === "stereo-crossover" && sourceSchemaVersion >= 33));
+            (effectId === "stereo-crossover" && sourceSchemaVersion >= 33) ||
+            (effectId === "asheville-pattrn" && sourceSchemaVersion >= 34));
         if (parametersValid && effectIds.includes("grunt-boost-project-authored")) {
           const gruntBoostParameters = requestedParameters[
             "grunt-boost-project-authored"
@@ -5391,6 +5397,18 @@ class TabletFxProcessor extends AudioWorkletProcessor {
           }
           parametersValid = hasStereoCrossoverParameters;
         }
+        if (parametersValid && effectIds.includes("asheville-pattrn")) {
+          ashevillePattrnParameters = requestedParameters["asheville-pattrn"];
+          hasAshevillePattrnParameters = validNumericStage(
+            "asheville-pattrn", ashevillePattrnParameters,
+          );
+          if (hasAshevillePattrnParameters) {
+            ashevillePattrnValues = numericStageControls({
+              "asheville-pattrn": ashevillePattrnParameters,
+            }).ashevillePattrn;
+          }
+          parametersValid = hasAshevillePattrnParameters;
+        }
       }
       if (parametersValid && message.type === "apply-effect-scene" &&
           Number.isInteger(sourceSchemaVersion) && sourceSchemaVersion < 30 &&
@@ -5438,6 +5456,23 @@ class TabletFxProcessor extends AudioWorkletProcessor {
         stereoCrossoverValues = [500, 0, 0, 0, 0, 0, -1, -1, 1, 1, 0, 0];
         hasStereoCrossoverParameters = true;
       }
+      if (parametersValid && message.type === "apply-effect-scene" &&
+          Number.isInteger(sourceSchemaVersion) && sourceSchemaVersion < 34 &&
+          !hasAshevillePattrnParameters) {
+        ashevillePattrnParameters = {
+          bank: 0, pattern: 0,
+          band_1_level: 1, band_2_level: 1, band_3_level: 1,
+          band_4_level: 1, band_5_level: 1, band_6_level: 1,
+          band_7_level: 1, band_8_level: 1,
+          drive_db: 0, output_db: 0, mix: 0.5, rate_hz: 0.75,
+          resonance_q: 3, envelope_shape: 0.5, smoothing_ms: 10,
+        };
+        ashevillePattrnValues = [
+          0, 0, 1, 1, 1, 1, 1, 1, 1, 1,
+          0, 0, 0.5, 0.75, 3, 0.5, 10,
+        ];
+        hasAshevillePattrnParameters = true;
+      }
       let accepted = Array.isArray(requested) &&
         requested.length === EFFECTS.length &&
         this.enabled.length === EFFECTS.length;
@@ -5447,13 +5482,13 @@ class TabletFxProcessor extends AudioWorkletProcessor {
       let rollbackSucceeded = true;
       const sceneOrder = message.rigOrder === undefined ? null : rigProcessOrder(message.rigOrder);
       if (accepted && message.drives !== undefined &&
-          (message.type !== "apply-effect-scene" || ![25, 26, 27, 28, 29, 30, 31, 32, 33].includes(sourceSchemaVersion) ||
+          (message.type !== "apply-effect-scene" || ![25, 26, 27, 28, 29, 30, 31, 32, 33, 34].includes(sourceSchemaVersion) ||
            !validDriveScene(message.drives, sourceSchemaVersion))) {
         accepted = false;
         failedField = "parameters";
       }
       if (accepted && message.rigOrder !== undefined &&
-          (message.type !== "apply-effect-scene" || ![24, 25, 26, 27, 28, 29, 30, 31, 32, 33].includes(sourceSchemaVersion) ||
+          (message.type !== "apply-effect-scene" || ![24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34].includes(sourceSchemaVersion) ||
            this.rigMove || !canApplyPresetProcessOrder({
              pipelineOrder: this.pipelineProcessOrder, extraOrder: this.extraProcessOrder,
            }, sceneOrder, this.active))) {
@@ -5637,6 +5672,11 @@ class TabletFxProcessor extends AudioWorkletProcessor {
       if (accepted && hasStereoCrossoverParameters) {
         this.configureStereoCrossover(stereoCrossoverValues);
       }
+      if (accepted && hasAshevillePattrnParameters) {
+        this.module._tf_chain_set_asheville_pattrn(
+          this.chain, ...ashevillePattrnValues,
+        );
+      }
       if (accepted && message.drives) {
         const drives = message.drives;
         this.module._tf_chain_set_overdrive(this.chain, ...drives.overdrive);
@@ -5687,6 +5727,12 @@ class TabletFxProcessor extends AudioWorkletProcessor {
         response.parameters = {
           ...response.parameters,
           "stereo-crossover": { ...stereoCrossoverParameters },
+        };
+      }
+      if (accepted && hasAshevillePattrnParameters) {
+        response.parameters = {
+          ...response.parameters,
+          "asheville-pattrn": { ...ashevillePattrnParameters },
         };
       }
       if (accepted && hasDattorroParameters) {

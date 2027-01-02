@@ -923,6 +923,31 @@ test("preserves Stereo Crossover controls in saved presets", () => {
   assert.equal(validNumericStage(id, { ...defaults, high_pan_right: 1.01 }), false);
 });
 
+test("preserves Asheville Pattrn controls in saved presets", () => {
+  const id = "asheville-pattrn";
+  assert.equal(BROWSER_PRESET_EFFECT_INDEX[id], 87);
+  assert.equal(NUMERIC_KEYS[id], "ashevillePattrn");
+  const schema = NUMERIC_SCHEMAS[id];
+  assert.deepEqual(Object.keys(schema), [
+    "bank", "pattern",
+    ...Array.from({ length: 8 }, (_, index) => `band_${index + 1}_level`),
+    "drive_db", "output_db", "mix", "rate_hz", "resonance_q",
+    "envelope_shape", "smoothing_ms",
+  ]);
+  const defaults = Object.fromEntries(Object.entries(schema)
+    .map(([key, spec]) => [key, spec.defaultValue]));
+  assert.deepEqual(Object.values(defaults), [
+    0, 0, 1, 1, 1, 1, 1, 1, 1, 1, 0, 0, 0.5, 0.75, 3, 0.5, 10,
+  ]);
+  assert.equal(validNumericStage(id, defaults), true);
+  assert.deepEqual(numericStageControls({ [id]: defaults }).ashevillePattrn,
+    Object.values(defaults));
+  assert.equal(validNumericStage(id, { ...defaults, pattern: 8 }), false);
+  assert.equal(validNumericStage(id, { ...defaults, band_4_level: 0.555 }), false);
+  assert.equal(validNumericStage(id, { ...defaults, rate_hz: 10.05 }), false);
+  assert.equal(validNumericStage(id, { ...defaults, resonance_q: 12.01 }), false);
+});
+
 test("preserves versioned drive scenes including Through-Zero Flanger", () => {
   const version26 = {
     overdrive: [0.15, -3, 0.35],
@@ -955,7 +980,7 @@ test("preserves versioned drive scenes including Through-Zero Flanger", () => {
   assert.equal(validDriveScene(version29, 29), true);
   assert.equal(validDriveScene(version29, 32), true);
   assert.equal(validDriveScene(version29, 33), true);
-  assert.equal(validDriveScene(version29, 34), false);
+  assert.equal(validDriveScene(version29, 34), true);
   assert.equal(validDriveScene(version29, 28), false);
   assert.equal(validDriveScene({ ...version29, octobot: [0.65, 0.2] }, 29), false);
   assert.equal(validDriveScene({ ...version29, octobot: [0.65, 0.205, 0.25] }, 29), false);

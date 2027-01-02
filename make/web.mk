@@ -992,6 +992,17 @@ web-test-ui14d96-stereo-crossover-persistence-review: web-js-check
 	$(PYTHON) scripts/web.py --capture-test-review --review-output "$(UI14D96_XVR_REVIEW_OUTPUT_DIR)/xvr-recovery-390x844.png" --review-width 390 --review-height 844 --review-mobile true --review-selector "#preset-draft-name" test-rig-xvr-recovery
 	$(PYTHON) scripts/web.py --capture-test-review --review-output "$(UI14D96_XVR_REVIEW_OUTPUT_DIR)/xvr-recovery-1280x900.png" --review-width 1280 --review-height 900 --review-mobile false --review-selector "#preset-draft-name" test-rig-xvr-recovery
 
+UI14D97_ASHEVILLE_REVIEW_OUTPUT_DIR ?= /tmp/multifx-ui14d97-asheville-persistence
+.PHONY: web-test-ui14d97-asheville-persistence-review
+web-test-ui14d97-asheville-persistence-review: web-js-check web-test-preset-process-order
+	mkdir -p "$(UI14D97_ASHEVILLE_REVIEW_OUTPUT_DIR)"
+	$(PYTHON) scripts/web.py --capture-test-review --review-output "$(UI14D97_ASHEVILLE_REVIEW_OUTPUT_DIR)/asheville-scene-390x844.png" --review-width 390 --review-height 844 --review-mobile true --review-selector "#effect-scene-name" test-rig-ash
+	$(PYTHON) scripts/web.py --capture-test-review --review-output "$(UI14D97_ASHEVILLE_REVIEW_OUTPUT_DIR)/asheville-scene-1280x900.png" --review-width 1280 --review-height 900 --review-mobile false --review-selector "#effect-scene-name" test-rig-ash
+	$(PYTHON) scripts/web.py --capture-test-review --review-output "$(UI14D97_ASHEVILLE_REVIEW_OUTPUT_DIR)/asheville-save-390x844.png" --review-width 390 --review-height 844 --review-mobile true --review-selector "#rig-save-name" test-rig-ash-save
+	$(PYTHON) scripts/web.py --capture-test-review --review-output "$(UI14D97_ASHEVILLE_REVIEW_OUTPUT_DIR)/asheville-save-1280x900.png" --review-width 1280 --review-height 900 --review-mobile false --review-selector "#rig-save-name" test-rig-ash-save
+	$(PYTHON) scripts/web.py --capture-test-review --review-output "$(UI14D97_ASHEVILLE_REVIEW_OUTPUT_DIR)/asheville-recovery-390x844.png" --review-width 390 --review-height 844 --review-mobile true --review-selector "#preset-draft-name" test-rig-ash-recovery
+	$(PYTHON) scripts/web.py --capture-test-review --review-output "$(UI14D97_ASHEVILLE_REVIEW_OUTPUT_DIR)/asheville-recovery-1280x900.png" --review-width 1280 --review-height 900 --review-mobile false --review-selector "#preset-draft-name" test-rig-ash-recovery
+
 .PHONY: web-test-rig-cloud
 web-test-rig-cloud: web-js-check
 	$(PYTHON) scripts/web.py test-rig-cloud
