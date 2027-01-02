@@ -1075,6 +1075,37 @@ test("preserves all Step Filter Delay controls in saved presets", () => {
   }
 });
 
+test("preserves all Volume/Pan controls in saved presets", () => {
+  const id = "volume-pan";
+  assert.equal(BROWSER_PRESET_EFFECT_INDEX[id], 93);
+  assert.equal(NUMERIC_KEYS[id], "volumePan");
+  const schema = NUMERIC_SCHEMAS[id];
+  assert.deepEqual(Object.keys(schema), [
+    "position", "minimum_db", "maximum_db", "taper", "balance",
+    "input_select", "left_pan", "right_pan", "output_level_db", "bypassed",
+    "bypass_mode",
+  ]);
+  const defaults = Object.fromEntries(Object.entries(schema)
+    .map(([key, spec]) => [key, spec.defaultValue]));
+  assert.deepEqual(Object.values(defaults), [
+    1, -96, 0, 0, 0, 0, -100, 100, 0, 0, 0,
+  ]);
+  assert.equal(validNumericStage(id, defaults), true);
+  assert.deepEqual(numericStageControls({ [id]: defaults }).volumePan,
+    Object.values(defaults));
+  for (const edit of [
+    { position: -0.01 }, { position: 0.555 }, { minimum_db: -96.25 },
+    { maximum_db: 12.5 }, { taper: 7 }, { balance: 100.5 },
+    { input_select: 3 }, { left_pan: -100.5 }, { right_pan: 101 },
+    { output_level_db: 12.25 }, { bypassed: 0.5 }, { bypass_mode: 2 },
+  ]) {
+    assert.equal(validNumericStage(id, { ...defaults, ...edit }), false,
+      JSON.stringify(edit));
+  }
+  assert.equal(validNumericStage(id, { ...defaults, minimum_db: 3 }), true,
+    "the existing Volume/Pan block allows reversed limits and reports them in its UI");
+});
+
 test("preserves versioned drive scenes including Through-Zero Flanger", () => {
   const version26 = {
     overdrive: [0.15, -3, 0.35],

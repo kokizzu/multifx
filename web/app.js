@@ -713,8 +713,11 @@ const STEP_FILTER_DELAY_DEFAULT_VALUES = Object.freeze([
   0, 0.72, 0.18, 0.88, 0.32, 0.62, 0.08, 0.96, 0.24, 0.78, 0.12, 0.90,
   0.38, 0.68, 0.04, 0.84,
 ]);
+const VOLUME_PAN_DEFAULT_VALUES = Object.freeze([
+  1, -96, 0, 0, 0, 0, -100, 100, 0, 0, 0,
+]);
 const DEFAULT_PARAMETERS = {
-  volumePan: [1, -96, 0, 0, 0, 0, -100, 100, 0, 0, 0],
+  volumePan: [...VOLUME_PAN_DEFAULT_VALUES],
   stereoFilter: [1, 1000, 2, 0.707, 0, 0, 0, -100, 100, 0, 5, 0.5, 0.5, 0, 0, 0, 0, 0.5, 50, 4000, 0, 0, 1, 0, 120, 1, -36, 5, 80, 0, 0.25, 0, 0, 4, 50, 0, 1, 0, 0],
   stepTremolo: [4, 0.75, 8, 1, 0.75, 0.5, 0.75, 1, 0.75, 0.5, 0.75, 1, 0.75, 0.5, 0.75, 1, 0.75, 0.5, 0.75, 4],
   octaveDivider: [1, 0.45, -0.25, 0.2, 0.25, 0.65, 1],
@@ -11689,7 +11692,7 @@ const LEGACY_EFFECT_SCENE_STORAGE_KEYS = [
   OLDEST_EFFECT_SCENE_STORAGE_KEY,
 ];
 const EFFECT_SCENE_SLOT_COUNT = 8;
-const EFFECT_SCENE_SCHEMA_VERSION = 39;
+const EFFECT_SCENE_SCHEMA_VERSION = 40;
 const MAX_EFFECT_SCENE_IMPORT_BYTES = 131072;
 const GRUNT_BOOST_SCENE_EFFECT_ID = "grunt-boost-project-authored";
 const GRUNT_BOOST_SCENE_PARAMETER_ID = "gain_db";
@@ -11748,6 +11751,10 @@ const POLY_SUSTAIN_PARAMETER_IDS = Object.keys(
 const STEP_FILTER_DELAY_SCENE_EFFECT_ID = "step-filter-delay";
 const STEP_FILTER_DELAY_PARAMETER_IDS = Object.keys(
   NUMERIC_SCHEMAS[STEP_FILTER_DELAY_SCENE_EFFECT_ID],
+);
+const VOLUME_PAN_SCENE_EFFECT_ID = "volume-pan";
+const VOLUME_PAN_PARAMETER_IDS = Object.keys(
+  NUMERIC_SCHEMAS[VOLUME_PAN_SCENE_EFFECT_ID],
 );
 const MONO_GUITAR_SYNTH_WAVEFORM_NAMES = [
   "sine", "triangle", "sawtooth", "square", "pwm", "organ", "fm-keys", "fm-bass", "fm-bell", "fm-four-operator",
@@ -12882,6 +12889,30 @@ function stepFilterDelayValuesFromSceneParameters(parameters) {
   return STEP_FILTER_DELAY_PARAMETER_IDS.map((id) => checked[id]);
 }
 
+function validateSavedVolumePanSceneParameters(parameters) {
+  if (!isPlainRecord(parameters) ||
+      Object.keys(parameters).length !== VOLUME_PAN_PARAMETER_IDS.length ||
+      !validNumericStage(VOLUME_PAN_SCENE_EFFECT_ID, parameters)) {
+    throw new Error("Saved Volume/Pan parameters must contain eleven valid controls.");
+  }
+  return Object.fromEntries(VOLUME_PAN_PARAMETER_IDS.map((id) =>
+    [id, parameters[id]]));
+}
+
+function volumePanSceneParameterObject(values = VOLUME_PAN_DEFAULT_VALUES) {
+  const normalized = Array.isArray(values) &&
+      values.length === VOLUME_PAN_PARAMETER_IDS.length
+    ? values : VOLUME_PAN_DEFAULT_VALUES;
+  return Object.fromEntries(VOLUME_PAN_PARAMETER_IDS.map(
+    (id, index) => [id, Number(normalized[index])],
+  ));
+}
+
+function volumePanValuesFromSceneParameters(parameters) {
+  const checked = validateSavedVolumePanSceneParameters(parameters);
+  return VOLUME_PAN_PARAMETER_IDS.map((id) => checked[id]);
+}
+
 function octaveFuzzSceneParameterObject(values = DEFAULT_PARAMETERS.octaveFuzz) {
   const normalized = Array.isArray(values) &&
       values.length === OCTAVE_FUZZ_PARAMETER_IDS.length
@@ -12936,6 +12967,9 @@ function validateSavedEffectSceneParameters(
   const hasStepFilterDelay = Object.prototype.hasOwnProperty.call(
     parameters, STEP_FILTER_DELAY_SCENE_EFFECT_ID,
   );
+  const hasVolumePan = Object.prototype.hasOwnProperty.call(
+    parameters, VOLUME_PAN_SCENE_EFFECT_ID,
+  );
   if ((schemaVersion >= 30) !== hasAmRingMod) {
     throw new Error("AM Ring Mod scene parameters require schema v30.");
   }
@@ -12966,6 +13000,9 @@ function validateSavedEffectSceneParameters(
   if ((schemaVersion >= 39) !== hasStepFilterDelay) {
     throw new Error("Step Filter Delay scene parameters require schema v39.");
   }
+  if ((schemaVersion >= 40) !== hasVolumePan) {
+    throw new Error("Volume/Pan scene parameters require schema v40.");
+  }
   const supportedEffectIds = schemaVersion >= 39
     ? [GRUNT_BOOST_SCENE_EFFECT_ID, DATTORRO_SCENE_EFFECT_ID,
       ENVELOPE_WAH_SCENE_EFFECT_ID, STUDIO_COMPRESSOR_SCENE_EFFECT_ID,
@@ -12977,7 +13014,8 @@ function validateSavedEffectSceneParameters(
       OCTAVE_FUZZ_SCENE_EFFECT_ID, STEREO_CROSSOVER_SCENE_EFFECT_ID,
       ASHEVILLE_PATTRN_SCENE_EFFECT_ID, ROCK_BOX_DIST_SCENE_EFFECT_ID,
       ROCK_BOX_BOOST_SCENE_EFFECT_ID, STEREO_PANNER_SCENE_EFFECT_ID,
-      POLY_SUSTAIN_SCENE_EFFECT_ID, STEP_FILTER_DELAY_SCENE_EFFECT_ID]
+      POLY_SUSTAIN_SCENE_EFFECT_ID, STEP_FILTER_DELAY_SCENE_EFFECT_ID,
+      ...(schemaVersion >= 40 ? [VOLUME_PAN_SCENE_EFFECT_ID] : [])]
     : schemaVersion >= 37
     ? [GRUNT_BOOST_SCENE_EFFECT_ID, DATTORRO_SCENE_EFFECT_ID,
       ENVELOPE_WAH_SCENE_EFFECT_ID, STUDIO_COMPRESSOR_SCENE_EFFECT_ID,
@@ -13267,6 +13305,12 @@ function validateSavedEffectSceneParameters(
         parameters[STEP_FILTER_DELAY_SCENE_EFFECT_ID],
       );
   }
+  if (schemaVersion >= 40 && hasVolumePan) {
+    result[VOLUME_PAN_SCENE_EFFECT_ID] =
+      validateSavedVolumePanSceneParameters(
+        parameters[VOLUME_PAN_SCENE_EFFECT_ID],
+      );
+  }
   return result;
 }
 
@@ -13350,7 +13394,7 @@ function emptyEffectSceneSlots() {
 
 function parseEffectSceneDocument(parsed) {
   if (!isPlainRecord(parsed) ||
-      ![1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, EFFECT_SCENE_SCHEMA_VERSION].includes(parsed.schemaVersion) ||
+      ![1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, EFFECT_SCENE_SCHEMA_VERSION].includes(parsed.schemaVersion) ||
       !Array.isArray(parsed.slots) ||
       parsed.slots.length !== EFFECT_SCENE_SLOT_COUNT) {
     throw new Error("Saved scenes use an unsupported format; existing data was left untouched.");
@@ -13468,6 +13512,7 @@ const BROWSER_PRESET_CATEGORY_LOCALE_KEYS = Object.freeze({
   "Equalizer": "prime.blockEdit.category.equalizer",
   "Filters & wah": "prime.blockEdit.category.filtersWah",
   "Reverb": "prime.blockEdit.category.reverb",
+  "Utility": "prime.blockEdit.category.utility",
 });
 const BROWSER_PRESET_HOST_CONTROL_INDICES = new Set([0, 1, 94, 95]);
 
@@ -15815,6 +15860,7 @@ function commitBrowserPresetState(state) {
   });
   setCleanBoostUi(state.stageParameters["clean-boost"].gain_db);
   const numeric = numericStageControls(state.stageParameters);
+  if (numeric.volumePan) setVolumePanUi(numeric.volumePan, false);
   restoreDriveSceneUi(numeric);
   if (numeric.polyPitch) restorePolyPitchPreset(numeric.polyPitch);
   for (const [values, controls, update] of [
@@ -16568,7 +16614,8 @@ function initializePresetRecovery() {
       mode !== "rig-ofuzz-recovery" && mode !== "rig-xvr-recovery" &&
       mode !== "rig-ash-recovery" && mode !== "rig-rbd-recovery" &&
       mode !== "rig-rbb-recovery" && mode !== "rig-pan-recovery" &&
-      mode !== "rig-hold-recovery" && mode !== "rig-sfd-recovery") return;
+      mode !== "rig-hold-recovery" && mode !== "rig-sfd-recovery" &&
+      mode !== "rig-vp-recovery") return;
   const key = mode ? "multifx.test.draft" : "multifx.preset.draft.v1";
   const panel = document.getElementById("preset-recovery");
   const recover = document.getElementById("preset-recover");
@@ -17043,6 +17090,8 @@ function captureCurrentEffectScene(name) {
         polySustainSceneParameterObject(DEFAULT_PARAMETERS.polySustain),
       [STEP_FILTER_DELAY_SCENE_EFFECT_ID]:
         stepFilterDelaySceneParameterObject(DEFAULT_PARAMETERS.stepFilterDelay),
+      [VOLUME_PAN_SCENE_EFFECT_ID]:
+        volumePanSceneParameterObject(DEFAULT_PARAMETERS.volumePan),
     },
   };
 }
@@ -17365,6 +17414,9 @@ async function loadSelectedEffectScene(sceneOverride = null) {
   const savedStepFilterDelayParameters = scene.parameters?.[
     STEP_FILTER_DELAY_SCENE_EFFECT_ID
   ];
+  const savedVolumePanParameters = scene.parameters?.[
+    VOLUME_PAN_SCENE_EFFECT_ID
+  ];
   if (!workletNode) {
     setOutputDspUi(scene.outputDsp || defaultOutputDspSettings(), false);
     if (scene.cleanBoostDb !== undefined) setCleanBoostUi(scene.cleanBoostDb);
@@ -17474,6 +17526,12 @@ async function loadSelectedEffectScene(sceneOverride = null) {
       stepFilterDelayValuesFromSceneParameters(
         savedStepFilterDelayParameters ?? stepFilterDelaySceneParameterObject(),
       ), false,
+    );
+    setVolumePanUi(
+      savedVolumePanParameters
+        ? volumePanValuesFromSceneParameters(savedVolumePanParameters)
+        : VOLUME_PAN_DEFAULT_VALUES,
+      false,
     );
     clearRigBypasses();
     restoreDriveSceneUi(scene.drives);
@@ -17677,6 +17735,12 @@ async function loadSelectedEffectScene(sceneOverride = null) {
     stepFilterDelayValuesFromSceneParameters(
       result.parameters?.[STEP_FILTER_DELAY_SCENE_EFFECT_ID] ??
         savedStepFilterDelayParameters ?? stepFilterDelaySceneParameterObject(),
+    ), false,
+  );
+  setVolumePanUi(
+    volumePanValuesFromSceneParameters(
+      result.parameters?.[VOLUME_PAN_SCENE_EFFECT_ID] ??
+        savedVolumePanParameters ?? volumePanSceneParameterObject(),
     ), false,
   );
   setLocalizedStatus(effectSceneStatus, appLocaleCatalog,
@@ -22537,7 +22601,7 @@ function updateVibratoneOptions(event) {
   }
 }
 
-function updateVolumePanOptions(event) {
+function updateVolumePanOptions(event, postMessage = true) {
   const values = [
     Number(volumePanPosition.value) / 100,
     Number(volumePanMinimumDb.value),
@@ -22578,9 +22642,28 @@ function updateVolumePanOptions(event) {
   status.textContent = values[9] ? (values[10] ? "Muted by block bypass" : "Block bypass · passing input") :
     inputs[values[5]] + " · " + Math.round(values[0] * 100) + "% · " + tapers[values[3]] +
     (values[1] > values[2] ? " · limits swapped" : "");
-  if (workletNode && (changed || !event)) {
+  if (postMessage && workletNode && (changed || !event)) {
     workletNode.port.postMessage({ type: "volume-pan", value: values });
   }
+}
+
+function setVolumePanUi(values = VOLUME_PAN_DEFAULT_VALUES, postMessage = false) {
+  const normalized = Array.isArray(values) &&
+      values.length === volumePanControls.length
+    ? values : VOLUME_PAN_DEFAULT_VALUES;
+  const controls = [
+    volumePanPosition, volumePanMinimumDb, volumePanMaximumDb, volumePanTaper,
+    volumePanBalance, volumePanInputSelect, volumePanLeft, volumePanRight,
+    volumePanOutputLevel, volumePanBypassed, volumePanBypassMode,
+  ];
+  controls.forEach((control, index) => {
+    if (control.type === "checkbox") control.checked = Boolean(normalized[index]);
+    else control.value = String(index === 0
+      ? Math.round(normalized[index] * 100) : normalized[index]);
+    const exact = activeRigExactValueControls.get(control);
+    if (exact) syncActiveRigExactValueEditor(control, exact);
+  });
+  updateVolumePanOptions(null, postMessage);
 }
 
 function syncMultiDelayEditor(value, name, maximumMs) {
@@ -87824,6 +87907,7 @@ function effectSceneDocumentAtSchema(document, schemaVersion) {
     [37, STEREO_PANNER_SCENE_EFFECT_ID],
     [38, POLY_SUSTAIN_SCENE_EFFECT_ID],
     [39, STEP_FILTER_DELAY_SCENE_EFFECT_ID],
+    [40, VOLUME_PAN_SCENE_EFFECT_ID],
   ];
   for (const slot of legacyDocument.slots) {
     if (!slot) continue;
@@ -90959,7 +91043,243 @@ async function runSfdRigReview(captureView = "scene") {
   }
 }
 
-async function runVpRigReview() {
+async function verifyVolumePanPresetAndScenePersistence(review, captureView) {
+  if (!review.live || !workletNode || !activeSource) {
+    throw new Error("Volume/Pan persistence review requires local Guitar-TECHS playback and its Worklet.");
+  }
+  await (await import("./preset_library.js")).presetLibraryReady;
+  const checkbox = effectsList.querySelector('[data-effect="93"]');
+  const expected = [...DEFAULT_PARAMETERS.volumePan];
+  const expectedObject = volumePanSceneParameterObject(expected);
+  const changed = [0.4, -30, 6, 3, -20, 1, -75, 75, -1.5, 1, 1];
+  if (checkbox && !checkbox.checked) {
+    const statePromise = waitForWorkletState("enabled-state", null);
+    checkbox.click();
+    workletNode.port.postMessage({ type: "inspect-enabled" });
+    const state = await statePromise;
+    if (!state.value?.[93]) throw new Error("Volume/Pan could not be re-enabled for persistence.");
+  }
+  if (!checkbox || !checkbox.checked || !validNumericStage(
+    VOLUME_PAN_SCENE_EFFECT_ID, expectedObject,
+  )) throw new Error("Volume/Pan is missing from the enabled rig or has invalid live values: " +
+    JSON.stringify({ checked: checkbox?.checked, values: expected, valid: validNumericStage(
+      VOLUME_PAN_SCENE_EFFECT_ID, expectedObject,
+    ) }));
+
+  rigSave.open = true;
+  rigSaveName.value = "Volume/Pan persistence";
+  rigSaveName.dispatchEvent(new Event("input", { bubbles: true }));
+  if (updateRigSave().join() !== "93" || rigSaveButton.disabled) {
+    throw new Error("Volume/Pan is missing from Save current rig.");
+  }
+  rigSaveButton.click();
+  const saveDeadline = performance.now() + 5000;
+  while (savingRig && performance.now() < saveDeadline) {
+    await new Promise(resolve => setTimeout(resolve, 10));
+  }
+  const savedId = document.getElementById("preset-library-select").value;
+  if (savingRig || !savedId ||
+      rigSaveStatus.dataset.localeMessageKey !== "rig.capture.saved") {
+    throw new Error("Volume/Pan did not save as a local preset copy.");
+  }
+  const read = request => new Promise((resolve, reject) => {
+    request.onsuccess = () => resolve(request.result);
+    request.onerror = () => reject(request.error);
+  });
+  const db = await read(indexedDB.open("multifx-browser-preset-library"));
+  let preset;
+  try {
+    preset = (await read(db.transaction("presets").objectStore("presets")
+      .get(savedId)))?.preset;
+  } finally {
+    db.close();
+  }
+  const stage = preset?.stages.find(item =>
+    item.effect_id === VOLUME_PAN_SCENE_EFFECT_ID);
+  const savedValues = Object.fromEntries((stage?.parameters || []).map(
+    parameter => [parameter.id, parameter.value],
+  ));
+  if (!stage || stage.enabled !== true || preset.stages.length !== 1 ||
+      stage.parameters.length !== VOLUME_PAN_PARAMETER_IDS.length ||
+      Object.keys(savedValues).join() !== VOLUME_PAN_PARAMETER_IDS.join() ||
+      JSON.stringify(Object.values(savedValues)) !== JSON.stringify(expected)) {
+    throw new Error("IndexedDB did not retain all eleven exact Volume/Pan controls.");
+  }
+
+  const sourceBeforeOpen = activeSource;
+  const nodeBeforeOpen = workletNode;
+  const changedAck = waitForWorkletState("vp-edit", "1:1");
+  setVolumePanUi(changed, true);
+  await changedAck;
+  document.querySelector('.workspace-nav a[href="#browser-preset-title"]')?.click();
+  const openDeadline = performance.now() + 5000;
+  while ((!document.getElementById("rig-advanced-settings")?.open ||
+          !document.getElementById("preset-library-title")?.getClientRects().length) &&
+         performance.now() < openDeadline) {
+    await new Promise(resolve => setTimeout(resolve, 10));
+  }
+  const records = document.getElementById("preset-library-select");
+  const openButton = document.getElementById("preset-library-open");
+  if (!records || !openButton) throw new Error("The local preset library is unavailable.");
+  records.value = savedId;
+  records.dispatchEvent(new Event("change", { bubbles: true }));
+  openButton.click();
+  const reviewDeadline = performance.now() + 5000;
+  while (browserPresetDocument?.id !== savedId && performance.now() < reviewDeadline) {
+    await new Promise(resolve => setTimeout(resolve, 10));
+  }
+  if (browserPresetDocument?.id !== savedId ||
+      JSON.stringify(DEFAULT_PARAMETERS.volumePan) !== JSON.stringify(changed) ||
+      activeSource !== sourceBeforeOpen || workletNode !== nodeBeforeOpen ||
+      browserPresetApplyButton.disabled) {
+    throw new Error("Opening the Volume/Pan copy changed live state before explicit Apply.");
+  }
+  const appliedPreset = await applyBrowserPresetSelection();
+  if (!appliedPreset?.accepted ||
+      JSON.stringify(DEFAULT_PARAMETERS.volumePan) !== JSON.stringify(expected) ||
+      activeSource !== sourceBeforeOpen || workletNode !== nodeBeforeOpen) {
+    throw new Error("Applying the Volume/Pan copy did not restore controls in place.");
+  }
+
+  effectSceneSlot.value = "0";
+  effectSceneName.value = "Volume/Pan practice";
+  effectSceneSaveButton.click();
+  const sceneDocument = JSON.parse(localStorage.getItem(EFFECT_SCENE_STORAGE_KEY));
+  const scene = parseEffectSceneDocument(sceneDocument)[0];
+  if (sceneDocument.schemaVersion !== EFFECT_SCENE_SCHEMA_VERSION ||
+      scene?.source_schema_version !== EFFECT_SCENE_SCHEMA_VERSION ||
+      scene.enabled?.[93] !== true ||
+      JSON.stringify(scene.parameters?.[VOLUME_PAN_SCENE_EFFECT_ID]) !==
+        JSON.stringify(expectedObject)) {
+    throw new Error("Schema-40 scene did not save all Volume/Pan controls.");
+  }
+  const portable = buildPortableSceneShare(JSON.stringify(sceneDocument));
+  if (portable.document.schemaVersion !== EFFECT_SCENE_SCHEMA_VERSION ||
+      JSON.stringify(portable.document.slots[0]?.parameters?.[
+        VOLUME_PAN_SCENE_EFFECT_ID
+      ]) !== JSON.stringify(expectedObject) ||
+      !portable.document.dependencies.parameter_effects.some(({ id, version }) =>
+        id === VOLUME_PAN_SCENE_EFFECT_ID && version === 1)) {
+    throw new Error("Portable scene share lost Volume/Pan controls or dependency metadata.");
+  }
+  await importPortableSceneShare(portable.document);
+  const importedScene = effectSceneStorage.slots[0];
+  if (JSON.stringify(importedScene?.parameters?.[VOLUME_PAN_SCENE_EFFECT_ID]) !==
+      JSON.stringify(expectedObject)) {
+    throw new Error("Portable scene import lost Volume/Pan controls.");
+  }
+  const sceneChangedAck = waitForWorkletState("vp-edit", "1:1");
+  setVolumePanUi(changed, true);
+  await sceneChangedAck;
+  const sceneResult = await loadSelectedEffectScene(importedScene);
+  if (!sceneResult?.applied || !sceneResult.result?.accepted ||
+      JSON.stringify(DEFAULT_PARAMETERS.volumePan) !== JSON.stringify(expected) ||
+      activeSource !== sourceBeforeOpen || workletNode !== nodeBeforeOpen ||
+      JSON.stringify(sceneResult.result.parameters?.[VOLUME_PAN_SCENE_EFFECT_ID]) !==
+        JSON.stringify(expectedObject)) {
+    throw new Error("Volume/Pan scene recall changed the source or lost settings.");
+  }
+
+  const legacyDocument = effectSceneDocumentAtSchema(sceneDocument, 39);
+  const legacyScene = parseEffectSceneDocument(legacyDocument)[0];
+  const incompleteCurrent = structuredClone(sceneDocument);
+  delete incompleteCurrent.slots[0].parameters[VOLUME_PAN_SCENE_EFFECT_ID];
+  const invalidRangeDocument = structuredClone(sceneDocument);
+  invalidRangeDocument.slots[0].parameters[VOLUME_PAN_SCENE_EFFECT_ID].taper = 1.5;
+  let incompleteRejected = false;
+  let invalidRangeRejected = false;
+  for (const invalid of [incompleteCurrent, invalidRangeDocument]) {
+    try {
+      parseEffectSceneDocument(invalid);
+    } catch {
+      if (invalid === incompleteCurrent) incompleteRejected = true;
+      else invalidRangeRejected = true;
+    }
+  }
+  if (!incompleteRejected || !invalidRangeRejected) {
+    throw new Error("Schema-40 scene accepted missing or off-step Volume/Pan settings.");
+  }
+  const legacyChangedAck = waitForWorkletState("vp-edit", "1:1");
+  setVolumePanUi(changed, true);
+  await legacyChangedAck;
+  const legacyResult = await loadSelectedEffectScene(legacyScene);
+  if (!legacyResult?.applied || !legacyResult.result?.accepted ||
+      JSON.stringify(DEFAULT_PARAMETERS.volumePan) !==
+        JSON.stringify(VOLUME_PAN_DEFAULT_VALUES) ||
+      JSON.stringify(legacyResult.result.parameters?.[VOLUME_PAN_SCENE_EFFECT_ID]) !==
+        JSON.stringify(volumePanSceneParameterObject()) ||
+      activeSource !== sourceBeforeOpen || workletNode !== nodeBeforeOpen) {
+    throw new Error("Schema-39 scene did not apply Volume/Pan defaults in place.");
+  }
+  const restoreAck = waitForWorkletState("vp-edit", "0:1:-2");
+  setVolumePanUi(expected, true);
+  await restoreAck;
+  if (captureView === "save") {
+    document.querySelector('.workspace-nav a[href="#chain-title"]')?.click();
+  } else {
+    document.getElementById("scene-editor").open = true;
+    document.querySelector('.workspace-nav a[href="#effect-scene-title"]')?.click();
+  }
+}
+
+async function runVolumePanRecoveryReview() {
+  testResult.hidden = false;
+  const originalValues = [...VOLUME_PAN_DEFAULT_VALUES];
+  const draftValues = [0.35, -36, 3, 4, -10, 1, -90, 90, -2, 0, 1];
+  try {
+    const original = captureRigPreset("Volume/Pan recovery", [93]);
+    setVolumePanUi(draftValues, false);
+    const draft = captureRigPreset("Volume/Pan recovery", [93]);
+    setVolumePanUi(originalValues, false);
+    sessionStorage.setItem("multifx.test.draft", JSON.stringify({
+      draft: JSON.stringify(draft), original: JSON.stringify(original), scene: "",
+    }));
+    const sourceBeforeRecovery = activeSource;
+    const nodeBeforeRecovery = workletNode;
+    initializePresetRecovery();
+    const panel = document.getElementById("preset-recovery");
+    const restore = document.getElementById("preset-recover");
+    if (!panel || panel.hidden || !restore || restore.disabled ||
+        document.getElementById("preset-draft-name").textContent !==
+          "Volume/Pan recovery") {
+      throw new Error("Volume/Pan draft did not show the recovery prompt: " +
+        JSON.stringify({
+          panelHidden: panel?.hidden, restoreDisabled: restore?.disabled,
+          draftName: document.getElementById("preset-draft-name")?.textContent,
+          originalStages: original?.stages?.length,
+          draftStages: draft?.stages?.length,
+          draftParameters: draft?.stages?.[0]?.parameters,
+          status: document.getElementById("preset-recovery-status")?.textContent,
+        }));
+    }
+    restore.click();
+    const recoveredStage = browserPresetDocument?.stages.find(stage =>
+      stage.effect_id === VOLUME_PAN_SCENE_EFFECT_ID);
+    const recoveredValues = Object.fromEntries((recoveredStage?.parameters || [])
+      .map(({ id, value }) => [id, value]));
+    const recoveredArray = VOLUME_PAN_PARAMETER_IDS.map(id => recoveredValues[id]);
+    if (!panel.hidden || !browserPresetCopyHasChanges() || !recoveredStage ||
+        JSON.stringify(recoveredArray) !== JSON.stringify(draftValues) ||
+        activeSource !== sourceBeforeRecovery || workletNode !== nodeBeforeRecovery) {
+      throw new Error("Volume/Pan recovery lost the draft or changed the live route.");
+    }
+    sessionStorage.setItem("multifx.test.draft", JSON.stringify({
+      draft: JSON.stringify(draft), original: JSON.stringify(original), scene: "",
+    }));
+    initializePresetRecovery();
+    testResult.textContent = JSON.stringify({
+      recovered: recoveredArray, baseline: originalValues,
+      sourcePreserved: activeSource === sourceBeforeRecovery,
+      workletPreserved: workletNode === nodeBeforeRecovery,
+    });
+    testResult.dataset.status = "passed";
+  } catch (error) {
+    testResult.dataset.status = "failed";
+    testResult.textContent = error.message;
+  }
+}
+
+async function runVpRigReview(captureView = "scene") {
   testResult.hidden = false;
   try {
     await processorReady;
@@ -91039,11 +91359,23 @@ async function runVpRigReview() {
       Object.assign(metrics, { errors, bytes: effectMemory[93], bypass: await checkRigLiveBypass(review, 93) });
     } else if (params.has("mute")) c[9].click();
     else if (!params.has("out")) page(params.has("pan") ? "pan" : "gain");
+    await verifyVolumePanPresetAndScenePersistence(review, captureView);
     await finishRigAudioReview(review, applied, expected, 93, fields, true);
     if (live) testResult.textContent = JSON.stringify(metrics);
   } catch (error) {
     testResult.dataset.status = "failed";
     testResult.textContent = error.message;
+  } finally {
+    if (testResult.dataset.status === "passed" &&
+        (captureView === "scene" || captureView === "save")) {
+      const checkbox = effectsList.querySelector('[data-effect="93"]');
+      if (checkbox && !checkbox.checked) checkbox.click();
+      renderActiveRigOverview();
+      if (captureView === "save") {
+        rigSave.open = true;
+        updateRigSave();
+      }
+    }
   }
 }
 
@@ -109758,6 +110090,10 @@ if (selftestMode === "practice-position") {
   void runOutgainRigReview();
 } else if (selftestMode === "rig-vp") {
   void runVpRigReview();
+} else if (selftestMode === "rig-vp-save") {
+  void runVpRigReview("save");
+} else if (selftestMode === "rig-vp-recovery") {
+  void runVolumePanRecoveryReview();
 } else if (selftestMode === "rig-sfd") {
   void runSfdRigReview();
 } else if (selftestMode === "rig-sfd-save") {

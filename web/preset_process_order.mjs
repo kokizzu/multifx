@@ -14,6 +14,7 @@ export const BROWSER_PRESET_EFFECT_INDEX = Object.freeze({
   "stereo-panner": 90,
   "poly-sustain": 91,
   "step-filter-delay": 92,
+  "volume-pan": 93,
   "pedal-compressor": 5,
   compressor: 6,
   wah: 7,
@@ -116,6 +117,7 @@ export const NUMERIC_KEYS = Object.freeze({
   "stereo-panner": "stereoPanner",
   "poly-sustain": "polySustain",
   "step-filter-delay": "stepFilterDelay",
+  "volume-pan": "volumePan",
   "poly-pitch": "polyPitch",
   "mice-distortion": "miceDistortion",
   "three-stage-distortion": "mercatorDistortion",
@@ -305,6 +307,19 @@ export const NUMERIC_SCHEMAS = Object.freeze({
     ...Object.fromEntries(Array.from({ length: 16 }, (_, i) =>
       [`step_${i + 1}`, { ...numeric(0, 1, [0, 0.72, 0.18, 0.88, 0.32, 0.62, 0.08, 0.96,
         0.24, 0.78, 0.12, 0.90, 0.38, 0.68, 0.04, 0.84][i]), step: 0.01 }])),
+  },
+  "volume-pan": {
+    position: { ...numeric(0, 1, 1), step: 0.01 },
+    minimum_db: { ...numeric(-96, 12, -96), step: 0.5 },
+    maximum_db: { ...numeric(-96, 12, 0), step: 0.5 },
+    taper: { ...numeric(0, 6, 0), step: 1 },
+    balance: { ...numeric(-100, 100, 0), step: 1 },
+    input_select: { ...numeric(0, 2, 0), step: 1 },
+    left_pan: { ...numeric(-100, 100, -100), step: 1 },
+    right_pan: { ...numeric(-100, 100, 100), step: 1 },
+    output_level_db: { ...numeric(-24, 12, 0), step: 0.5 },
+    bypassed: { ...numeric(0, 1, 0), step: 1 },
+    bypass_mode: { ...numeric(0, 1, 0), step: 1 },
   },
   "poly-pitch": {
     mode: { ...numeric(0, 2, 0), step: 1 },
@@ -1284,7 +1299,7 @@ export function validNumericStage(id, values) {
           Math.abs(ticks - Math.round(ticks)) >= 1e-6) return false;
     }
   }
-  if (["poly-pitch", "poly-sustain", "step-filter-delay", "phaser", "tremolo", "wah", "vibe", "multi-delay", "porta-preamp", "pitch-sequence", "rhythm-tap-delay", "plex-delay", "celestial-reverb", "dual-engine-distortion", "de-esser", "megatap-delay", "auto-pan", "ten-tap-delay", "shuffling-looper", "auto-swell-delay", "harmonic-tremolo", "resonant-delay", "enhancer", "phrase-looper", "convolution-reverb", "shimmer-reverb", "feedback-generator", "pitch-feedback-delay", "grain-delay", "note-generator", "pitch-arpeggiator", "diatonic-harmonizer", "four-band-resonator", "triple-double-chorus", "dimension-chorus", "formant-filter", "sweep-delay", "filtered-delay", "modulated-delay", "ducking-delay", "reverse-delay", "step-filter", "rhythmic-slicer", "ring-mod", "rotary-speaker", "harmonic-resonator", "bit-crusher", "notch-filter", "five-band-parametric-eq", "bass-graphic-eq", "high-pass", "low-pass", "auto-swell", "noise-gate", "pedal-compressor", "optical-compressor", "fet-compressor", "three-stage-distortion", "manual-thru-zero-flanger", "octobot", "tape-echo", "octave-fuzz", "stereo-crossover", "asheville-pattrn", "rock-box-distortion", "rock-box-boost"].includes(id)) {
+  if (["poly-pitch", "poly-sustain", "step-filter-delay", "volume-pan", "phaser", "tremolo", "wah", "vibe", "multi-delay", "porta-preamp", "pitch-sequence", "rhythm-tap-delay", "plex-delay", "celestial-reverb", "dual-engine-distortion", "de-esser", "megatap-delay", "auto-pan", "ten-tap-delay", "shuffling-looper", "auto-swell-delay", "harmonic-tremolo", "resonant-delay", "enhancer", "phrase-looper", "convolution-reverb", "shimmer-reverb", "feedback-generator", "pitch-feedback-delay", "grain-delay", "note-generator", "pitch-arpeggiator", "diatonic-harmonizer", "four-band-resonator", "triple-double-chorus", "dimension-chorus", "formant-filter", "sweep-delay", "filtered-delay", "modulated-delay", "ducking-delay", "reverse-delay", "step-filter", "rhythmic-slicer", "ring-mod", "rotary-speaker", "harmonic-resonator", "bit-crusher", "notch-filter", "five-band-parametric-eq", "bass-graphic-eq", "high-pass", "low-pass", "auto-swell", "noise-gate", "pedal-compressor", "optical-compressor", "fet-compressor", "three-stage-distortion", "manual-thru-zero-flanger", "octobot", "tape-echo", "octave-fuzz", "stereo-crossover", "asheville-pattrn", "rock-box-distortion", "rock-box-boost"].includes(id)) {
     for (const [key, spec] of Object.entries(schema)) {
       if (!Number.isFinite(values[key])) return false;
       const ticks = (values[key] - spec.minimum) / spec.step;

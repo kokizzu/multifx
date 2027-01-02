@@ -853,6 +853,12 @@ web-test-rig-outgain: web-js-check
 .PHONY: web-test-rig-vp
 web-test-rig-vp: web-js-check
 	$(PYTHON) scripts/web.py test-rig-vp
+	$(PYTHON) scripts/web.py test-rig-vp-save
+	$(PYTHON) scripts/web.py test-rig-vp-recovery
+
+.PHONY: web-test-rig-vp-recovery
+web-test-rig-vp-recovery: web-js-check
+	$(PYTHON) scripts/web.py test-rig-vp-recovery
 
 .PHONY: web-test-rig-sfd
 web-test-rig-sfd: web-js-check
@@ -1073,6 +1079,17 @@ web-test-ui14d102-step-filter-delay-persistence-review: web-js-check web-test-pr
 	$(PYTHON) scripts/web.py --capture-test-review --review-output "$(UI14D102_STEP_FILTER_DELAY_REVIEW_OUTPUT_DIR)/step-filter-delay-save-1280x900.png" --review-width 1280 --review-height 900 --review-mobile false --review-selector "#rig-save-name" test-rig-sfd-save
 	$(PYTHON) scripts/web.py --capture-test-review --review-output "$(UI14D102_STEP_FILTER_DELAY_REVIEW_OUTPUT_DIR)/step-filter-delay-recovery-390x844.png" --review-width 390 --review-height 844 --review-mobile true --review-selector "#preset-draft-name" test-rig-sfd-recovery
 	$(PYTHON) scripts/web.py --capture-test-review --review-output "$(UI14D102_STEP_FILTER_DELAY_REVIEW_OUTPUT_DIR)/step-filter-delay-recovery-1280x900.png" --review-width 1280 --review-height 900 --review-mobile false --review-selector "#preset-draft-name" test-rig-sfd-recovery
+
+UI14D103_VOLUME_PAN_REVIEW_OUTPUT_DIR ?= /tmp/multifx-ui14d103-volume-pan-persistence
+.PHONY: web-test-ui14d103-volume-pan-persistence-review
+web-test-ui14d103-volume-pan-persistence-review: web-js-check web-test-preset-process-order
+	mkdir -p "$(UI14D103_VOLUME_PAN_REVIEW_OUTPUT_DIR)"
+	$(PYTHON) scripts/web.py --capture-test-review --review-output "$(UI14D103_VOLUME_PAN_REVIEW_OUTPUT_DIR)/volume-pan-scene-390x844.png" --review-width 390 --review-height 844 --review-mobile true --review-selector "#effect-scene-name" test-rig-vp
+	$(PYTHON) scripts/web.py --capture-test-review --review-output "$(UI14D103_VOLUME_PAN_REVIEW_OUTPUT_DIR)/volume-pan-scene-1280x900.png" --review-width 1280 --review-height 900 --review-mobile false --review-selector "#effect-scene-name" test-rig-vp
+	$(PYTHON) scripts/web.py --capture-test-review --review-output "$(UI14D103_VOLUME_PAN_REVIEW_OUTPUT_DIR)/volume-pan-save-390x844.png" --review-width 390 --review-height 844 --review-mobile true --review-selector "#rig-save-name" test-rig-vp-save
+	$(PYTHON) scripts/web.py --capture-test-review --review-output "$(UI14D103_VOLUME_PAN_REVIEW_OUTPUT_DIR)/volume-pan-save-1280x900.png" --review-width 1280 --review-height 900 --review-mobile false --review-selector "#rig-save-name" test-rig-vp-save
+	$(PYTHON) scripts/web.py --capture-test-review --review-output "$(UI14D103_VOLUME_PAN_REVIEW_OUTPUT_DIR)/volume-pan-recovery-390x844.png" --review-width 390 --review-height 844 --review-mobile true --review-selector "#preset-draft-name" test-rig-vp-recovery
+	$(PYTHON) scripts/web.py --capture-test-review --review-output "$(UI14D103_VOLUME_PAN_REVIEW_OUTPUT_DIR)/volume-pan-recovery-1280x900.png" --review-width 1280 --review-height 900 --review-mobile false --review-selector "#preset-draft-name" test-rig-vp-recovery
 
 .PHONY: web-test-rig-cloud
 web-test-rig-cloud: web-js-check

@@ -4669,6 +4669,7 @@ class TabletFxProcessor extends AudioWorkletProcessor {
         if (numeric.dualEngineDistortion)
           this.module._tf_chain_set_dual_engine_distortion(this.chain, ...numeric.dualEngineDistortion);
         if (numeric.deEsser) this.module._tf_chain_set_de_esser(this.chain, ...numeric.deEsser);
+        if (numeric.volumePan) this.configureVolumePan(numeric.volumePan);
         if (numeric.megatapDelay) this.module._tf_chain_set_megatap_delay(this.chain, ...numeric.megatapDelay);
         if (numeric.autoPan) this.module._tf_chain_set_auto_pan(this.chain, ...numeric.autoPan);
         this.configureRhythmTapDelay(numeric.rhythmTapDelay);
@@ -4916,13 +4917,16 @@ class TabletFxProcessor extends AudioWorkletProcessor {
       let hasStepFilterDelayParameters = false;
       let stepFilterDelayParameters = null;
       let stepFilterDelayValues = null;
+      let hasVolumePanParameters = false;
+      let volumePanParameters = null;
+      let volumePanValues = null;
       const sourceSchemaVersion = message.source_schema_version;
       const hasSourceSchemaVersion = Object.prototype.hasOwnProperty.call(
         message, "source_schema_version",
       );
       const sourceSchemaVersionValid = !hasSourceSchemaVersion ||
         (Number.isInteger(sourceSchemaVersion) &&
-         sourceSchemaVersion >= 1 && sourceSchemaVersion <= 39);
+         sourceSchemaVersion >= 1 && sourceSchemaVersion <= 40);
       let parametersValid = sourceSchemaVersionValid && !hasParameters &&
         !(message.type === "apply-effect-scene" &&
           sourceSchemaVersion >= 30);
@@ -4932,7 +4936,7 @@ class TabletFxProcessor extends AudioWorkletProcessor {
           typeof requestedParameters === "object" &&
           !Array.isArray(requestedParameters)) {
         const effectIds = Object.keys(requestedParameters);
-        parametersValid = effectIds.length <= 22 &&
+        parametersValid = effectIds.length <= 23 &&
           (sourceSchemaVersion === undefined || sourceSchemaVersion < 30 ||
             effectIds.includes("am-ring-mod")) &&
           (sourceSchemaVersion === undefined || sourceSchemaVersion < 31 ||
@@ -4953,6 +4957,8 @@ class TabletFxProcessor extends AudioWorkletProcessor {
             effectIds.includes("poly-sustain")) &&
           (sourceSchemaVersion === undefined || sourceSchemaVersion < 39 ||
             effectIds.includes("step-filter-delay")) &&
+          (sourceSchemaVersion === undefined || sourceSchemaVersion < 40 ||
+            effectIds.includes("volume-pan")) &&
           effectIds.every((effectId) =>
             effectId === "grunt-boost-project-authored" ||
             effectId === "dattorro-reverb" || effectId === "envelope-wah" ||
@@ -4974,7 +4980,8 @@ class TabletFxProcessor extends AudioWorkletProcessor {
             (effectId === "rock-box-boost" && sourceSchemaVersion >= 36) ||
             (effectId === "stereo-panner" && sourceSchemaVersion >= 37) ||
             (effectId === "poly-sustain" && sourceSchemaVersion >= 38) ||
-            (effectId === "step-filter-delay" && sourceSchemaVersion >= 39));
+            (effectId === "step-filter-delay" && sourceSchemaVersion >= 39) ||
+            (effectId === "volume-pan" && sourceSchemaVersion >= 40));
         if (parametersValid && effectIds.includes("grunt-boost-project-authored")) {
           const gruntBoostParameters = requestedParameters[
             "grunt-boost-project-authored"
@@ -5505,6 +5512,18 @@ class TabletFxProcessor extends AudioWorkletProcessor {
           }
           parametersValid = hasStepFilterDelayParameters;
         }
+        if (parametersValid && effectIds.includes("volume-pan")) {
+          volumePanParameters = requestedParameters["volume-pan"];
+          hasVolumePanParameters = validNumericStage(
+            "volume-pan", volumePanParameters,
+          );
+          if (hasVolumePanParameters) {
+            volumePanValues = numericStageControls({
+              "volume-pan": volumePanParameters,
+            }).volumePan;
+          }
+          parametersValid = hasVolumePanParameters;
+        }
       }
       if (parametersValid && message.type === "apply-effect-scene" &&
           Number.isInteger(sourceSchemaVersion) && sourceSchemaVersion < 30 &&
@@ -5629,6 +5648,17 @@ class TabletFxProcessor extends AudioWorkletProcessor {
           0.62, 0.08, 0.96, 0.24, 0.78, 0.12, 0.90, 0.38, 0.68, 0.04, 0.84];
         hasStepFilterDelayParameters = true;
       }
+      if (parametersValid && message.type === "apply-effect-scene" &&
+          Number.isInteger(sourceSchemaVersion) && sourceSchemaVersion < 40 &&
+          !hasVolumePanParameters) {
+        volumePanParameters = {
+          position: 1, minimum_db: -96, maximum_db: 0, taper: 0,
+          balance: 0, input_select: 0, left_pan: -100, right_pan: 100,
+          output_level_db: 0, bypassed: 0, bypass_mode: 0,
+        };
+        volumePanValues = [1, -96, 0, 0, 0, 0, -100, 100, 0, 0, 0];
+        hasVolumePanParameters = true;
+      }
       let accepted = Array.isArray(requested) &&
         requested.length === EFFECTS.length &&
         this.enabled.length === EFFECTS.length;
@@ -5638,13 +5668,13 @@ class TabletFxProcessor extends AudioWorkletProcessor {
       let rollbackSucceeded = true;
       const sceneOrder = message.rigOrder === undefined ? null : rigProcessOrder(message.rigOrder);
       if (accepted && message.drives !== undefined &&
-          (message.type !== "apply-effect-scene" || ![25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39].includes(sourceSchemaVersion) ||
+          (message.type !== "apply-effect-scene" || ![25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40].includes(sourceSchemaVersion) ||
            !validDriveScene(message.drives, sourceSchemaVersion))) {
         accepted = false;
         failedField = "parameters";
       }
       if (accepted && message.rigOrder !== undefined &&
-          (message.type !== "apply-effect-scene" || ![24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39].includes(sourceSchemaVersion) ||
+          (message.type !== "apply-effect-scene" || ![24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40].includes(sourceSchemaVersion) ||
            this.rigMove || !canApplyPresetProcessOrder({
              pipelineOrder: this.pipelineProcessOrder, extraOrder: this.extraProcessOrder,
            }, sceneOrder, this.active))) {
@@ -5848,6 +5878,9 @@ class TabletFxProcessor extends AudioWorkletProcessor {
       if (accepted && hasStepFilterDelayParameters) {
         this.configureStepFilterDelay(stepFilterDelayValues);
       }
+      if (accepted && hasVolumePanParameters) {
+        this.configureVolumePan(volumePanValues);
+      }
       if (accepted && message.drives) {
         const drives = message.drives;
         this.module._tf_chain_set_overdrive(this.chain, ...drives.overdrive);
@@ -5934,6 +5967,12 @@ class TabletFxProcessor extends AudioWorkletProcessor {
         response.parameters = {
           ...response.parameters,
           "step-filter-delay": { ...stepFilterDelayParameters },
+        };
+      }
+      if (accepted && hasVolumePanParameters) {
+        response.parameters = {
+          ...response.parameters,
+          "volume-pan": { ...volumePanParameters },
         };
       }
       if (accepted && hasDattorroParameters) {
