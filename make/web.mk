@@ -878,6 +878,14 @@ web-test-rig-xvr: web-js-check
 web-test-rig-ofuzz: web-js-check
 	$(PYTHON) scripts/web.py test-rig-ofuzz
 
+.PHONY: web-test-rig-ofuzz-save
+web-test-rig-ofuzz-save: web-js-check
+	$(PYTHON) scripts/web.py test-rig-ofuzz-save
+
+.PHONY: web-test-rig-ofuzz-recovery
+web-test-rig-ofuzz-recovery: web-js-check
+	$(PYTHON) scripts/web.py test-rig-ofuzz-recovery
+
 .PHONY: web-test-rig-tape
 web-test-rig-tape: web-js-check
 	$(PYTHON) scripts/web.py test-rig-tape
@@ -951,6 +959,18 @@ web-test-ui14d94-tape-echo-persistence-review: web-js-check
 	$(PYTHON) scripts/web.py --capture-test-review --review-output "$(UI14D94_TAPE_REVIEW_OUTPUT_DIR)/tape-scene-1280x900.png" --review-width 1280 --review-height 900 --review-mobile false --review-selector "#effect-scene-name" test-rig-tape
 	$(PYTHON) scripts/web.py --capture-test-review --review-output "$(UI14D94_TAPE_REVIEW_OUTPUT_DIR)/tape-save-390x844.png" --review-width 390 --review-height 844 --review-mobile true --review-selector "#rig-save-name" test-rig-tape-save
 	$(PYTHON) scripts/web.py --capture-test-review --review-output "$(UI14D94_TAPE_REVIEW_OUTPUT_DIR)/tape-save-1280x900.png" --review-width 1280 --review-height 900 --review-mobile false --review-selector "#rig-save-name" test-rig-tape-save
+
+# Review Octave Fuzz preset recovery and scene/share persistence at phone and desktop widths.
+UI14D95_OFUZZ_REVIEW_OUTPUT_DIR ?= /tmp/multifx-ui14d95-octave-fuzz-persistence
+.PHONY: web-test-ui14d95-octave-fuzz-persistence-review
+web-test-ui14d95-octave-fuzz-persistence-review: web-js-check
+	mkdir -p "$(UI14D95_OFUZZ_REVIEW_OUTPUT_DIR)"
+	$(PYTHON) scripts/web.py --capture-test-review --review-output "$(UI14D95_OFUZZ_REVIEW_OUTPUT_DIR)/ofuzz-scene-390x844.png" --review-width 390 --review-height 844 --review-mobile true --review-selector "#effect-scene-name" test-rig-ofuzz
+	$(PYTHON) scripts/web.py --capture-test-review --review-output "$(UI14D95_OFUZZ_REVIEW_OUTPUT_DIR)/ofuzz-scene-1280x900.png" --review-width 1280 --review-height 900 --review-mobile false --review-selector "#effect-scene-name" test-rig-ofuzz
+	$(PYTHON) scripts/web.py --capture-test-review --review-output "$(UI14D95_OFUZZ_REVIEW_OUTPUT_DIR)/ofuzz-save-390x844.png" --review-width 390 --review-height 844 --review-mobile true --review-selector "#rig-save-name" test-rig-ofuzz-save
+	$(PYTHON) scripts/web.py --capture-test-review --review-output "$(UI14D95_OFUZZ_REVIEW_OUTPUT_DIR)/ofuzz-save-1280x900.png" --review-width 1280 --review-height 900 --review-mobile false --review-selector "#rig-save-name" test-rig-ofuzz-save
+	$(PYTHON) scripts/web.py --capture-test-review --review-output "$(UI14D95_OFUZZ_REVIEW_OUTPUT_DIR)/ofuzz-recovery-390x844.png" --review-width 390 --review-height 844 --review-mobile true --review-selector "#preset-recovery" test-rig-ofuzz-recovery
+	$(PYTHON) scripts/web.py --capture-test-review --review-output "$(UI14D95_OFUZZ_REVIEW_OUTPUT_DIR)/ofuzz-recovery-1280x900.png" --review-width 1280 --review-height 900 --review-mobile false --review-selector "#preset-recovery" test-rig-ofuzz-recovery
 
 .PHONY: web-test-rig-cloud
 web-test-rig-cloud: web-js-check

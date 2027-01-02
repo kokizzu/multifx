@@ -1264,7 +1264,7 @@ bool is_numeric_stage(std::string_view id) {
     return id == "transparent-overdrive" || id == "mid-focused-overdrive" ||
            id == "high-gain-distortion" || id == "round-fuzz" || id == "soft-drive" ||
            id == "three-band-parametric-eq" || id == "am-ring-mod" ||
-           id == "tape-echo" ||
+           id == "tape-echo" || id == "octave-fuzz" ||
            id == "auto-swell" ||
            id == "rhythm-tap-delay" ||
            id == "pitch-sequence" ||
@@ -2469,6 +2469,15 @@ bool validate_numeric_stage(const Stage& stage, std::string& error) {
             !control("left_tap_division", 0, 13, 1) ||
             !control("right_tap_division", 0, 13, 1)) {
             return fail(error, "invalid Tape Echo controls");
+        }
+        return true;
+    }
+    if (id == "octave-fuzz") {
+        if (count != 3U ||
+            !control("boost", 0, 1, 0.01) ||
+            !control("volume", 0, 2, 0.01) ||
+            !control("octave_switch", 0, 1, 1)) {
+            return fail(error, "invalid Octave Fuzz controls");
         }
         return true;
     }

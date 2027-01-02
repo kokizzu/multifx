@@ -880,6 +880,23 @@ test("preserves every Tape Echo control in saved presets", () => {
     Object.values(independent));
 });
 
+test("preserves Octave Fuzz controls in saved presets", () => {
+  const id = "octave-fuzz";
+  assert.equal(BROWSER_PRESET_EFFECT_INDEX[id], 85);
+  assert.equal(NUMERIC_KEYS[id], "octaveFuzz");
+  const schema = NUMERIC_SCHEMAS[id];
+  assert.deepEqual(Object.keys(schema), ["boost", "volume", "octave_switch"]);
+  const defaults = Object.fromEntries(Object.entries(schema)
+    .map(([key, spec]) => [key, spec.defaultValue]));
+  assert.deepEqual(Object.values(defaults), [0.55, 0.75, 1]);
+  assert.equal(validNumericStage(id, defaults), true);
+  assert.deepEqual(numericStageControls({ [id]: defaults }).octaveFuzz,
+    Object.values(defaults));
+  assert.equal(validNumericStage(id, { ...defaults, boost: 0.555 }), false);
+  assert.equal(validNumericStage(id, { ...defaults, volume: 2.01 }), false);
+  assert.equal(validNumericStage(id, { ...defaults, octave_switch: 0.5 }), false);
+});
+
 test("preserves versioned drive scenes including Through-Zero Flanger", () => {
   const version26 = {
     overdrive: [0.15, -3, 0.35],
@@ -910,6 +927,7 @@ test("preserves versioned drive scenes including Through-Zero Flanger", () => {
   assert.equal(validDriveScene(version28, 28), true);
   assert.equal(validDriveScene(version28, 27), false);
   assert.equal(validDriveScene(version29, 29), true);
+  assert.equal(validDriveScene(version29, 32), true);
   assert.equal(validDriveScene(version29, 28), false);
   assert.equal(validDriveScene({ ...version29, octobot: [0.65, 0.2] }, 29), false);
   assert.equal(validDriveScene({ ...version29, octobot: [0.65, 0.205, 0.25] }, 29), false);

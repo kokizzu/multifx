@@ -32,6 +32,7 @@
 #include "tabletfx/effects/dimension_chorus.hpp"
 #include "tabletfx/effects/formant_filter.hpp"
 #include "tabletfx/effects/filters.hpp"
+#include "tabletfx/effects/octave_fuzz.hpp"
 #include "tabletfx/effects/five_band_eq.hpp"
 #include "tabletfx/effects/auto_swell.hpp"
 #include "tabletfx/effects/bit_crusher.hpp"
@@ -1874,6 +1875,20 @@ struct PresetGraphRuntime::Impl final {
                     static_cast<unsigned>(right_tap_division));
                 effect = std::make_unique<TapeEcho>(
                     sample_rate_hz, channels, 2000.0F, tape);
+            } else if (stage.effect_id == "octave-fuzz") {
+                effects::OctaveFuzzParameters octave_fuzz;
+                float octave_switch = 1.0F;
+                if (!parameter_value(stage, "boost", 0.55, 0, 1,
+                                     octave_fuzz.boost, error) ||
+                    !parameter_value(stage, "volume", 0.75, 0, 2,
+                                     octave_fuzz.volume, error) ||
+                    !parameter_value(stage, "octave_switch", 1, 0, 1,
+                                     octave_switch, error)) {
+                    return nullptr;
+                }
+                octave_fuzz.octave_switch = octave_switch != 0.0F;
+                effect = std::make_unique<effects::OctaveFuzz>(
+                    sample_rate_hz, channels, octave_fuzz);
             } else if (stage.effect_id == "multi-delay") {
                 const auto p = multi_delay_parameters(stage);
                 auto delay = std::make_unique<MultiDelay>(sample_rate_hz, multi_delay_max_time_ms, p);

@@ -1750,6 +1750,17 @@ void test_drive_presets() {
         number("left_tap_division", 6), number("right_tap_division", 9)}),
         number("right_time_ms", 899),
         tabletfx::TapeEcho(48000.0F, 2U, 2000.0F, edited_tape));
+    tabletfx::effects::OctaveFuzzParameters octave_fuzz;
+    octave_fuzz.boost = 0.67F;
+    octave_fuzz.volume = 1.35F;
+    octave_fuzz.octave_switch = false;
+    auto edited_octave_fuzz = octave_fuzz;
+    edited_octave_fuzz.boost = 0.82F;
+    check_drive_preset(stage("stage.drive", "octave-fuzz", false, {
+        number("boost", 0.67), number("volume", 1.35),
+        number("octave_switch", 0)}),
+        number("boost", 0.82),
+        tabletfx::effects::OctaveFuzz(48000.0F, 2U, edited_octave_fuzz));
     tabletfx::ThreeBandParametricEQ eq(48000.0F, 2U);
     eq.configure(110, -2, 0.7F, 900, 6, 1.25F, 4500, 1, 2);
     check_drive_preset(stage("stage.drive", "three-band-parametric-eq", false, {

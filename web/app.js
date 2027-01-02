@@ -7683,7 +7683,7 @@ async function runBassAttackSoftenerBrowserSmokeTest(reference, captureView, cap
     const persistedBassParameters = persistenceRoundTrip?.parameters?.[
       "bass-attack-softener"
     ];
-    if (EFFECT_SCENE_SCHEMA_VERSION !== 31 ||
+    if (EFFECT_SCENE_SCHEMA_VERSION !== 32 ||
         persistenceRoundTrip?.source_schema_version !== 22 ||
         persistedBassParameters?.sensitivity !== 4 ||
         persistedBassParameters?.softening !== 1 ||
@@ -11684,7 +11684,7 @@ const LEGACY_EFFECT_SCENE_STORAGE_KEYS = [
   OLDEST_EFFECT_SCENE_STORAGE_KEY,
 ];
 const EFFECT_SCENE_SLOT_COUNT = 8;
-const EFFECT_SCENE_SCHEMA_VERSION = 31;
+const EFFECT_SCENE_SCHEMA_VERSION = 32;
 const MAX_EFFECT_SCENE_IMPORT_BYTES = 131072;
 const GRUNT_BOOST_SCENE_EFFECT_ID = "grunt-boost-project-authored";
 const GRUNT_BOOST_SCENE_PARAMETER_ID = "gain_db";
@@ -11711,6 +11711,10 @@ const AM_RING_MOD_PARAMETER_IDS = ["rate_hz", "depth", "mix", "level_db"];
 const TAPE_ECHO_SCENE_EFFECT_ID = "tape-echo";
 const TAPE_ECHO_PARAMETER_IDS = Object.keys(
   NUMERIC_SCHEMAS[TAPE_ECHO_SCENE_EFFECT_ID],
+);
+const OCTAVE_FUZZ_SCENE_EFFECT_ID = "octave-fuzz";
+const OCTAVE_FUZZ_PARAMETER_IDS = Object.keys(
+  NUMERIC_SCHEMAS[OCTAVE_FUZZ_SCENE_EFFECT_ID],
 );
 const MONO_GUITAR_SYNTH_WAVEFORM_NAMES = [
   "sine", "triangle", "sawtooth", "square", "pwm", "organ", "fm-keys", "fm-bass", "fm-bell", "fm-four-operator",
@@ -12656,6 +12660,30 @@ function tapeEchoValuesFromSceneParameters(parameters) {
   return TAPE_ECHO_PARAMETER_IDS.map((id) => checked[id]);
 }
 
+function validateSavedOctaveFuzzSceneParameters(parameters) {
+  if (!isPlainRecord(parameters) ||
+      Object.keys(parameters).length !== OCTAVE_FUZZ_PARAMETER_IDS.length ||
+      !validNumericStage(OCTAVE_FUZZ_SCENE_EFFECT_ID, parameters)) {
+    throw new Error("Saved Octave Fuzz parameters must contain three valid controls.");
+  }
+  return Object.fromEntries(OCTAVE_FUZZ_PARAMETER_IDS.map((id) =>
+    [id, parameters[id]]));
+}
+
+function octaveFuzzSceneParameterObject(values = DEFAULT_PARAMETERS.octaveFuzz) {
+  const normalized = Array.isArray(values) &&
+      values.length === OCTAVE_FUZZ_PARAMETER_IDS.length
+    ? values : DEFAULT_PARAMETERS.octaveFuzz;
+  return Object.fromEntries(OCTAVE_FUZZ_PARAMETER_IDS.map(
+    (id, index) => [id, Number(normalized[index])],
+  ));
+}
+
+function octaveFuzzValuesFromSceneParameters(parameters) {
+  const checked = validateSavedOctaveFuzzSceneParameters(parameters);
+  return OCTAVE_FUZZ_PARAMETER_IDS.map((id) => checked[id]);
+}
+
 function validateSavedEffectSceneParameters(
   parameters, schemaVersion, storageSchemaVersion = schemaVersion,
 ) {
@@ -12672,13 +12700,28 @@ function validateSavedEffectSceneParameters(
   const hasTapeEcho = Object.prototype.hasOwnProperty.call(
     parameters, TAPE_ECHO_SCENE_EFFECT_ID,
   );
+  const hasOctaveFuzz = Object.prototype.hasOwnProperty.call(
+    parameters, OCTAVE_FUZZ_SCENE_EFFECT_ID,
+  );
   if ((schemaVersion >= 30) !== hasAmRingMod) {
     throw new Error("AM Ring Mod scene parameters require schema v30.");
   }
   if ((schemaVersion >= 31) !== hasTapeEcho) {
     throw new Error("Tape Echo scene parameters require schema v31.");
   }
-  const supportedEffectIds = schemaVersion >= 31
+  if ((schemaVersion >= 32) !== hasOctaveFuzz) {
+    throw new Error("Octave Fuzz scene parameters require schema v32.");
+  }
+  const supportedEffectIds = schemaVersion >= 32
+    ? [GRUNT_BOOST_SCENE_EFFECT_ID, DATTORRO_SCENE_EFFECT_ID,
+      ENVELOPE_WAH_SCENE_EFFECT_ID, STUDIO_COMPRESSOR_SCENE_EFFECT_ID,
+      GUITAR_GRAPHIC_EQ_SCENE_EFFECT_ID, STANDARD_DELAY_SCENE_EFFECT_ID,
+      TONE_TILT_SCENE_EFFECT_ID, MULTIBAND_COMPRESSOR_SCENE_EFFECT_ID,
+      THREE_BAND_DRIVE_SCENE_EFFECT_ID, MONO_GUITAR_SYNTH_SCENE_EFFECT_ID,
+      BASS_ATTACK_SOFTENER_SCENE_EFFECT_ID, PICK_BURST_SCENE_EFFECT_ID,
+      AM_RING_MOD_SCENE_EFFECT_ID, TAPE_ECHO_SCENE_EFFECT_ID,
+      OCTAVE_FUZZ_SCENE_EFFECT_ID]
+    : schemaVersion >= 31
     ? [GRUNT_BOOST_SCENE_EFFECT_ID, DATTORRO_SCENE_EFFECT_ID,
       ENVELOPE_WAH_SCENE_EFFECT_ID, STUDIO_COMPRESSOR_SCENE_EFFECT_ID,
       GUITAR_GRAPHIC_EQ_SCENE_EFFECT_ID, STANDARD_DELAY_SCENE_EFFECT_ID,
@@ -12858,6 +12901,12 @@ function validateSavedEffectSceneParameters(
         parameters[TAPE_ECHO_SCENE_EFFECT_ID],
       );
   }
+  if (schemaVersion >= 32 && hasOctaveFuzz) {
+    result[OCTAVE_FUZZ_SCENE_EFFECT_ID] =
+      validateSavedOctaveFuzzSceneParameters(
+        parameters[OCTAVE_FUZZ_SCENE_EFFECT_ID],
+      );
+  }
   return result;
 }
 
@@ -12941,7 +12990,7 @@ function emptyEffectSceneSlots() {
 
 function parseEffectSceneDocument(parsed) {
   if (!isPlainRecord(parsed) ||
-      ![1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 26, 27, 28, 29, 30, EFFECT_SCENE_SCHEMA_VERSION].includes(parsed.schemaVersion) ||
+      ![1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 26, 27, 28, 29, 30, 31, EFFECT_SCENE_SCHEMA_VERSION].includes(parsed.schemaVersion) ||
       !Array.isArray(parsed.slots) ||
       parsed.slots.length !== EFFECT_SCENE_SLOT_COUNT) {
     throw new Error("Saved scenes use an unsupported format; existing data was left untouched.");
@@ -13033,6 +13082,12 @@ function parseEffectSceneDocument(parsed) {
           result.parameters || {}, AM_RING_MOD_SCENE_EFFECT_ID,
         )) {
       throw new Error("Schema v30 scenes require AM Ring Mod settings.");
+    }
+    if (sourceSchemaVersion >= 32 &&
+        !Object.prototype.hasOwnProperty.call(
+          result.parameters || {}, OCTAVE_FUZZ_SCENE_EFFECT_ID,
+        )) {
+      throw new Error("Schema v32 scenes require Octave Fuzz settings.");
     }
     return result;
   });
@@ -15828,6 +15883,7 @@ function commitBrowserPresetState(state) {
     updateAmRingMod(null, false);
   }
   if (numeric.tapeEcho) setTapeEchoUi(numeric.tapeEcho, false);
+  if (numeric.octaveFuzz) setOctaveFuzzUi(numeric.octaveFuzz, false);
   if (numeric.eq) {
     peqControls.forEach((control, i) => {
       control.value = String(numeric.eq[i]);
@@ -16138,7 +16194,8 @@ browserPresetFile.addEventListener("change", event => {
 // Keep one bounded, tab-local interruption copy. Never apply it on startup.
 function initializePresetRecovery() {
   const mode = new URLSearchParams(location.search).get("selftest");
-  if (mode && mode !== "rig-recovery" && mode !== "rig-saved") return;
+  if (mode && mode !== "rig-recovery" && mode !== "rig-saved" &&
+      mode !== "rig-ofuzz-recovery") return;
   const key = mode ? "multifx.test.draft" : "multifx.preset.draft.v1";
   const panel = document.getElementById("preset-recovery");
   const recover = document.getElementById("preset-recover");
@@ -16603,6 +16660,7 @@ function captureCurrentEffectScene(name) {
       [PICK_BURST_SCENE_EFFECT_ID]: pickBurstSceneParameterObject(),
       [AM_RING_MOD_SCENE_EFFECT_ID]: amRingModSceneParameterObject(),
       [TAPE_ECHO_SCENE_EFFECT_ID]: tapeEchoSceneParameterObject(),
+      [OCTAVE_FUZZ_SCENE_EFFECT_ID]: octaveFuzzSceneParameterObject(),
     },
   };
 }
@@ -16850,6 +16908,7 @@ async function loadSelectedEffectScene(sceneOverride = null) {
   const previousPickBurstParameters = [...DEFAULT_PARAMETERS.pickBurst];
   const previousAmRingModParameters = [...DEFAULT_PARAMETERS.amRingMod];
   const previousTapeEchoParameters = [...DEFAULT_PARAMETERS.tapeEcho];
+  const previousOctaveFuzzParameters = [...DEFAULT_PARAMETERS.octaveFuzz];
   const savedGruntBoostDb = scene.parameters?.[
     GRUNT_BOOST_SCENE_EFFECT_ID
   ]?.[GRUNT_BOOST_SCENE_PARAMETER_ID];
@@ -16893,6 +16952,9 @@ async function loadSelectedEffectScene(sceneOverride = null) {
   ];
   const savedTapeEchoParameters = scene.parameters?.[
     TAPE_ECHO_SCENE_EFFECT_ID
+  ];
+  const savedOctaveFuzzParameters = scene.parameters?.[
+    OCTAVE_FUZZ_SCENE_EFFECT_ID
   ];
   if (!workletNode) {
     setOutputDspUi(scene.outputDsp || defaultOutputDspSettings(), false);
@@ -16964,6 +17026,11 @@ async function loadSelectedEffectScene(sceneOverride = null) {
         savedTapeEchoParameters ?? tapeEchoSceneParameterObject(),
       ), false,
     );
+    setOctaveFuzzUi(
+      octaveFuzzValuesFromSceneParameters(
+        savedOctaveFuzzParameters ?? octaveFuzzSceneParameterObject(),
+      ), false,
+    );
     clearRigBypasses();
     restoreDriveSceneUi(scene.drives);
     if (scene.rigOrder) rigSignalOrder = scene.rigOrder.slice();
@@ -17018,6 +17085,7 @@ async function loadSelectedEffectScene(sceneOverride = null) {
     setPickBurstUi(previousPickBurstParameters, false);
     setAmRingModUi(previousAmRingModParameters, false);
     setTapeEchoUi(previousTapeEchoParameters, false);
+    setOctaveFuzzUi(previousOctaveFuzzParameters, false);
     setOutputDspUi(previousOutputDsp, false);
     if (result.failedField === "rigOrder") {
       setLocalizedStatus(effectSceneStatus, appLocaleCatalog, "scene.status.stopForOrder");
@@ -17111,6 +17179,12 @@ async function loadSelectedEffectScene(sceneOverride = null) {
     tapeEchoValuesFromSceneParameters(
       result.parameters?.[TAPE_ECHO_SCENE_EFFECT_ID] ??
         savedTapeEchoParameters ?? tapeEchoSceneParameterObject(),
+    ), false,
+  );
+  setOctaveFuzzUi(
+    octaveFuzzValuesFromSceneParameters(
+      result.parameters?.[OCTAVE_FUZZ_SCENE_EFFECT_ID] ??
+        savedOctaveFuzzParameters ?? octaveFuzzSceneParameterObject(),
     ), false,
   );
   setLocalizedStatus(effectSceneStatus, appLocaleCatalog,
@@ -27849,9 +27923,22 @@ function updateOctaveFuzz(event) {
     `${Math.round(values[0] * 100)}%`;
   octaveFuzzControls[1].parentElement.querySelector("output").value =
     `${Math.round(values[1] * 100)}%`;
-  if (workletNode && (changed || !event)) {
+  if (workletNode && event !== false && (changed || !event)) {
     workletNode.port.postMessage({ type: "octave-fuzz", value: values });
   }
+}
+
+function setOctaveFuzzUi(values, post = true) {
+  if (!Array.isArray(values) || values.length !== octaveFuzzControls.length ||
+      values.some((value) => typeof value !== "number" || !Number.isFinite(value))) {
+    throw new Error("Octave Fuzz UI requires all three finite controls.");
+  }
+  octaveFuzzControls.forEach((control, index) => {
+    if (control.type === "checkbox") control.checked = Boolean(values[index]);
+    else control.value = String(values[index]);
+  });
+  if (post) updateOctaveFuzz();
+  else updateOctaveFuzz(false);
 }
 
 for (const control of octaveFuzzControls) {
@@ -87148,10 +87235,10 @@ async function runAmRigReview() {
     effectSceneSaveButton.click();
     const amSceneDocument = JSON.parse(localStorage.getItem(EFFECT_SCENE_STORAGE_KEY));
     const amScene = parseEffectSceneDocument(amSceneDocument)[0];
-    if (amSceneDocument.schemaVersion !== 31 || amScene?.source_schema_version !== 31 ||
+    if (amSceneDocument.schemaVersion !== 32 || amScene?.source_schema_version !== 32 ||
         JSON.stringify(amScene?.parameters?.["am-ring-mod"]) !==
           JSON.stringify({ rate_hz: 1000, depth: 0.8, mix: 0.75, level_db: -6 })) {
-      throw new Error("Scene did not preserve AM Ring Mod settings under schema 31.");
+      throw new Error("Scene did not preserve AM Ring Mod settings under schema 32.");
     }
     const oldAmSceneDocuments = [
       [26, ["mercatorDistortion", "manualThruZeroFlanger", "octobot"]],
@@ -87164,6 +87251,7 @@ async function runAmRigReview() {
       document.slots[0].source_schema_version = schemaVersion;
       delete document.slots[0].parameters[AM_RING_MOD_SCENE_EFFECT_ID];
       delete document.slots[0].parameters[TAPE_ECHO_SCENE_EFFECT_ID];
+      delete document.slots[0].parameters[OCTAVE_FUZZ_SCENE_EFFECT_ID];
       for (const key of removedDrives) delete document.slots[0].drives[key];
       return document;
     });
@@ -87192,6 +87280,7 @@ async function runAmRigReview() {
     schema30WithoutTapeDocument.schemaVersion = 30;
     schema30WithoutTapeDocument.slots[0].source_schema_version = 30;
     delete schema30WithoutTapeDocument.slots[0].parameters[TAPE_ECHO_SCENE_EFFECT_ID];
+    delete schema30WithoutTapeDocument.slots[0].parameters[OCTAVE_FUZZ_SCENE_EFFECT_ID];
     const schema30WithoutTapeScene = parseEffectSceneDocument(
       schema30WithoutTapeDocument,
     )[0];
@@ -87220,10 +87309,10 @@ async function runAmRigReview() {
         schema30WithoutTapeScene?.source_schema_version !== 30 ||
         Object.hasOwn(schema30WithoutTapeScene.parameters, TAPE_ECHO_SCENE_EFFECT_ID) ||
         !schema30TapeRejected || !missingTapeRejected) {
-      throw new Error("AM Ring Mod schema-26–29 or Tape Echo schema-30/31 compatibility is incorrect.");
+      throw new Error("AM Ring Mod schema-26–29 or Tape Echo/Octave Fuzz legacy compatibility is incorrect.");
     }
     const portableAmScene = buildPortableSceneShare(JSON.stringify(amSceneDocument));
-    if (portableAmScene.document.schemaVersion !== 31 ||
+    if (portableAmScene.document.schemaVersion !== 32 ||
         portableAmScene.document.slots[0]?.parameters?.[AM_RING_MOD_SCENE_EFFECT_ID]?.rate_hz !== 1000 ||
         !portableAmScene.document.dependencies.parameter_effects.some(({ id, version }) =>
           id === AM_RING_MOD_SCENE_EFFECT_ID && version === 1)) {
@@ -87232,7 +87321,7 @@ async function runAmRigReview() {
     const portableLegacyAmScene = buildPortableSceneShare(
       JSON.stringify(oldAmSceneDocument),
     );
-    if (portableLegacyAmScene.document.schemaVersion !== 31 ||
+    if (portableLegacyAmScene.document.schemaVersion !== 32 ||
         portableLegacyAmScene.document.slots[0]?.source_schema_version !== 29 ||
         Object.hasOwn(
           portableLegacyAmScene.document.slots[0].parameters || {},
@@ -87592,13 +87681,13 @@ async function verifyTapeEchoPresetAndScenePersistence(review, captureView) {
     effectSceneSaveButton.click();
     const sceneDocument = JSON.parse(localStorage.getItem(EFFECT_SCENE_STORAGE_KEY));
     const scene = parseEffectSceneDocument(sceneDocument)[0];
-    if (sceneDocument.schemaVersion !== 31 || scene?.source_schema_version !== 31 ||
+    if (sceneDocument.schemaVersion !== 32 || scene?.source_schema_version !== 32 ||
         JSON.stringify(scene?.parameters?.[TAPE_ECHO_SCENE_EFFECT_ID]) !==
           JSON.stringify(expectedObject)) {
-      throw new Error("Schema-31 scene did not save all Tape Echo controls.");
+      throw new Error("Schema-32 scene did not save all Tape Echo controls.");
     }
     const portable = buildPortableSceneShare(JSON.stringify(sceneDocument));
-    if (portable.document.schemaVersion !== 31 ||
+    if (portable.document.schemaVersion !== 32 ||
         JSON.stringify(portable.document.slots[0]?.parameters?.[
           TAPE_ECHO_SCENE_EFFECT_ID
         ]) !== JSON.stringify(expectedObject) ||
@@ -87626,6 +87715,7 @@ async function verifyTapeEchoPresetAndScenePersistence(review, captureView) {
     schema30Document.schemaVersion = 30;
     schema30Document.slots[0].source_schema_version = 30;
     delete schema30Document.slots[0].parameters[TAPE_ECHO_SCENE_EFFECT_ID];
+    delete schema30Document.slots[0].parameters[OCTAVE_FUZZ_SCENE_EFFECT_ID];
     const schema30Scene = parseEffectSceneDocument(schema30Document)[0];
     setTapeEchoUi(changed);
     const legacyResult = await loadSelectedEffectScene(schema30Scene);
@@ -87662,7 +87752,190 @@ async function verifyTapeEchoPresetAndScenePersistence(review, captureView) {
   }
 }
 
-async function runOfuzzRigReview() {
+async function verifyOctaveFuzzPresetAndScenePersistence(review, captureView) {
+  if (!review.live || !workletNode || !activeSource) {
+    throw new Error("Octave Fuzz persistence review requires the local Guitar-TECHS source and Worklet.");
+  }
+  await (await import("./preset_library.js")).presetLibraryReady;
+  const checkbox = effectsList.querySelector('[data-effect="85"]');
+  if (!checkbox) throw new Error("Octave Fuzz is missing from the effect picker.");
+  const previousParameters = [...DEFAULT_PARAMETERS.octaveFuzz];
+  const previousEffects = enabledEffects();
+  const previousBypassed = new Set(bypassedRigBlocks);
+  const previousRemoved = new Set(removedRigBlocks);
+  const previousRigOrder = rigSignalOrder.slice();
+  const expected = [0.67, 1.35, 0];
+  const expectedObject = octaveFuzzSceneParameterObject(expected);
+  const changed = [0.22, 0.4, 1];
+  const defaults = [0.55, 0.75, 1];
+  try {
+    if (!checkbox.checked) checkbox.click();
+    const initialEdit = waitForWorkletState("ofuzz-edit", 0);
+    setOctaveFuzzUi(expected);
+    const initialAck = await initialEdit;
+    if (initialAck.settings.join() !== expected.join() ||
+        DEFAULT_PARAMETERS.octaveFuzz.join() !== expected.join()) {
+      throw new Error("Octave Fuzz did not apply all three controls before persistence.");
+    }
+
+    rigSave.open = true;
+    rigSaveName.value = "Octave Fuzz persistence";
+    rigSaveName.dispatchEvent(new Event("input", { bubbles: true }));
+    if (updateRigSave().join() !== "85" || rigSaveButton.disabled) {
+      throw new Error("Octave Fuzz is missing from Save current rig.");
+    }
+    rigSaveButton.click();
+    const saveDeadline = performance.now() + 5000;
+    while (savingRig && performance.now() < saveDeadline) {
+      await new Promise(resolve => setTimeout(resolve, 10));
+    }
+    const savedId = document.getElementById("preset-library-select").value;
+    if (savingRig || !savedId ||
+        rigSaveStatus.dataset.localeMessageKey !== "rig.capture.saved") {
+      throw new Error("Octave Fuzz did not save as a local preset copy.");
+    }
+    const read = request => new Promise((resolve, reject) => {
+      request.onsuccess = () => resolve(request.result);
+      request.onerror = () => reject(request.error);
+    });
+    const db = await read(indexedDB.open("multifx-browser-preset-library"));
+    let preset;
+    try {
+      preset = (await read(db.transaction("presets").objectStore("presets")
+        .get(savedId)))?.preset;
+    } finally {
+      db.close();
+    }
+    const stage = preset?.stages.find(item => item.effect_id === "octave-fuzz");
+    const savedValues = Object.fromEntries((stage?.parameters || []).map(
+      parameter => [parameter.id, parameter.value],
+    ));
+    if (!stage || preset.stages.length !== 1 || stage.parameters.length !== 3 ||
+        Object.keys(savedValues).join() !== OCTAVE_FUZZ_PARAMETER_IDS.join() ||
+        Object.values(savedValues).join() !== expected.join()) {
+      throw new Error("IndexedDB did not retain Octave Fuzz’s exact three-control stage.");
+    }
+
+    const sourceBeforeOpen = activeSource;
+    const nodeBeforeOpen = workletNode;
+    setOctaveFuzzUi(changed);
+    document.querySelector('.workspace-nav a[href="#browser-preset-title"]')?.click();
+    const openDeadline = performance.now() + 5000;
+    while ((!document.getElementById("rig-advanced-settings")?.open ||
+            !document.getElementById("preset-library-title")?.getClientRects().length) &&
+           performance.now() < openDeadline) {
+      await new Promise(resolve => setTimeout(resolve, 10));
+    }
+    const records = document.getElementById("preset-library-select");
+    const openButton = document.getElementById("preset-library-open");
+    if (!records || !openButton) throw new Error("The local preset library is unavailable.");
+    records.value = savedId;
+    records.dispatchEvent(new Event("change", { bubbles: true }));
+    openButton.click();
+    const reviewDeadline = performance.now() + 5000;
+    while (browserPresetDocument?.id !== savedId && performance.now() < reviewDeadline) {
+      await new Promise(resolve => setTimeout(resolve, 10));
+    }
+    if (browserPresetDocument?.id !== savedId ||
+        DEFAULT_PARAMETERS.octaveFuzz.join() !== changed.join() ||
+        activeSource !== sourceBeforeOpen || workletNode !== nodeBeforeOpen ||
+        browserPresetApplyButton.disabled) {
+      throw new Error("Opening the Octave Fuzz copy changed live audio before explicit Apply.");
+    }
+    const appliedPreset = await applyBrowserPresetSelection();
+    if (!appliedPreset?.accepted ||
+        DEFAULT_PARAMETERS.octaveFuzz.join() !== expected.join() ||
+        activeSource !== sourceBeforeOpen || workletNode !== nodeBeforeOpen) {
+      throw new Error("Applying the reviewed Octave Fuzz copy did not restore its controls in place.");
+    }
+
+    effectSceneSlot.value = "0";
+    effectSceneName.value = "Octave Fuzz practice";
+    effectSceneSaveButton.click();
+    const sceneDocument = JSON.parse(localStorage.getItem(EFFECT_SCENE_STORAGE_KEY));
+    const scene = parseEffectSceneDocument(sceneDocument)[0];
+    if (sceneDocument.schemaVersion !== 32 || scene?.source_schema_version !== 32 ||
+        JSON.stringify(scene?.parameters?.[OCTAVE_FUZZ_SCENE_EFFECT_ID]) !==
+          JSON.stringify(expectedObject)) {
+      throw new Error("Schema-32 scene did not save all Octave Fuzz controls.");
+    }
+    const portable = buildPortableSceneShare(JSON.stringify(sceneDocument));
+    if (portable.document.schemaVersion !== 32 ||
+        JSON.stringify(portable.document.slots[0]?.parameters?.[
+          OCTAVE_FUZZ_SCENE_EFFECT_ID
+        ]) !== JSON.stringify(expectedObject) ||
+        !portable.document.dependencies.parameter_effects.some(({ id, version }) =>
+          id === OCTAVE_FUZZ_SCENE_EFFECT_ID && version === 1)) {
+      throw new Error("Portable scene share lost Octave Fuzz controls or dependency metadata.");
+    }
+    await importPortableSceneShare(portable.document);
+    const importedScene = effectSceneStorage.slots[0];
+    if (JSON.stringify(importedScene?.parameters?.[OCTAVE_FUZZ_SCENE_EFFECT_ID]) !==
+        JSON.stringify(expectedObject)) {
+      throw new Error("Portable scene import lost Octave Fuzz controls.");
+    }
+    setOctaveFuzzUi(changed);
+    const sceneResult = await loadSelectedEffectScene(importedScene);
+    if (!sceneResult?.applied || !sceneResult.result?.accepted ||
+        DEFAULT_PARAMETERS.octaveFuzz.join() !== expected.join() ||
+        activeSource !== sourceBeforeOpen || workletNode !== nodeBeforeOpen ||
+        JSON.stringify(sceneResult.result.parameters?.[OCTAVE_FUZZ_SCENE_EFFECT_ID]) !==
+          JSON.stringify(expectedObject)) {
+      throw new Error("Octave Fuzz scene recall changed the live source or lost settings.");
+    }
+
+    const legacyDocument = structuredClone(sceneDocument);
+    legacyDocument.schemaVersion = 31;
+    legacyDocument.slots[0].source_schema_version = 31;
+    delete legacyDocument.slots[0].parameters[OCTAVE_FUZZ_SCENE_EFFECT_ID];
+    const legacyScene = parseEffectSceneDocument(legacyDocument)[0];
+    const incompleteCurrent = structuredClone(sceneDocument);
+    delete incompleteCurrent.slots[0].parameters[OCTAVE_FUZZ_SCENE_EFFECT_ID];
+    let incompleteRejected = false;
+    try {
+      parseEffectSceneDocument(incompleteCurrent);
+    } catch {
+      incompleteRejected = true;
+    }
+    if (!incompleteRejected) {
+      throw new Error("Schema-32 scene accepted a missing Octave Fuzz stage.");
+    }
+    setOctaveFuzzUi(changed);
+    const legacyResult = await loadSelectedEffectScene(legacyScene);
+    if (!legacyResult?.applied || !legacyResult.result?.accepted ||
+        DEFAULT_PARAMETERS.octaveFuzz.join() !== defaults.join() ||
+        JSON.stringify(legacyResult.result.parameters?.[OCTAVE_FUZZ_SCENE_EFFECT_ID]) !==
+          JSON.stringify(octaveFuzzSceneParameterObject(defaults)) ||
+        activeSource !== sourceBeforeOpen || workletNode !== nodeBeforeOpen) {
+      throw new Error("Schema-31 scene did not apply Octave Fuzz defaults in place.");
+    }
+    if (captureView === "save") {
+      document.querySelector('.workspace-nav a[href="#chain-title"]')?.click();
+    } else {
+      document.getElementById("scene-editor").open = true;
+      document.querySelector('.workspace-nav a[href="#effect-scene-title"]')?.click();
+    }
+  } finally {
+    setOctaveFuzzUi(previousParameters, false);
+    if (workletNode && previousEffects[85]) updateOctaveFuzz();
+    if (workletNode) {
+      [...document.querySelectorAll("[data-effect]")].forEach((control, index) => {
+        control.checked = previousEffects[index];
+        workletNode.port.postMessage({
+          type: "enable", index, value: previousEffects[index],
+        });
+      });
+    }
+    bypassedRigBlocks.clear();
+    for (const index of previousBypassed) bypassedRigBlocks.add(index);
+    removedRigBlocks.clear();
+    for (const index of previousRemoved) removedRigBlocks.add(index);
+    rigSignalOrder = previousRigOrder;
+    renderActiveRigOverview();
+  }
+}
+
+async function runOfuzzRigReview(captureView = "scene") {
   testResult.hidden = false;
   try {
     await processorReady;
@@ -87719,8 +87992,57 @@ async function runOfuzzRigReview() {
       enter(c[1], "0");
       if (!hint.textContent.includes("Silent")) throw new Error("Missing mute warning.");
     } else if (params.has("help")) rigEditor.querySelector("#ofuzz-editor summary").click();
+    await verifyOctaveFuzzPresetAndScenePersistence(review, captureView);
     await finishRigAudioReview(review, applied, expected, 85, fields, true);
     if (live) testResult.textContent = JSON.stringify(metrics);
+  } catch (error) {
+    testResult.dataset.status = "failed";
+    testResult.textContent = error.message;
+  }
+}
+
+async function runOfuzzRecoveryReview() {
+  testResult.hidden = false;
+  const originalValues = [0.55, 0.75, 1];
+  const draftValues = [0.67, 1.35, 0];
+  try {
+    const original = captureRigPreset("Octave Fuzz recovery", [85]);
+    setOctaveFuzzUi(draftValues, false);
+    const draft = captureRigPreset("Octave Fuzz recovery", [85]);
+    setOctaveFuzzUi(originalValues, false);
+    sessionStorage.setItem("multifx.test.draft", JSON.stringify({
+      draft: JSON.stringify(draft), original: JSON.stringify(original), scene: "",
+    }));
+    const sourceBeforeRecovery = activeSource;
+    const nodeBeforeRecovery = workletNode;
+    initializePresetRecovery();
+    const panel = document.getElementById("preset-recovery");
+    const restore = document.getElementById("preset-recover");
+    if (!panel || panel.hidden || !restore || restore.disabled ||
+        document.getElementById("preset-draft-name").textContent !==
+          "Octave Fuzz recovery") {
+      throw new Error("Octave Fuzz draft did not show the bounded recovery prompt.");
+    }
+    restore.click();
+    const recoveredStage = browserPresetDocument?.stages.find(
+      stage => stage.effect_id === "octave-fuzz",
+    );
+    const recoveredValues = Object.fromEntries((recoveredStage?.parameters || [])
+      .map(({ id, value }) => [id, value]));
+    if (!panel.hidden || !browserPresetCopyHasChanges() || !recoveredStage ||
+        JSON.stringify(Object.values(recoveredValues)) !== JSON.stringify(draftValues) ||
+        JSON.stringify(browserPresetResetBaseline?.stages?.[0]?.parameters?.map(
+          ({ value }) => value,
+        )) !== JSON.stringify(originalValues) ||
+        activeSource !== sourceBeforeRecovery || workletNode !== nodeBeforeRecovery) {
+      throw new Error("Octave Fuzz draft recovery lost values, baseline, or live route.");
+    }
+    testResult.textContent = JSON.stringify({
+      recovered: recoveredValues, baseline: originalValues,
+      sourcePreserved: activeSource === sourceBeforeRecovery,
+      workletPreserved: workletNode === nodeBeforeRecovery,
+    });
+    testResult.dataset.status = "passed";
   } catch (error) {
     testResult.dataset.status = "failed";
     testResult.textContent = error.message;
@@ -106926,7 +107248,11 @@ if (selftestMode === "practice-position") {
 } else if (selftestMode === "rig-xvr") {
   void runXvrRigReview();
 } else if (selftestMode === "rig-ofuzz") {
-  void runOfuzzRigReview();
+  void runOfuzzRigReview("scene");
+} else if (selftestMode === "rig-ofuzz-save") {
+  void runOfuzzRigReview("save");
+} else if (selftestMode === "rig-ofuzz-recovery") {
+  void runOfuzzRecoveryReview();
 } else if (selftestMode === "rig-tape") {
   void runTapeRigReview("scene");
 } else if (selftestMode === "rig-tape-save") {

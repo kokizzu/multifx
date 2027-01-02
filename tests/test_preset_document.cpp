@@ -1923,6 +1923,50 @@ void test_tape_echo_stage_round_trip_and_validation() {
     expect(!validate(invalid, error), "Tape Echo rejects unsupported effect versions");
 }
 
+void test_octave_fuzz_stage_round_trip_and_validation() {
+    auto document = minimal_document();
+    Stage octave_fuzz;
+    octave_fuzz.id = "stage.octave-fuzz";
+    octave_fuzz.effect_id = "octave-fuzz";
+    octave_fuzz.effect_version = 1U;
+    octave_fuzz.enabled = true;
+    octave_fuzz.parameters = {
+        Parameter{"boost", ParameterType::number, 0.67},
+        Parameter{"volume", ParameterType::number, 1.35},
+        Parameter{"octave_switch", ParameterType::number, 0.0},
+    };
+    document.stages = {octave_fuzz};
+    document.scenes.push_back(Scene{
+        "scene.octave-fuzz", "Fuzz only",
+        {SceneOverride{"stage.octave-fuzz", true,
+                       {Parameter{"octave_switch", ParameterType::number, 1.0}}}}});
+
+    std::string json;
+    std::string error;
+    PresetDocument decoded;
+    expect(validate(document, error), "Octave Fuzz accepts all three project controls");
+    expect(serialize(document, json, error) && parse(json, decoded, error),
+           "Octave Fuzz preset and scene serialize and parse");
+    expect(decoded == document,
+           "Octave Fuzz boost, output level, switch and scene override round-trip");
+
+    auto invalid = document;
+    invalid.stages.front().parameters[0].value = 0.675;
+    expect(!validate(invalid, error), "Octave Fuzz rejects off-grid boost");
+    invalid = document;
+    invalid.stages.front().parameters[1].value = 2.01;
+    expect(!validate(invalid, error), "Octave Fuzz rejects volume above its range");
+    invalid = document;
+    invalid.stages.front().parameters[2].value = 0.5;
+    expect(!validate(invalid, error), "Octave Fuzz rejects a fractional switch");
+    invalid = document;
+    invalid.stages.front().parameters.pop_back();
+    expect(!validate(invalid, error), "Octave Fuzz requires all controls");
+    invalid = document;
+    invalid.stages.front().effect_version = 2U;
+    expect(!validate(invalid, error), "Octave Fuzz rejects unsupported effect versions");
+}
+
 void test_three_band_drive_v2_custom_ir_persistence_and_validation() {
     auto document = minimal_document();
     auto drive = three_band_drive_stage();
@@ -2787,6 +2831,7 @@ int main() {
     test_manual_thru_zero_flanger_stage_round_trip_and_validation();
     test_octobot_stage_round_trip_and_validation();
     test_tape_echo_stage_round_trip_and_validation();
+    test_octave_fuzz_stage_round_trip_and_validation();
     test_three_band_drive_v2_custom_ir_persistence_and_validation();
     test_nam_input_compensation_parameter_and_scene_round_trip();
     test_nam_quality_preference_persists_with_exact_model_identity();

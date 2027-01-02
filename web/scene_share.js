@@ -56,6 +56,7 @@ const PARAMETER_EFFECT_VERSIONS = Object.freeze({
   "pick-burst": 1,
   "am-ring-mod": 1,
   "tape-echo": 1,
+  "octave-fuzz": 1,
   "drive-blocks": 1,
   "post-chain-output-dsp": 1,
 });

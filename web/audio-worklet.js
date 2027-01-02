@@ -4882,13 +4882,16 @@ class TabletFxProcessor extends AudioWorkletProcessor {
       let hasTapeEchoParameters = false;
       let tapeEchoParameters = null;
       let tapeEchoValues = null;
+      let hasOctaveFuzzParameters = false;
+      let octaveFuzzParameters = null;
+      let octaveFuzzValues = null;
       const sourceSchemaVersion = message.source_schema_version;
       const hasSourceSchemaVersion = Object.prototype.hasOwnProperty.call(
         message, "source_schema_version",
       );
       const sourceSchemaVersionValid = !hasSourceSchemaVersion ||
         (Number.isInteger(sourceSchemaVersion) &&
-         sourceSchemaVersion >= 1 && sourceSchemaVersion <= 31);
+         sourceSchemaVersion >= 1 && sourceSchemaVersion <= 32);
       let parametersValid = sourceSchemaVersionValid && !hasParameters &&
         !(message.type === "apply-effect-scene" &&
           sourceSchemaVersion >= 30);
@@ -4898,11 +4901,13 @@ class TabletFxProcessor extends AudioWorkletProcessor {
           typeof requestedParameters === "object" &&
           !Array.isArray(requestedParameters)) {
         const effectIds = Object.keys(requestedParameters);
-        parametersValid = effectIds.length <= 14 &&
+        parametersValid = effectIds.length <= 15 &&
           (sourceSchemaVersion === undefined || sourceSchemaVersion < 30 ||
             effectIds.includes("am-ring-mod")) &&
           (sourceSchemaVersion === undefined || sourceSchemaVersion < 31 ||
             effectIds.includes("tape-echo")) &&
+          (sourceSchemaVersion === undefined || sourceSchemaVersion < 32 ||
+            effectIds.includes("octave-fuzz")) &&
           effectIds.every((effectId) =>
             effectId === "grunt-boost-project-authored" ||
             effectId === "dattorro-reverb" || effectId === "envelope-wah" ||
@@ -4916,7 +4921,8 @@ class TabletFxProcessor extends AudioWorkletProcessor {
              sourceSchemaVersion >= 22) ||
             (effectId === "pick-burst" && sourceSchemaVersion >= 23) ||
             (effectId === "am-ring-mod" && sourceSchemaVersion >= 30) ||
-            (effectId === "tape-echo" && sourceSchemaVersion >= 31));
+            (effectId === "tape-echo" && sourceSchemaVersion >= 31) ||
+            (effectId === "octave-fuzz" && sourceSchemaVersion >= 32));
         if (parametersValid && effectIds.includes("grunt-boost-project-authored")) {
           const gruntBoostParameters = requestedParameters[
             "grunt-boost-project-authored"
@@ -5339,6 +5345,30 @@ class TabletFxProcessor extends AudioWorkletProcessor {
           }
           parametersValid = hasTapeEchoParameters;
         }
+        if (parametersValid && effectIds.includes("octave-fuzz")) {
+          octaveFuzzParameters = requestedParameters["octave-fuzz"];
+          const keys = ["boost", "volume", "octave_switch"];
+          const bounds = [[0, 1, 0.01], [0, 2, 0.01], [0, 1, 1]];
+          const hasExactKeys = octaveFuzzParameters !== null &&
+            typeof octaveFuzzParameters === "object" &&
+            !Array.isArray(octaveFuzzParameters) &&
+            Object.keys(octaveFuzzParameters).length === keys.length &&
+            keys.every((key) => Object.prototype.hasOwnProperty.call(
+              octaveFuzzParameters, key,
+            ));
+          hasOctaveFuzzParameters = hasExactKeys && keys.every((key, index) => {
+            const value = octaveFuzzParameters[key];
+            const [minimum, maximum, step] = bounds[index];
+            const steps = (value - minimum) / step;
+            return typeof value === "number" && Number.isFinite(value) &&
+              value >= minimum && value <= maximum &&
+              Math.abs(steps - Math.round(steps)) <= 1e-6;
+          });
+          if (hasOctaveFuzzParameters) {
+            octaveFuzzValues = keys.map((key) => octaveFuzzParameters[key]);
+          }
+          parametersValid = hasOctaveFuzzParameters;
+        }
       }
       if (parametersValid && message.type === "apply-effect-scene" &&
           Number.isInteger(sourceSchemaVersion) && sourceSchemaVersion < 30 &&
@@ -5363,6 +5393,15 @@ class TabletFxProcessor extends AudioWorkletProcessor {
           0.15, 0, 0, 350, 350, 4, 4];
         hasTapeEchoParameters = true;
       }
+      if (parametersValid && message.type === "apply-effect-scene" &&
+          Number.isInteger(sourceSchemaVersion) && sourceSchemaVersion < 32 &&
+          !hasOctaveFuzzParameters) {
+        octaveFuzzParameters = {
+          boost: 0.55, volume: 0.75, octave_switch: 1,
+        };
+        octaveFuzzValues = [0.55, 0.75, 1];
+        hasOctaveFuzzParameters = true;
+      }
       let accepted = Array.isArray(requested) &&
         requested.length === EFFECTS.length &&
         this.enabled.length === EFFECTS.length;
@@ -5372,13 +5411,13 @@ class TabletFxProcessor extends AudioWorkletProcessor {
       let rollbackSucceeded = true;
       const sceneOrder = message.rigOrder === undefined ? null : rigProcessOrder(message.rigOrder);
       if (accepted && message.drives !== undefined &&
-          (message.type !== "apply-effect-scene" || ![25, 26, 27, 28, 29, 30, 31].includes(sourceSchemaVersion) ||
+          (message.type !== "apply-effect-scene" || ![25, 26, 27, 28, 29, 30, 31, 32].includes(sourceSchemaVersion) ||
            !validDriveScene(message.drives, sourceSchemaVersion))) {
         accepted = false;
         failedField = "parameters";
       }
       if (accepted && message.rigOrder !== undefined &&
-          (message.type !== "apply-effect-scene" || ![24, 25, 26, 27, 28, 29, 30, 31].includes(sourceSchemaVersion) ||
+          (message.type !== "apply-effect-scene" || ![24, 25, 26, 27, 28, 29, 30, 31, 32].includes(sourceSchemaVersion) ||
            this.rigMove || !canApplyPresetProcessOrder({
              pipelineOrder: this.pipelineProcessOrder, extraOrder: this.extraProcessOrder,
            }, sceneOrder, this.active))) {
@@ -5556,6 +5595,9 @@ class TabletFxProcessor extends AudioWorkletProcessor {
       if (accepted && hasTapeEchoParameters) {
         this.configureTapeEcho(tapeEchoValues);
       }
+      if (accepted && hasOctaveFuzzParameters) {
+        this.configureOctaveFuzz(octaveFuzzValues);
+      }
       if (accepted && message.drives) {
         const drives = message.drives;
         this.module._tf_chain_set_overdrive(this.chain, ...drives.overdrive);
@@ -5594,6 +5636,12 @@ class TabletFxProcessor extends AudioWorkletProcessor {
       if (accepted && hasGruntBoostGainDb) {
         response.parameters = {
           "grunt-boost-project-authored": { gain_db: gruntBoostGainDb },
+        };
+      }
+      if (accepted && hasOctaveFuzzParameters) {
+        response.parameters = {
+          ...response.parameters,
+          "octave-fuzz": { ...octaveFuzzParameters },
         };
       }
       if (accepted && hasDattorroParameters) {

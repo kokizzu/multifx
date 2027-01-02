@@ -193,6 +193,11 @@ void test_overdrive_share() {
         {"left_tap_division", ParameterType::number, 6.0},
         {"right_tap_division", ParameterType::number, 9.0}},
         {"right_time_ms", ParameterType::number, 899.0});
+    check_drive_share("octave-fuzz", {
+        {"boost", ParameterType::number, 0.67},
+        {"volume", ParameterType::number, 1.35},
+        {"octave_switch", ParameterType::number, 0.0}},
+        {"boost", ParameterType::number, 0.82});
     check_drive_share("transparent-overdrive", {
         {"drive", ParameterType::number, 0.15},
         {"level_db", ParameterType::number, -3.0},
